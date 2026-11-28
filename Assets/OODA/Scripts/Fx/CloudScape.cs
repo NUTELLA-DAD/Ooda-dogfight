@@ -202,19 +202,19 @@ namespace Ooda.Fx
                     }
                     Quad(c, r, p.stretch, p.cutY, p.kind, R01(k, 1), 3 + (int)(R01(k, 2) * 2.99f), order);
                     if (p.kind != Skyscape.Cumulus && p.kind != Skyscape.Storm || p.stretch > 1.6f) continue;
-                    // billows riding the puff, drawn only (Density goes by the puffs alone): two smaller heaps on its
+                    // billows riding the puff, drawn only (Density goes by the puffs alone): a smaller heap on its
                     // crown, up and a little out from the bank's middle (on a tower's flank the puff above buries them, so
                     // they crown the tops and ledges), so a tower's rings of puffs break up into a cauliflower
                     // of big and small billows instead of stacking in even tiers. (Kept within Density's edge of the puff,
                     // EdgeR, so the white still comes up as you fly into one.) A billow buried in the bank is left out.
                     Vector3 outward = new Vector3(c.x - heart.x, 0f, c.z - heart.z);
                     outward = outward.sqrMagnitude > 1f ? outward.normalized : Vector3.zero;
-                    for (int j = 0; j < 2; j++)
+                    for (int j = 0; j < 1; j++)
                     {
                         float a = R01(k, 11 + j) * Mathf.PI * 2f;
                         var dir = (outward * (0.2f + 0.5f * R01(k, 13 + j)) + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 0.45f
                                    + Vector3.up * (1.0f + 0.8f * R01(k, 15 + j))).normalized;
-                        float rb = r * (0.3f + 0.16f * R01(k, 17 + j));
+                        float rb = r * (0.34f + 0.16f * R01(k, 17 + j));
                         var cb = c + new Vector3(dir.x * p.stretch, dir.y, dir.z * p.stretch) * (r * Skyscape.EdgeR - rb);
                         if (cb.y - rb * 0.4f < p.cutY) continue;
                         if (Buried(s, bk, k, cb, rb)) continue;

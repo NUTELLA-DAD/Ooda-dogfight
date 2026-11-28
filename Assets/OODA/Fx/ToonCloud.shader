@@ -280,13 +280,17 @@ Shader "Ooda/ToonCloud"
                 col = lerp(col, mid, smoothstep(0.46 - s, 0.46 + s, v));
                 col = lerp(col, lit * 0.96 + mid * 0.04, smoothstep(0.62 - s, 0.62 + s, v));
                 col = lerp(col, lit, smoothstep(0.7, 0.95, v));   // (and the light still rounds on over the tops)
+                // (and in full sun each billow still turns: a pale cool crescent where it rounds away, so a sunlit top is
+                // a heap of billows, not one flat white)
+                float litMask = smoothstep(0.62 - s, 0.62 + s, v);
+                col = lerp(col, lerp(lit, mid, 0.55), smoothstep(0.47, 0.3, billowL) * litMask);
                 // a silver lining: with the sun behind a cloud its rim glows
                 float rim = smoothstep(0.72, 1.0, rr) * smoothstep(0.35, 0.95, dot(view, L));
                 col = lerp(col, lit, rim * 0.85);
                 // far banks step back: their shade lifts and they take the horizon's blue
-                float far = smoothstep(0.12, 1.0, length(i.w.xyz - GetCameraPositionWS()) / _Far);
-                col = lerp(col, lerp(col, mid, 0.6), far * 0.6);
-                col = lerp(col, unity_FogColor.rgb, far * 0.25);
+                float far = smoothstep(0.2, 1.0, length(i.w.xyz - GetCameraPositionWS()) / _Far);
+                col = lerp(col, lerp(col, mid, 0.6), far * 0.5);
+                col = lerp(col, unity_FogColor.rgb, far * 0.2);
                 return half4(Fogged(col, i.w), 1);
             }
             ENDHLSL
