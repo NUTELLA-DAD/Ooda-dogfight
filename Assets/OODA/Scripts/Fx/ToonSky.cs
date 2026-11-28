@@ -23,10 +23,10 @@ namespace Ooda.Fx
         /// <summary>The kinds of cloud, by height (see ToonCloud.shader).</summary>
         public enum Kind { Cumulus = 0, Storm = 1, Cirrus = 2, Low = 3, Rain = 4 }
 
-        // per kind: lit, shade, belly, ink line
+        // per kind: lit, shade, belly, ink line (the line is no longer drawn: ToonCloud.shader paints the clouds without one)
         static readonly Color[] KindLit = { Hex("#fffdf4"), Hex("#e2deff"), Hex("#ffffff"), Hex("#f3f5ff") };
-        static readonly Color[] KindShade = { Hex("#b4c3ff"), Hex("#958fdc"), Hex("#ffd2ec"), Hex("#c1c7ec") };
-        static readonly Color[] KindBelly = { Hex("#9b8ce8"), Hex("#5847a6"), Hex("#ffd2ec"), Hex("#a1a3d8") };
+        static readonly Color[] KindShade = { Hex("#b7caf2"), Hex("#958fdc"), Hex("#ffd2ec"), Hex("#c1c7ec") };
+        static readonly Color[] KindBelly = { Hex("#8ea3da"), Hex("#5847a6"), Hex("#ffd2ec"), Hex("#a1a3d8") };
         static readonly Color[] KindLine = { Hex("#4a50c2"), Hex("#2b2672"), Hex("#b3a2ee"), Hex("#6a6db8") };
         public static readonly Color RainCol = Hex("#7f88e6"), FlashCol = Hex("#fffbd2");
         /// <summary>The wind the banks ride (they all drift this way).</summary>

@@ -1,8 +1,10 @@
-// The toon clouds (ToonSky.cs): the same look as the smoke in ToonFx, at the scale of a cloud bank. Each puff is a quad
-// that the vertex shader turns to face the camera; the fragment cuts it into a round, lobed puff with a flat bottom
-// (cumulus sit on a level base), cel-shaded in two tones (a lit tone shifted toward the sun over a cool shade tone) with a
-// deeper belly band along the base. The ink line is a second, slightly larger copy of each puff pushed back from the
-// camera, so the puffs of one bank cover each other's lines and only the outline of the mass is inked.
+// The toon clouds (ToonSky.cs), painted like the cumulus of a hand-painted animated sky: big billowing heaps with warm
+// white tops, cool shaded undersides and no ink line. Each puff is a quad that the vertex shader turns to face the
+// camera; the fragment cuts it into a round, bumpy-edged puff over a level, hand-wavy base and shades it as a heap of
+// billows (Billows: the way each bit of its surface faces). That facing is bent toward the way the whole bank bulges
+// there (out from its heart), and the light climbs with the height in the bank, so a bank reads as one lit mass with
+// depth, its billows only modelling the surface: four tones (belly, shade, half tone, lit) with soft, brush-wobbled
+// edges, and a glowing rim when the sun is behind the cloud.
 //
 // Kinds of cloud (uv1.w), each with its own palette (globals set by ToonSky.cs) and its own life:
 //   0 cumulus: the fair-weather heaps of the middle heights;
@@ -25,6 +27,10 @@ Shader "Ooda/ToonCloud"
         _FogAmount ("How much the fog takes it", Range(0, 1)) = 0.7
         _Still ("Stand still (no drift, always grown)", Float) = 0
         _NearFill ("A puff thins away past this much of the screen's height", Float) = 0.6
+        _Billow ("How much each billow models the light", Range(0, 2)) = 0.6
+        _Mass ("How much the whole bank's shape does", Range(0, 2)) = 0.8
+        _Brush ("Brush wobble along the tones' edges", Range(0, 0.5)) = 0.14
+        _Soft ("Softness of the tones' edges", Range(0.001, 0.2)) = 0.025
     }
     SubShader
     {
@@ -38,6 +44,10 @@ Shader "Ooda/ToonCloud"
             float _FogAmount;
             float _Still;
             float _NearFill;
+            float _Billow;
+            float _Mass;
+            float _Brush;
+            float _Soft;
         CBUFFER_END
 
         float4 _ToonSunDir;
@@ -60,6 +70,7 @@ Shader "Ooda/ToonCloud"
             float4 d : TEXCOORD2;   // base y, top y, lobes, fade
             float4 e : TEXCOORD3;   // lit tone's offset (xy), radius (z), lightning (w)
             float4 k : TEXCOORD4;   // kind, stretch, metres a pixel, phase
+            float3 h : TEXCOORD5;   // the bank's heart (world)
         };
 
         float Hash(float x) { return frac(sin(x * 12.9898 + 4.1414) * 43758.5453); }
@@ -77,6 +88,7 @@ Shader "Ooda/ToonCloud"
             float life = smoothstep(0.0, 0.14, u) * (1.0 - smoothstep(0.86, 1.0, u));
             float3 cw = TransformObjectToWorld(a.positionOS.xyz);
             float R = a.uv0.z;
+            float3 heartW = cw;
             if (!rain)
             {
                 // a forming bank is the whole cloud small, grown about its heart (its puffs still overlapping), its outer
@@ -84,11 +96,14 @@ Shader "Ooda/ToonCloud"
                 float g = lerp(0.2, 1.0, smoothstep(0.0, 1.0, life));
                 float3 heart = TransformObjectToWorld(a.uv3);
                 cw = heart + (cw - heart) * g;
+                heartW = heart;
                 // (a late puff swells from nothing right beside the ones already there, never as a lone half-size ball)
                 float lifeP = smoothstep(0.0, 1.0, saturate((life * 1.6 - a.uv2.z * 0.6) * 2.0));
                 R *= g * lifeP * (1.0 + drift.w * sin(t * drift.z + seed * 40.0));
             }
-            cw += float3(_ToonWind.x, 0, _ToonWind.z) * ((u - 0.5) * drift.y);
+            float3 blown = float3(_ToonWind.x, 0, _ToonWind.z) * ((u - 0.5) * drift.y);
+            cw += blown;
+            o.h = heartW + blown;
             float3 cv = TransformWorldToView(cw);
             float dist = max(-cv.z, 0.01);
             float mPerPx = dist / (abs(UNITY_MATRIX_P[1][1]) * 0.5 * _ScreenParams.y);
@@ -139,7 +154,8 @@ Shader "Ooda/ToonCloud"
         float Lobe(float2 uv, float turn, float lobes)
         {
             float a = atan2(uv.y, uv.x) - turn;
-            return 0.84 + 0.16 * pow(abs(sin(a * lobes * 0.5)), 0.55);
+            // (big bumps, with smaller ones riding them out of step: a cumulus' cauliflower edge, not a cookie's)
+            return 0.80 + 0.13 * pow(abs(sin(a * lobes * 0.5)), 0.55) + 0.07 * pow(abs(sin(a * (lobes * 1.5 + 1.0) + turn * 1.7)), 0.6);
         }
 
         void Dither(float4 positionCS, float fade)
@@ -175,36 +191,37 @@ Shader "Ooda/ToonCloud"
             Dither(i.positionCS, i.d.w * saturate((uv.y + 1.0) / 0.9));
             return half4(Fogged(_RainCol.rgb, i.w), 1);
         }
-        ENDHLSL
-
-        // the ink line round the mass
-        Pass
+        float Hash2(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+        // smooth value noise (0-1): the brush's wobble along the edge of each tone
+        float Noise(float2 p)
         {
-            Name "CloudLine"
-            Tags { "LightMode" = "SRPDefaultUnlit" }
-            // (marks itself in the stencil, so the full-screen ink on the land (Ink.shader) leaves it alone)
-            Stencil { Ref 64 WriteMask 64 Comp Always Pass Replace }
-            ZWrite On
-            Cull Off
-            HLSLPROGRAM
-            #pragma vertex vert
-            #pragma fragment frag
-            #pragma multi_compile_fog
-            Varyings vert(Attributes a) { return Build(a, true); }
-            half4 frag(Varyings i) : SV_Target
-            {
-                if (i.k.x > 3.5) discard;
-                float grow = 1 + i.c.z;
-                if (length(i.c.xy) > Lobe(i.c.xy, i.c.w, i.d.z) * grow) discard;
-                if (i.w.y < i.d.x - i.c.z * i.e.z) discard;   // (a line along the flat bottom too)
-                Dither(i.positionCS, i.d.w);
-                int k = (int)round(i.k.x);
-                return half4(Fogged(_KindLine[k].rgb, i.w), 1);
-            }
-            ENDHLSL
+            float2 c = floor(p), f = frac(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return lerp(lerp(Hash2(c), Hash2(c + float2(1, 0)), f.x), lerp(Hash2(c + float2(0, 1)), Hash2(c + float2(1, 1)), f.x), f.y);
         }
 
-        // the puff: shade tone, the lit tone over it toward the sun, a belly band along the base
+        // the puff as a heap of billows, seen face on: one big ball with three smaller ones riding on it, the highest
+        // winning at each point. Returns the way the surface faces there (x right, y up, z toward the eye); the creases
+        // where two billows meet are where the tones break, as on a painted cumulus.
+        float3 Billows(float2 uv, float rr, float turn)
+        {
+            float best = sqrt(saturate(1.0 - rr * rr));
+            float3 n = float3(uv * (rr / max(length(uv), 1e-3)), best);
+            for (int j = 0; j < 3; j++)
+            {
+                float a = turn + j * 2.094 + 0.7 * sin(turn * 3.0 + j * 1.7);
+                float r = 0.40 + 0.10 * sin(turn * 5.0 + j * 2.3);
+                float2 d = (uv - float2(cos(a), sin(a)) * 0.42) / r;
+                float dd = dot(d, d);
+                if (dd >= 1.0) continue;
+                float hgt = 0.62 + r * sqrt(1.0 - dd);
+                if (hgt > best) { best = hgt; n = float3(d, sqrt(1.0 - dd)); }
+            }
+            return n;
+        }
+        ENDHLSL
+
+        // the puff, painted: one mass lit from the sun, warm white tops over cool shaded undersides
         Pass
         {
             Name "CloudFill"
@@ -222,15 +239,44 @@ Shader "Ooda/ToonCloud"
             {
                 if (i.k.x > 3.5) return Rain(i);
                 float2 uv = i.c.xy;
-                if (length(uv) > Lobe(uv, i.c.w, i.d.z)) discard;
-                if (i.w.y < i.d.x) discard;
-                Dither(i.positionCS, i.d.w);
+                float edge = Lobe(uv, i.c.w, i.d.z);
+                float rr = length(uv) / edge;
+                if (rr > 1.0) discard;
                 int k = (int)round(i.k.x);
+                // the base: level, but drawn by hand (a slow wave along it that the puffs of one bank share)
+                float H = max(i.d.y - i.d.x, 1.0);
+                float wave = (sin(i.w.x * 7.0 / H + i.k.w * 40.0) + sin(i.w.z * 9.0 / H + i.k.w * 17.0)) * 0.025 * H;
+                if (i.w.y < i.d.x + wave) discard;
+                Dither(i.positionCS, i.d.w);
+
+                // which way this bit of cloud faces: the billow's own roundness, bent toward the way the whole bank
+                // bulges here, so the bank is shaded as one mass and its billows only model its surface
+                float3 nv = Billows(uv, rr, i.c.w);
+                float3 nw = UNITY_MATRIX_V[0].xyz * nv.x + UNITY_MATRIX_V[1].xyz * nv.y + UNITY_MATRIX_V[2].xyz * nv.z;
+                float3 out3 = i.w.xyz - i.h;
+                out3.y *= 1.6;
+                float3 bank = out3 / max(length(out3), 1e-3);
+                float3 N = normalize(nw * _Billow + bank * _Mass + float3(0, 0.15, 0));
+                float3 L = _ToonSunDir.xyz;
+                float h = saturate((i.w.y - i.d.x) / H);
+                float brush = Noise(uv * 2.3 + i.c.w * 3.0) * 0.65 + Noise(uv * 6.1 + i.c.w * 7.0) * 0.35;
+                // light: the sun on what faces it, more of it the higher up the bank, and a dark underside
+                float v = (dot(N, L) * 0.5 + 0.5) * 0.7 + h * 0.45 - 0.1;
+                if (k != 2) v -= (1.0 - smoothstep(0.0, 0.2, h)) * 0.25;
+                v += (brush - 0.5) * _Brush;
+
                 half3 lit = _KindLit[k].rgb, shade = _KindShade[k].rgb, belly = _KindBelly[k].rgb;
                 if (i.e.w > 0.5) { lit = _FlashCol.rgb; shade = lerp(shade, _FlashCol.rgb, 0.55); belly = lerp(belly, _FlashCol.rgb, 0.35); }
-                float2 q = (uv - i.e.xy) / 0.8;
-                half3 col = length(q) < Lobe(q, i.c.w, i.d.z) ? lit : shade;
-                if (k != 2 && i.w.y < i.d.x + (i.d.y - i.d.x) * 0.14) col = belly;
+                half3 mid = lerp(shade, lit, 0.55);
+                // four tones, each edge a brush's width soft
+                float s = _Soft;
+                half3 col = lerp(belly, shade, smoothstep(0.22 - s, 0.22 + s, v));
+                col = lerp(col, mid, smoothstep(0.42 - s, 0.42 + s, v));
+                col = lerp(col, lit, smoothstep(0.60 - s, 0.60 + s, v));
+                // a silver lining: with the sun behind a cloud its rim glows
+                float3 view = normalize(i.w.xyz - GetCameraPositionWS());
+                float rim = smoothstep(0.72, 1.0, rr) * smoothstep(0.35, 0.95, dot(view, L));
+                col = lerp(col, lit, rim * 0.85);
                 return half4(Fogged(col, i.w), 1);
             }
             ENDHLSL
