@@ -28,12 +28,12 @@ Shader "Ooda/ToonCloud"
         _FogAmount ("How much the fog takes it", Range(0, 1)) = 0.7
         _Still ("Stand still (no drift, always grown)", Float) = 0
         _NearFill ("A puff thins away past this much of the screen's height", Float) = 0.6
-        _Billow ("How much each billow models the light", Range(0, 2)) = 0.45
-        _Mass ("How much the whole bank's shape does", Range(0, 2)) = 0.9
+        _Billow ("How much each billow models the light", Range(0, 2)) = 0.8
+        _Mass ("How much the whole bank's shape does", Range(0, 2)) = 1
         _Brush ("Brush wobble along the tones' edges", Range(0, 0.5)) = 0.07
-        _Soft ("Softness of the light's edge", Range(0.001, 0.2)) = 0.035
+        _Soft ("Softness of the light's edge", Range(0.001, 0.2)) = 0.06
         _Round ("How deep a puff is, in radii (its depth written as a ball's)", Range(0, 1.5)) = 0.9
-        _Far ("Distance (m) at which a bank has stepped all the way back", Float) = 16000
+        _Far ("Distance (m) at which a bank has stepped all the way back", Float) = 15000
     }
     SubShader
     {
@@ -129,7 +129,9 @@ Shader "Ooda/ToonCloud"
             }
             o.w.w = ComputeFogFactor(o.positionCS.z);
             // (a stretched puff is a flattened ball: deeper than it is tall, not as deep as it is wide)
-            o.c = float4(corner, R * lerp(1.0, stretch, 0.5) * _Round, seed * 6.2832);
+            // (each a little deeper or shallower than the next: two balls the same size side by side would meet in a
+            // straight seam)
+            o.c = float4(corner, R * lerp(1.0, stretch, 0.5) * _Round * lerp(0.7, 1.15, frac(seed * 7.13)), seed * 6.2832);
             // the flat base only reads from the side: looking up at a bank from under it, the cut would slice every puff at
             // a different place on screen, so it (and the belly band) sinks away and the puffs stay round
             float under = smoothstep(0.25, 0.5, normalize(cw - GetCameraPositionWS()).y);
@@ -248,16 +250,25 @@ Shader "Ooda/ToonCloud"
                 float3 out3 = i.w.xyz - i.h;
                 out3.y *= 1.6;
                 float3 bank = out3 / max(length(out3), 1e-3);
-                float3 N = normalize(nw * _Billow + bank * _Mass + float3(0, 0.15, 0));
+                float3 N = normalize(nw * 0.25 + bank + float3(0, 0.15, 0));
                 float3 L = _ToonSunDir.xyz;
+                float3 view = normalize(i.w.xyz - GetCameraPositionWS());
+                // (each billow is lit as if the light came from a little higher and a little nearer the eye than the sun:
+                // its dome lit, its underside in a curved crescent of shade, never a straight cut across the ball, which is
+                // all a sun off to the side would give)
+                // (and each billow's light swung a little its own way, so the creases of a tower don't line up in tiers)
+                float sw = i.c.w * 1.7;
+                float3 Lb = normalize(L + float3(0.3 * cos(sw), 0.3, 0.3 * sin(sw)) - view * 0.75);
                 float h = saturate((i.w.y - i.d.x) / H);
                 // (the wobble rides the billow, so it moves with it and is the same on each billow's neighbours)
                 float brush = Noise(nv.xy * 1.7 + i.c.w * 3.0) * 0.6 + Noise(nv.xy * 4.3 + i.c.w * 7.0) * 0.4;
                 // light: the sun on what faces it, more of it the higher up the bank, and a dark underside
-                float v = (dot(N, L) * 0.5 + 0.5) * 0.8 + h * 0.28 - 0.06;
+                // (on the side of the bank away from the sun the billows only just show: a shaded flank is one soft cool
+                // tone, not a stack of lit ledges)
+                float massL = dot(N, L) * 0.5 + 0.5;
+                float billowL = dot(nw, Lb) * 0.5 * lerp(0.35, 1.0, smoothstep(0.3, 0.7, massL)) + 0.5;
+                float v = massL * 0.62 * _Mass + billowL * 0.36 * _Billow + h * 0.28 - 0.1;
                 if (k != 2) v -= (1.0 - smoothstep(0.0, 0.22, h)) * 0.22;
-                // (the underside of each billow, where it tucks into the one below, is in its own shade)
-                v -= saturate(-nv.y) * (1.0 - nz) * 0.12;
                 v += (brush - 0.5) * _Brush;
 
                 half3 lit = _KindLit[k].rgb, shade = _KindShade[k].rgb, belly = _KindBelly[k].rgb;
@@ -267,14 +278,15 @@ Shader "Ooda/ToonCloud"
                 float s = _Soft;
                 half3 col = lerp(belly, shade, smoothstep(0.05, 0.36, v));
                 col = lerp(col, mid, smoothstep(0.46 - s, 0.46 + s, v));
-                col = lerp(col, lit, smoothstep(0.62 - s, 0.62 + s, v));
+                col = lerp(col, lit * 0.96 + mid * 0.04, smoothstep(0.62 - s, 0.62 + s, v));
+                col = lerp(col, lit, smoothstep(0.7, 0.95, v));   // (and the light still rounds on over the tops)
                 // a silver lining: with the sun behind a cloud its rim glows
-                float3 view = normalize(i.w.xyz - GetCameraPositionWS());
                 float rim = smoothstep(0.72, 1.0, rr) * smoothstep(0.35, 0.95, dot(view, L));
                 col = lerp(col, lit, rim * 0.85);
                 // far banks step back: their shade lifts and they take the horizon's blue
                 float far = smoothstep(0.12, 1.0, length(i.w.xyz - GetCameraPositionWS()) / _Far);
-                col = lerp(col, lerp(mid, unity_FogColor.rgb, 0.35), far * 0.55);
+                col = lerp(col, lerp(col, mid, 0.6), far * 0.6);
+                col = lerp(col, unity_FogColor.rgb, far * 0.25);
                 return half4(Fogged(col, i.w), 1);
             }
             ENDHLSL

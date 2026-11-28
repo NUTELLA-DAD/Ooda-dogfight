@@ -24,7 +24,7 @@ namespace Ooda.Fx
         public enum Kind { Cumulus = 0, Storm = 1, Cirrus = 2, Low = 3, Rain = 4 }
 
         // per kind: lit (warm white tops), shade (cool blue-grey), belly (the underside)
-        static readonly Color[] KindLit = { Hex("#fff7e6"), Hex("#ebe6fa"), Hex("#ffffff"), Hex("#f3f5ff") };
+        static readonly Color[] KindLit = { Hex("#fffaee"), Hex("#ebe6fa"), Hex("#ffffff"), Hex("#f3f5ff") };
         static readonly Color[] KindShade = { Hex("#b4c6ec"), Hex("#9d9fd2"), Hex("#ffd2ec"), Hex("#c1c7ec") };
         static readonly Color[] KindBelly = { Hex("#8b9fd4"), Hex("#6a6aa8"), Hex("#ffd2ec"), Hex("#a1a3d8") };
         public static readonly Color RainCol = Hex("#7f88e6"), FlashCol = Hex("#fffbd2");
