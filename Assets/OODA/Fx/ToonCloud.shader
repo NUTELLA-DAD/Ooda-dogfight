@@ -1,10 +1,11 @@
-// The toon clouds (ToonSky.cs, CloudScape.cs), painted like the cumulus of a hand-painted animated sky: big soft heaps
-// with warm white tops, cool blue-grey undersides and no ink line, each bank one flowing form. Each puff is a quad that the
-// vertex shader turns to face the camera; the fragment cuts it into a round, softly bumped puff over a level, hand-wavy
-// base and treats it as the front of a ball: it writes the ball's depth, so the puffs of a bank sink into one another,
-// and it is shaded by the bank's shape and height (CloudTone, ToonCloudCore.hlsl) with only a trace of the puff's own
-// roundness, so the puffs flow together with no seam or crease between them. Far banks melt into the air, and
-// ToonCloudHaze.shader draws every puff again as a soft glow round the bank (a second material on the same mesh).
+// The toon clouds (ToonSky.cs, CloudScape.cs), painted like the towering cumulus of an animated film's sky: big bulges
+// made of smaller billows, crisp scalloped outlines against a deep blue sky, no ink line. Each puff (and each billow
+// CloudScape heaps on the puffs) is a quad that the vertex shader turns to face the camera; the fragment cuts it into a
+// round, bumped puff over a level, hand-wavy base and treats it as the front of a ball: it writes the ball's depth, so the
+// puffs and billows of a bank sink into one another. It is painted in three crisp tones (CloudTone, ToonCloudCore.hlsl):
+// warm cream where a billow's top catches the sun, a light blue half tone, and blue-grey in the pockets under the billows
+// and on the bank's shaded side and base; which side is lit comes from the bank's shape as a whole, so a tower reads as
+// one mass. Far banks fade into the horizon's haze; ToonCloudHaze.shader adds torn wisps under the bases and the cirrus.
 //
 // Kinds of cloud (uv1.w), each with its own palette (globals set by ToonSky.cs) and its own life:
 //   0 cumulus: the fair-weather heaps of the middle heights;
@@ -26,14 +27,14 @@ Shader "Ooda/ToonCloud"
         _FogAmount ("How much the fog takes it", Range(0, 1)) = 0.7
         _Still ("Stand still (no drift, always grown)", Float) = 0
         _NearFill ("A puff thins away past this much of the screen's height", Float) = 0.6
-        _Billow ("How much each puff's own roundness shows (little: the bank is one form)", Range(0, 2)) = 0.08
+        _Billow ("How much each billow models the light", Range(0, 2)) = 1
         _Mass ("How much the bank's shape does", Range(0, 2)) = 1
-        _Brush ("A broad brush wobble across the bank", Range(0, 0.5)) = 0.08
-        _Soft ("Softness of the tones' edges", Range(0.001, 0.3)) = 0.12
+        _Brush ("Brush wobble on the tones' edges", Range(0, 0.5)) = 0.1
+        _Soft ("Softness of the tones' edges", Range(0.001, 0.3)) = 0.045
         _Round ("How deep a puff is, in radii (its depth written as a ball's)", Range(0, 1.5)) = 0.9
         _Far ("Distance (m) at which a bank has stepped all the way back", Float) = 15000
-        _Haze ("The haze's strength round each puff (ToonCloudHaze)", Range(0, 1)) = 0.3
-        _HazeGrow ("How far out the haze reaches, in radii", Range(1, 3)) = 1.8
+        _Haze ("The haze's strength round each puff (ToonCloudHaze)", Range(0, 1)) = 0.45
+        _HazeGrow ("How far out the haze reaches, in radii", Range(1, 3)) = 1.6
     }
     SubShader
     {
@@ -86,10 +87,10 @@ Shader "Ooda/ToonCloud"
                 pv.z += i.c.z * nz;
                 float4 hc = TransformWViewToHClip(pv);
                 depth = hc.z / hc.w;
+                float3 p = mul(UNITY_MATRIX_I_V, float4(pv, 1.0)).xyz;
                 float3 nv = float3(uv / edge, nz);
                 float3 nw = UNITY_MATRIX_V[0].xyz * nv.x + UNITY_MATRIX_V[1].xyz * nv.y + UNITY_MATRIX_V[2].xyz * nv.z;
-                float3 p = mul(UNITY_MATRIX_I_V, float4(pv, 1.0)).xyz;
-                return half4(Fogged(CloudTone(i, p, nw, k), i.w), 1);
+                return half4(Fogged(CloudTone(i, p, normalize(nw), k), i.w), 1);
             }
             ENDHLSL
         }

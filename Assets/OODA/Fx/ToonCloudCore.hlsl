@@ -1,4 +1,4 @@
-// Shared by ToonCloud.shader (the puffs) and ToonCloudHaze.shader (the soft haze round them): the vertex layout, the
+// Shared by ToonCloud.shader (the puffs) and ToonCloudHaze.shader (the wisps and cirrus): the vertex layout, the
 // billboard (Build), the puff's outline (Lobe), the rain, the fog, and the bank's tone (CloudTone).
 // Include after Core.hlsl.
 #ifndef OODA_TOON_CLOUD_CORE_INCLUDED
@@ -38,7 +38,7 @@ struct Varyings
     float4 c : TEXCOORD0;   // corner in radii (xy), the ball's depth (m, z), shape's turn (w)
     float4 w : TEXCOORD1;   // world position on the puff's face (xyz), fog (w)
     float4 d : TEXCOORD2;   // base y, top y, lobes, fade
-    float4 e : TEXCOORD3;   // the base as it really is (x: d.x sinks from below), (unused y), radius (z), lightning (w)
+    float4 e : TEXCOORD3;   // the base as it really is (x: d.x sinks from below), billow (y: 1 a billow riding a puff, 0 a puff), radius (z), lightning (w)
     float4 k : TEXCOORD4;   // kind, stretch, metres a pixel, phase
     float3 h : TEXCOORD5;   // the bank's heart (world)
 };
@@ -115,7 +115,7 @@ Varyings Build(Attributes a, float grow, float push)
     // lightning: a storm flickers twice, every eight seconds or so, each storm to its own beat
     float fl = frac(t * 0.12 + phase * 5.3);
     float flash = (kind > 0.5 && kind < 1.5) || rain ? (fl < 0.008 || abs(fl - 0.016) < 0.003 ? 1.0 : 0.0) : 0.0;
-    o.e = float4(a.uv1.x, 0, R, flash * step(0.3, life));
+    o.e = float4(a.uv1.x, a.uv2.w, R, flash * step(0.3, life));
     o.k = float4(kind, stretch, mPerPx, phase);
     return o;
 }
@@ -126,7 +126,7 @@ float Lobe(float2 uv, float turn, float lobes)
     float a = atan2(uv.y, uv.x) - turn;
     // (big bumps, with smaller ones riding them out of step: a cumulus' cauliflower edge, not a cookie's)
     // (gentle: the bank's outline comes from its puffs and billows heaped together, each only softly bumped)
-    return 0.86 + 0.09 * pow(abs(sin(a * lobes * 0.5)), 0.7) + 0.05 * pow(abs(sin(a * (lobes * 1.5 + 1.0) + turn * 1.7)), 0.7);
+    return 0.84 + 0.11 * pow(abs(sin(a * lobes * 0.5)), 0.6) + 0.05 * pow(abs(sin(a * (lobes * 1.5 + 1.0) + turn * 1.7)), 0.6);
 }
 
 void Dither(float4 positionCS, float fade)
@@ -171,44 +171,51 @@ float Noise(float2 p)
     return lerp(lerp(Hash2(c), Hash2(c + float2(1, 0)), f.x), lerp(Hash2(c + float2(0, 1)), Hash2(c + float2(1, 1)), f.x), f.y);
 }
 
-// The bank's tone at p: shaded as ONE form, by the bank's own shape (a soft upright body round its heart, domed on top
-// and tucked under at its base) and height, with only a little of the puff's own roundness (nw, the way the puff faces
-// there) and a broad brush wobble laid across the whole bank in world space, so the puffs flow together with no seam,
-// crease or outline between them: broad soft gradients from warm white tops to cool blue-grey under, a silver edge
-// where the bank turns away with the sun behind it, and far banks melting into the air.
-half3 CloudTone(Varyings i, float3 p, float3 nw, int k)
+// how much a puff's own roundness shows: all of it while it is a good few pixels across, fading out as it shrinks toward
+// a pixel (far banks are painted as their mass alone, not as noise)
+float BillowShow(Varyings i) { return smoothstep(4.0, 14.0, i.e.z / max(i.k.z, 1e-3)); }
+
+// The bank's tone at p, painted in three crisp tones with a little brush wobble on their edges: warm cream where a
+// billow's top catches the sun, a light blue half tone, and a blue-grey shadow in the creases, under the billows and on
+// the bank's shaded side and base. Which side of the bank is lit and which in shade comes from the bank's own shape (an
+// upright body round its heart, domed on top, tucked under at its base) and height; each billow (bn, the way its ball
+// faces; the small billows riding the puffs most, the big puffs of the body only a little) carves that up into a lit dome
+// with a pocket of shade tucked under it, so the whole tower still reads as one mass. Far banks fade into the horizon's
+// haze.
+half3 CloudTone(Varyings i, float3 p, float3 bn, int k)
 {
-    // (from the base as it really is, not as it sinks when seen from below: a bank's underside stays in shade)
     float H = max(i.d.y - i.e.x, 1.0);
     float h = saturate((p.y - i.e.x) / H);
     float3 radial = float3(p.x - i.h.x, 0, p.z - i.h.z);
     radial = dot(radial, radial) > 1e-2 ? normalize(radial) : float3(0, 0, 0);
     float ny = clamp((h - 0.42) * 2.2, -0.95, 1.0);
     float3 bank = radial * sqrt(1.0 - ny * ny) + float3(0, ny, 0);
-    float3 N = normalize(bank + nw * _Billow + float3(0, 0.12, 0));
     float3 L = _ToonSunDir.xyz;
+    float massL = dot(normalize(bank + float3(0, 0.12, 0)), L) * 0.5 + 0.5;
+    float3 nb = dot(bn, bn) > 0.01 ? bn : bank;
+    // (each billow lit as if from a little above the sun and toward the eye: a bright dome with a curved pocket of shade
+    // tucked under it, never a straight cut across it)
     float3 view = normalize(p - GetCameraPositionWS());
-    float v = (dot(N, L) * 0.5 + 0.5) * 0.66 * _Mass + h * 0.34 - 0.1;
-    if (k != 2) v -= (1.0 - smoothstep(0.0, 0.25, h)) * 0.18;
-    // (a thunderhead darkens all the way down its column: lit only near its anvil)
+    float bilL = dot(nb, normalize(L + float3(0, 0.9, 0) - view * 0.6)) * 0.5 + 0.5;
+    float bw = _Billow * lerp(0.15, 1.0, i.e.y) * (dot(bn, bn) > 0.01 ? BillowShow(i) : 0.0);
+    // (and a pocket of shade where a billow's underside turns away, tucked in against the one below: blue crescents
+    // between the cream domes, in sun too)
+    float pocket = saturate(1.0 - dot(nb, -view) * 1.6) * saturate(0.35 - nb.y);
+    float v = massL * 0.56 * _Mass + (bilL - 0.5) * 0.6 * bw - pocket * 0.5 * bw + 0.17 + h * 0.24 - 0.08;
+    if (k != 2) v -= (1.0 - smoothstep(0.0, 0.25, h)) * 0.2;
     if (k == 1) v -= (1.0 - smoothstep(0.35, 0.85, h)) * 0.22;
-    float2 bp = float2(p.x + p.y * 0.6, p.z - p.y * 0.4) / max(H * 0.45, 60.0);
-    v += (Noise(bp) * 0.65 + Noise(bp * 2.7 + 3.1) * 0.35 - 0.5) * _Brush;
+    float2 bp = float2(p.x + p.y * 0.6, p.z - p.y * 0.4) / max(clamp(H * 0.13, 90.0, 400.0) * 0.6, 30.0);
+    v += (Noise(bp) - 0.5) * _Brush;
 
     half3 lit = _KindLit[k].rgb, shade = _KindShade[k].rgb, belly = _KindBelly[k].rgb;
     if (i.e.w > 0.5) { lit = _FlashCol.rgb; shade = lerp(shade, _FlashCol.rgb, 0.55); belly = lerp(belly, _FlashCol.rgb, 0.35); }
-    half3 mid = lerp(shade, lit, 0.5);
     float s = _Soft;
-    half3 col = lerp(belly, shade, smoothstep(0.0, 0.36, v));
-    col = lerp(col, mid, smoothstep(0.42 - s, 0.42 + s, v));
-    col = lerp(col, lit, smoothstep(0.58 - s, 0.58 + s, v));
-    // a silver lining where the bank turns away, with the sun behind it
-    float rim = pow(saturate(1.0 - abs(dot(bank, view))), 2.0) * smoothstep(0.35, 0.95, dot(view, L));
-    col = lerp(col, lit, rim * 0.6);
-    // far banks step back into the air: their shade lifts and they take the horizon's blue
-    float far = smoothstep(0.1, 1.0, length(p - GetCameraPositionWS()) / _Far);
-    col = lerp(col, lerp(col, mid, 0.6), far * 0.6);
-    col = lerp(col, unity_FogColor.rgb, far * 0.3);
+    half3 col = lerp(belly, shade, smoothstep(0.33 - s, 0.33 + s, v));
+    col = lerp(col, lit, smoothstep(0.53 - s, 0.53 + s, v));
+    // far banks fade into the horizon's haze: their shade lifts and they take its blue
+    float far = smoothstep(0.15, 1.0, length(p - GetCameraPositionWS()) / _Far);
+    col = lerp(col, lerp(col, lerp(shade, lit, 0.5), 0.6), far * 0.5);
+    col = lerp(col, unity_FogColor.rgb, far * 0.25);
     return col;
 }
 

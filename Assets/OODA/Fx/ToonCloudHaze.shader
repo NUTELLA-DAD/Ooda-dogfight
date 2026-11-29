@@ -1,8 +1,8 @@
-// The haze round the toon clouds (ToonCloud.shader): every puff drawn again, bigger (_HazeGrow) and see-through, a soft
-// glow of the bank's own light that feathers its outline into the sky, hangs as a mist under its base and between
-// neighbouring towers, and melts far banks into the air. Drawn after everything solid (and the sea), tested against the
-// clouds' depth but writing none, so it shows round a bank and in its gaps, never over a nearer one. A cirrus streak is
-// only this: a long soft wisp. Same vertex layout and properties as ToonCloud (ToonCloudCore.hlsl).
+// The see-through part of the toon clouds (ToonCloud.shader): every puff drawn again, bigger (_HazeGrow), pushed back
+// behind its bank and alpha-blended after everything solid (and the sea), tested against the clouds' depth but writing
+// none, so it shows only past a bank's outline: ragged torn wisps, thin horizontal shreds trailing under a bank's base,
+// and the cirrus, which is only this, thin tapered streaks with a few flecks off them. Dropped for a puff that has thinned
+// away up close and while you are deep in cloud. Same vertex layout and properties as ToonCloud (ToonCloudCore.hlsl).
 Shader "Ooda/ToonCloudHaze"
 {
     Properties
@@ -10,14 +10,14 @@ Shader "Ooda/ToonCloudHaze"
         _FogAmount ("How much the fog takes it", Range(0, 1)) = 0.7
         _Still ("Stand still (no drift, always grown)", Float) = 0
         _NearFill ("A puff thins away past this much of the screen's height", Float) = 0.6
-        _Billow ("How much each puff's own roundness shows (little: the bank is one form)", Range(0, 2)) = 0.08
+        _Billow ("How much each billow models the light", Range(0, 2)) = 1
         _Mass ("How much the bank's shape does", Range(0, 2)) = 1
-        _Brush ("A broad brush wobble across the bank", Range(0, 0.5)) = 0.08
-        _Soft ("Softness of the tones' edges", Range(0.001, 0.3)) = 0.12
+        _Brush ("Brush wobble on the tones' edges", Range(0, 0.5)) = 0.1
+        _Soft ("Softness of the tones' edges", Range(0.001, 0.3)) = 0.045
         _Round ("How deep a puff is, in radii (its depth written as a ball's)", Range(0, 1.5)) = 0.9
         _Far ("Distance (m) at which a bank has stepped all the way back", Float) = 15000
-        _Haze ("The haze's strength round each puff (ToonCloudHaze)", Range(0, 1)) = 0.3
-        _HazeGrow ("How far out the haze reaches, in radii", Range(1, 3)) = 1.8
+        _Haze ("The haze's strength round each puff (ToonCloudHaze)", Range(0, 1)) = 0.45
+        _HazeGrow ("How far out the haze reaches, in radii", Range(1, 3)) = 1.6
     }
     SubShader
     {
@@ -49,21 +49,34 @@ Shader "Ooda/ToonCloudHaze"
             }
             half4 frag(Varyings i) : SV_Target
             {
-                if (i.k.x > 3.5) discard;
                 int k = (int)round(i.k.x);
                 float rr = length(i.c.xy);
-                // thickest just inside the puff's edge, feathering away to nothing at the haze's reach
-                float a = 1.0 - smoothstep(0.6, _HazeGrow, rr);
-                a *= a;
-                // under the base it hangs on as a thinner mist, fading out a puff's radius down
-                float R = max(i.e.z, 1.0);
-                a *= lerp(0.6, 1.0, smoothstep(i.d.x - R * 0.9, i.d.x + R * 0.3, i.w.y));
-                a *= _Haze * (k == 2 ? 3.0 : 1.0) * saturate(i.d.w * 1.5);
-                if (a < 0.004) discard;
-                half3 col = CloudTone(i, i.w.xyz, float3(0, 0, 0), k);
-                // (the haze is the bank's light scattered in the air: paler, a little toward the sky's horizon)
-                col = lerp(col, _KindLit[k].rgb, 0.25);
-                col = lerp(col, unity_FogColor.rgb, 0.15);
+                float3 p = i.w.xyz;
+                half3 lit = _KindLit[k].rgb, shade = _KindShade[k].rgb;
+                float a;
+                if (k == 2)
+                {
+                    // cirrus: a thin streak, tapered at both ends and gently bent, with a few flecks off it
+                    float2 uv = i.c.xy / _HazeGrow;
+                    float mid = 0.2 * sin(uv.x * 2.3 + i.c.w * 5.0);
+                    float thick = 0.24 * saturate(1.0 - uv.x * uv.x);
+                    a = 1.0 - smoothstep(thick * 0.5, thick, abs(uv.y - mid));
+                    float fl = Noise(float2(uv.x * 9.0 + i.c.w * 13.0, uv.y * 4.0));
+                    a = max(a, step(0.78, fl) * (1.0 - smoothstep(0.05, 0.3, abs(uv.y - mid - 0.22))) * 0.85);
+                    a *= 0.6 * step(0.62, frac(i.c.w * 1.37));   // (not every puff of a streak draws one)
+                    return half4(Fogged(lerp(lit, shade, 0.15), i.w), saturate(a * saturate(i.d.w * 1.5)));
+                }
+                // torn wisps: ragged horizontal shreds trailing off a bank's base, at its sides and under its
+                // base (drawn behind it, so they show only past its outline)
+                float H = max(i.d.y - i.e.x, 1.0);
+                float h = (p.y - i.e.x) / H;
+                float low = 1.0 - smoothstep(-0.04, 0.1, h);
+                float S = clamp(H * 0.13, 90.0, 400.0);
+                float2 sp = float2((p.x * 0.8 + p.z * 0.6) / (S * 4.5), p.y / (S * 0.22));
+                float n = Noise(sp) * 0.6 + Noise(sp * 2.1 + 5.0) * 0.4;
+                a = smoothstep(0.7, 0.72, n) * low * (1.0 - smoothstep(1.15, _HazeGrow, rr)) * _Haze * saturate(i.d.w * 1.5);
+                if (a < 0.01) discard;
+                half3 col = lerp(CloudTone(i, p, float3(0, 0, 0), k), shade, 0.35);
                 return half4(Fogged(col, i.w), saturate(a));
             }
             ENDHLSL
