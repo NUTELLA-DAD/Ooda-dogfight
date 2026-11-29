@@ -102,6 +102,7 @@ namespace Ooda.Fx
         {
             if (root.Find("Toon clouds") != null) return;
             var mat = Resources.Load<Material>("ToonCloud");
+            var haze = Resources.Load<Material>("ToonCloudHaze");
             if (mat == null) { Debug.LogWarning("OODA: no Resources/ToonCloud material; the clouds stay as models."); return; }
             var holder = new GameObject("Toon clouds").transform;
             holder.SetParent(root, false);
@@ -133,7 +134,8 @@ namespace Ooda.Fx
                 go.transform.SetParent(holder, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = mat;
+                // (drawn once as the puffs, once more as the soft haze round them)
+                if (haze != null) mr.sharedMaterials = new[] { mat, haze }; else mr.sharedMaterial = mat;
                 mr.shadowCastingMode = ShadowCastingMode.Off;
                 mr.receiveShadows = false;
                 mr.lightProbeUsage = LightProbeUsage.Off;

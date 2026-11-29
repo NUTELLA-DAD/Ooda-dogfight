@@ -36,7 +36,8 @@ namespace Ooda.Fx
         public static readonly Color Inside = new Color(0.90f, 0.91f, 0.99f);
 
         static CloudScape made;
-        Material mat;
+        Material mat, haze;
+        float hazeAmount;
         readonly List<Mesh> meshes = new List<Mesh>();
         readonly List<GameObject> squares = new List<GameObject>();
         // the veil: a sphere of the cloud's white round the camera, VeilM out, drawn over everything past it (the sky, the
@@ -96,6 +97,7 @@ namespace Ooda.Fx
             if (made == this) made = null;
             foreach (var m in meshes) if (m != null) DestroyImmediate(m);
             if (mat != null) DestroyImmediate(mat);
+            if (haze != null) DestroyImmediate(haze);
             if (whiteSky != null) DestroyImmediate(whiteSky);
             if (veilMat != null) DestroyImmediate(veilMat);
         }
@@ -110,6 +112,15 @@ namespace Ooda.Fx
             mat.SetFloat("_Still", 1f);
             FogAmount = mat.HasProperty("_FogAmount") ? mat.GetFloat("_FogAmount") : 0.7f;
             mat.SetFloat("_NearFill", NearFill);
+            // (and the soft haze round them: the same puffs again, bigger and see-through, after the sea)
+            var hazeSrc = Resources.Load<Material>("ToonCloudHaze");
+            if (hazeSrc != null)
+            {
+                haze = new Material(hazeSrc) { name = "ToonCloudHaze (cloud sea)" };
+                haze.SetFloat("_Still", 1f);
+                haze.SetFloat("_NearFill", NearFill);
+                hazeAmount = haze.GetFloat("_Haze");
+            }
 
             // each bank into the square its heart is in
             var squares = new Dictionary<long, List<int>>();
@@ -132,7 +143,8 @@ namespace Ooda.Fx
                 this.squares.Add(go);   // (the field, not the local of the same name above)
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = mat;
+                // (one mesh, two materials: drawn once as the puffs, once more as their haze)
+                if (haze != null) mr.sharedMaterials = new[] { mat, haze }; else mr.sharedMaterial = mat;
                 mr.shadowCastingMode = ShadowCastingMode.Off;
                 mr.receiveShadows = false;
                 mr.lightProbeUsage = LightProbeUsage.Off;
@@ -202,19 +214,19 @@ namespace Ooda.Fx
                     }
                     Quad(c, r, p.stretch, p.cutY, p.kind, R01(k, 1), 3 + (int)(R01(k, 2) * 2.99f), order);
                     if (p.kind != Skyscape.Cumulus && p.kind != Skyscape.Storm || p.stretch > 1.6f) continue;
-                    // billows riding the puff, drawn only (Density goes by the puffs alone): a smaller heap on its
+                    // billows riding the puff, drawn only (Density goes by the puffs alone): two smaller heaps on its
                     // crown, up and a little out from the bank's middle (on a tower's flank the puff above buries them, so
                     // they crown the tops and ledges), so a tower's rings of puffs break up into a cauliflower
                     // of big and small billows instead of stacking in even tiers. (Kept within Density's edge of the puff,
                     // EdgeR, so the white still comes up as you fly into one.) A billow buried in the bank is left out.
                     Vector3 outward = new Vector3(c.x - heart.x, 0f, c.z - heart.z);
                     outward = outward.sqrMagnitude > 1f ? outward.normalized : Vector3.zero;
-                    for (int j = 0; j < 1; j++)
+                    for (int j = 0; j < 2; j++)
                     {
                         float a = R01(k, 11 + j) * Mathf.PI * 2f;
-                        var dir = (outward * (0.2f + 0.5f * R01(k, 13 + j)) + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 0.45f
-                                   + Vector3.up * (1.0f + 0.8f * R01(k, 15 + j))).normalized;
-                        float rb = r * (0.34f + 0.16f * R01(k, 17 + j));
+                        var dir = (outward * (0.5f + 0.7f * R01(k, 13 + j)) + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 0.4f
+                                   + Vector3.up * (0.7f + 0.9f * R01(k, 15 + j))).normalized;
+                        float rb = r * (0.4f + 0.2f * R01(k, 17 + j));
                         var cb = c + new Vector3(dir.x * p.stretch, dir.y, dir.z * p.stretch) * (r * Skyscape.EdgeR - rb);
                         if (cb.y - rb * 0.4f < p.cutY) continue;
                         if (Buried(s, bk, k, cb, rb)) continue;
@@ -307,6 +319,9 @@ namespace Ooda.Fx
             RenderSettings.fogEndDistance = end0 * Mathf.Pow(WhiteoutM / end0, kk);
             // (the island's clouds let 30% of their ink show through the fog; in here the fog takes them whole)
             if (mat != null) mat.SetFloat("_FogAmount", Mathf.Lerp(FogAmount, 1f, kk));
+            if (haze != null) haze.SetFloat("_FogAmount", Mathf.Lerp(FogAmount, 1f, kk));
+            // (deep in cloud the haze round the banks is lost in the white anyway: it goes, and its cost with it)
+            if (haze != null) haze.SetFloat("_Haze", hazeAmount * (1f - kk));
             RenderSettings.fogStartDistance = Mathf.Min(Mathf.Lerp(start0, RenderSettings.fogEndDistance * 0.8f, kk), RenderSettings.fogEndDistance * 0.8f);
             RenderSettings.fogColor = Color.Lerp(keepFog, Inside, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(k * 1.6f)));
             if (whiteSky != null && keepSky != null)
@@ -372,6 +387,7 @@ namespace Ooda.Fx
             if (veil != null) veil.SetActive(false);
             SeaUnderVeil(false);
             if (mat != null) mat.SetFloat("_FogAmount", FogAmount);
+            if (haze != null) { haze.SetFloat("_FogAmount", FogAmount); haze.SetFloat("_Haze", hazeAmount); }
             if (!kept) return;
             kept = false;
             RenderSettings.fog = keepFogOn; RenderSettings.fogMode = keepMode;
