@@ -7,8 +7,8 @@ namespace Ooda.Fx
 {
     /// <summary>
     /// The sky and its clouds in the toon look of the smoke (ToonFx): a saturated gradient sky with a flat cartoon sun
-    /// (Fx/ToonSky.shader), and every cloud bank redrawn as a cluster of round, inked, cel-shaded puffs with a flat base
-    /// (Fx/ToonCloud.shader) in white, periwinkle and violet. Each height has its own weather: low grey-lavender banks in
+    /// (Fx/ToonSky.shader), and every cloud bank redrawn as a heap of round puffs
+    /// (Fx/ToonCloud.shader) painted as one billowing mass: warm white tops, cool blue-grey shade, no ink line. Each height has its own weather: low grey-lavender banks in
     /// the valleys, cumulus in the middle, storm towers with rain and lightning higher up, and thin pink cirrus streaks
     /// above the peaks; every bank drifts on the wind, forming and dissolving, and billows as it goes. Put on every scene
     /// as it loads, so the world builders and the saved scenes stay as they are: the cloud model's copies under "Clouds"
@@ -23,11 +23,10 @@ namespace Ooda.Fx
         /// <summary>The kinds of cloud, by height (see ToonCloud.shader).</summary>
         public enum Kind { Cumulus = 0, Storm = 1, Cirrus = 2, Low = 3, Rain = 4 }
 
-        // per kind: lit, shade, belly, ink line
-        static readonly Color[] KindLit = { Hex("#fffdf4"), Hex("#e2deff"), Hex("#ffffff"), Hex("#f3f5ff") };
-        static readonly Color[] KindShade = { Hex("#b4c3ff"), Hex("#958fdc"), Hex("#ffd2ec"), Hex("#c1c7ec") };
-        static readonly Color[] KindBelly = { Hex("#9b8ce8"), Hex("#5847a6"), Hex("#ffd2ec"), Hex("#a1a3d8") };
-        static readonly Color[] KindLine = { Hex("#4a50c2"), Hex("#2b2672"), Hex("#b3a2ee"), Hex("#6a6db8") };
+        // per kind: lit (warm white tops), shade (cool blue-grey), belly (the underside)
+        static readonly Color[] KindLit = { Hex("#fff6e4"), Hex("#ebe6fa"), Hex("#ffffff"), Hex("#f3f5ff") };
+        static readonly Color[] KindShade = { Hex("#bfcff0"), Hex("#9d9fd2"), Hex("#ffd2ec"), Hex("#c1c7ec") };
+        static readonly Color[] KindBelly = { Hex("#8798cd"), Hex("#6a6aa8"), Hex("#ffd2ec"), Hex("#a1a3d8") };
         public static readonly Color RainCol = Hex("#7f88e6"), FlashCol = Hex("#fffbd2");
         /// <summary>The wind the banks ride (they all drift this way).</summary>
         public static readonly Vector3 Wind = new Vector3(0.8f, 0f, 0.6f);
@@ -65,7 +64,6 @@ namespace Ooda.Fx
             Shader.SetGlobalVectorArray("_KindLit", V(KindLit));
             Shader.SetGlobalVectorArray("_KindShade", V(KindShade));
             Shader.SetGlobalVectorArray("_KindBelly", V(KindBelly));
-            Shader.SetGlobalVectorArray("_KindLine", V(KindLine));
             Shader.SetGlobalVectorArray("_KindDrift", KindDrift);
             Shader.SetGlobalColor("_RainCol", RainCol);
             Shader.SetGlobalColor("_FlashCol", FlashCol);
@@ -104,6 +102,7 @@ namespace Ooda.Fx
         {
             if (root.Find("Toon clouds") != null) return;
             var mat = Resources.Load<Material>("ToonCloud");
+            var haze = Resources.Load<Material>("ToonCloudHaze");
             if (mat == null) { Debug.LogWarning("OODA: no Resources/ToonCloud material; the clouds stay as models."); return; }
             var holder = new GameObject("Toon clouds").transform;
             holder.SetParent(root, false);
@@ -135,7 +134,8 @@ namespace Ooda.Fx
                 go.transform.SetParent(holder, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = mat;
+                // (drawn once as the puffs, once more as the soft haze round them)
+                if (haze != null) mr.sharedMaterials = new[] { mat, haze }; else mr.sharedMaterial = mat;
                 mr.shadowCastingMode = ShadowCastingMode.Off;
                 mr.receiveShadows = false;
                 mr.lightProbeUsage = LightProbeUsage.Off;
