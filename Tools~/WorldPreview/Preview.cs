@@ -264,6 +264,46 @@ namespace Ooda.EditorTools
             }
             Check(least > 200, $"the bombers' corridor is at least {least:F0} m over the ground (least at {leastAt.x:F0}, {leastAt.z:F0}); {EscortRoute.Length} points, Valley Run from {ValleyRunStartM:F0} m");
 
+            Console.WriteLine("\nThe castle and the Squadron's run-in tracks");
+            {
+                float castleGround = SampleArr(h, (float)Castle.X, (float)Castle.Z);
+                float rim = 0;
+                for (int a = 0; a < 360; a += 15)
+                    for (float r = 60; r <= 300; r += 60)
+                        rim = Mathf.Max(rim, SampleArr(h, (float)Castle.X + r * Mathf.Cos(a * Mathf.Deg2Rad), (float)Castle.Z + r * Mathf.Sin(a * Mathf.Deg2Rad)));
+                float higher = 0;
+                for (int a = 0; a < 360; a += 10)
+                    for (float r = 1000; r <= 4000; r += 250)
+                        higher = Mathf.Max(higher, SampleArr(h, (float)Castle.X + r * Mathf.Cos(a * Mathf.Deg2Rad), (float)Castle.Z + r * Mathf.Sin(a * Mathf.Deg2Rad)));
+                Check(castleGround >= rim - 1 && castleGround > 1500, $"the castle on its summit, {castleGround:F0} m, the highest ground within 300 m");
+                Check(higher > castleGround + 300, $"tucked in: higher peaks round it within 4 km (up to {higher:F0} m)");
+                double castleTopFt = (castleGround + Castle.TallM) * Atmosphere.FtPerM;
+                foreach (var t in Castle.Tracks)
+                {
+                    var route = Castle.Route(t, GroundFt, castleTopFt);
+                    float lowest = float.MaxValue; Vector3 at = default;
+                    for (int i = 0; i + 2 < route.Length; i++)   // up to the castle
+                    {
+                        Vector3 a = new Vector3((float)(route[i].x * Atmosphere.MPerFt), (float)(route[i].z * Atmosphere.MPerFt), (float)(route[i].y * Atmosphere.MPerFt));
+                        Vector3 b = new Vector3((float)(route[i + 1].x * Atmosphere.MPerFt), (float)(route[i + 1].z * Atmosphere.MPerFt), (float)(route[i + 1].y * Atmosphere.MPerFt));
+                        int n = Mathf.CeilToInt(Vector3.Distance(a, b) / 25f);
+                        var side = Vector3.Cross(Vector3.up, (b - a).normalized);
+                        for (int k = 0; k <= n; k++)
+                        {
+                            var p = Vector3.Lerp(a, b, k / (float)n);
+                            foreach (float o in new[] { -300f, -150f, 0f, 150f, 300f })
+                            {
+                                var q = p + side * o;
+                                float c = p.y - SampleArr(h, q.x, q.z);
+                                if (c < lowest) { lowest = c; at = q; }
+                            }
+                        }
+                    }
+                    int guns = Castle.GunsAlong(t, Castle.Guns, 2500) + Castle.GunsAlong(t, FlakSites.Select(f => ((double)f.x, (double)f.z)).ToArray(), 2500);
+                    Check(lowest > 250, $"{t.name}: {Castle.LengthM(t) / 1000:F1} km at {route[0].z * Atmosphere.MPerFt:F0} m, at least {lowest:F0} m over the ground (least at {at.x:F0}, {at.z:F0}), {guns} guns within 2.5 km");
+                }
+            }
+
             Console.WriteLine("\nThe arenas: every start, range and height, 4 v 4");
             foreach (var a in Arenas.All)
             {

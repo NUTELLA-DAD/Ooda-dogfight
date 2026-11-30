@@ -490,6 +490,8 @@ namespace Ooda.Turn.Core
         public bool mine;         // a balloon mine's drift (kept in TurnResult.mines); hit: it went off
         public bool well;         // a gravity well's drift (kept in TurnResult.wells)
         public bool magnet;       // a magnet round's path (see Magnet): drawn with a violet tint
+        public bool shell;        // a heavy flak shell's flight (FlakShell): no tracer; burst: it went off at its last point
+        public bool burst;
         public bool bubble;       // a time slow bomb's flight and bubble (kept in TurnResult.bubbles)
         public bool tether;       // a grapple's line (a TetherTrace, kept in TurnResult.tethers): points are the hooker's end
         public bool snow;         // a snow cloud's drift (kept in TurnResult.snow)
