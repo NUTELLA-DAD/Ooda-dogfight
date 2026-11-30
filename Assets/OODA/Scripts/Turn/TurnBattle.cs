@@ -201,6 +201,7 @@ namespace Ooda.Turn
             if (terrain == null) terrain = Terrain.activeTerrain;
             grid = MakeGrid(terrain);
             CityStart();   // the skyscraper city's towers and the east lands round it (TurnBattle.City)
+            CastleStart();   // the Adlerhorst on its summit in the north (TurnBattle.Castle)
             gauge = Ooda.UI.StickThrottleGauge.Create();
             if (gauge != null && view != null && view.Cam != null) view.Cam.cullingMask &= ~(1 << Ooda.UI.StickThrottleGauge.Layer);
             if (view != null) { view.player = player.transform; view.enemy = enemy.transform; }
@@ -288,7 +289,8 @@ namespace Ooda.Turn
             {
                 case Mission.Squadron:
                     var flak = flakSites == null ? new Vec3d[0] : flakSites.Where(f => f != null).Select(f => Ft(f.position)).ToArray();
-                    battle = Scenarios.Squadron(route, flak, squadronFighters, squadronBombers, bomberKias, squadronGapM);
+                    battle = CanCastle ? CastleBattle()   // the raid on the castle, down the run-in picked on the map (TurnBattle.Castle)
+                           : Scenarios.Squadron(route, flak, squadronFighters, squadronBombers, bomberKias, squadronGapM);
                     break;
                 case Mission.Escort: battle = Scenarios.Escort(route, bomberKias, escortGapM); break;
                 case Mission.TownStrike: battle = StrikeBattle(); break;
@@ -303,6 +305,7 @@ namespace Ooda.Turn
             battle.groundFt = WorldGroundFt;   // the island's ground, and the city's towers (TurnBattle.City)
             battle.obstacleHit = ObstacleHit;
             battle.wires = MakeWires();
+            SetGroundGuns();   // an 88 at each heavy flak gun, or the scene's light guns (TurnBattle.Castle)
             NetSeat();
 
             // a view for each aircraft: the scene's player, enemy and bomber first, prefabs for the rest
@@ -627,7 +630,7 @@ namespace Ooda.Turn
                 if (Playing == mission) break;   // skip what this scene can't play
             }
             Restart();
-            Notice(Playing == Mission.Squadron ? "Squadron: 8 P-51s and 3 B-17s against 8 Bf 109s and the flak. Get the bombers through."
+            Notice(Playing == Mission.Squadron ? (CanCastle ? "Squadron: pick the bombers' run-in to the Adlerhorst, then keep the 8 Bf 109s off them through the flak." : "Squadron: 8 P-51s and 3 B-17s against 8 Bf 109s and the flak. Get the bombers through.")
                  : Playing == Mission.TownStrike ? "Town Strike: plan a hidden path to the factory, then get the bombers there."
                  : Playing == Mission.Escort ? "Escort: keep the Bf 109 off the B-17."
                  : Playing == Mission.ValleyRun ? "Valley Run: you and your wingman low in the valley after two Bf 109s. Mind the wires and the balloons."
@@ -1592,7 +1595,7 @@ namespace Ooda.Turn
             if (!sightView)
             foreach (var tr in preview.traces)
             {
-                if (tr.owner != 0 && !showProjection || HiddenFromMe(tr.owner) || JammedFrom(tr.owner)) continue;
+                if (tr.owner != 0 && !showProjection || HiddenFromMe(tr.owner) || JammedFrom(tr.owner) || tr.shell) continue;   // heavy flak: no tracer
                 if (tr.missile) { DrawPreviewTrace(tr, tr.radar && tr.owner != 0 ? new Color(1f, 0.35f, 0.3f, 0.85f) : new Color(1f, 1f, 1f, 0.8f), 1.0f, 0.3f); continue; }
                 DrawPreviewTrace(tr, OutcomeColor(tr, MagnetTint(tr, TracerColor(tr.owner))), (tr.hit ? 0.5f : 0.35f) * (tr.magnet ? 1.5f : 1f), tr.hit ? 0.5f : tr.magnet ? 0.3f : 0.1f);   // magnet rounds a little bolder
             }
@@ -1817,6 +1820,7 @@ namespace Ooda.Turn
             for (int ti = 0; ti < last.traces.Count; ti++)
             {
                 var tr = last.traces[ti];
+                if (tr.shell) { ShellBurst(tr, now, FrameAt(prevPlayT, last.dt)); continue; }   // heavy flak: a black burst, no tracer (TurnBattle.Castle)
                 SoundForTrace(tr, now);
                 if (tr.missile) { DrawMissile(tr, ti, now, (float)last.dt); continue; }
                 GlowTracer(tr, ti, now, MagnetTint(tr, AfterBounce(tr, now, TracerColor(tr.owner))));

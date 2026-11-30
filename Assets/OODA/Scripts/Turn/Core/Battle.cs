@@ -292,9 +292,11 @@ namespace Ooda.Turn.Core
         {
             int n = Count;
             var plans = new TurnPlan[n];
+            var keeping = new bool[n];   // flying its slot in its flight's formation this turn (the station keeper has it)
             for (int i = 0; i < n; i++)
             {
                 var slot = InFormation(i) ? FormationSlot(i) : null;
+                keeping[i] = slot != null;
                 bool mine = i < given.Length && given[i].HasValue;
                 plans[i] = strike != null && strike.OnPatrol(i) ? strike.patrols[i].Plan(planes[i])
                          : slot != null ? slot.Plan(this, i, turnSec)
@@ -641,6 +643,15 @@ namespace Ooda.Turn.Core
                         b.age += dt;
                     }
                     if (anyPortal && !(b is Mine)) WarpBullet(b, ref p0b);   // rounds and missiles go through the portals too
+                    if (b is FlakShell shell)
+                    {
+                        // a heavy flak shell hits nothing on its way: it bursts where its fuse runs out
+                        if (shell.age >= shell.fuseSec) { FlakBurst(shell, res); shell.alive = false; if (bt != null) bt.burst = true; }
+                        else if (shell.age > shell.lifeSec || shell.pos.z < groundFt(shell.pos.x, shell.pos.y)) shell.alive = false;
+                        if (bt != null) bt.points.Add(b.pos);
+                        if (!b.alive) bullets.RemoveAt(bi);
+                        continue;
+                    }
                     for (int target = 0; target < n && b.alive; target++)
                     {
                         if (side[target] == b.side || b.missed == target || crashed[target] || strike != null && strike.Held(target)) continue;
@@ -679,6 +690,9 @@ namespace Ooda.Turn.Core
                     {
                         if (crashed[i] || crashed[j] || strike != null && (strike.Held(i) || strike.Held(j))) continue;
                         bool foes = side[i] != side[j];
+                        // two of one flight both flying their slots in close order don't run into each other: the station
+                        // keeper can't see the leader's turn coming, and a wingman sliding a wingspan wide in a turn is no crash
+                        if (!foes && keeping[i] && keeping[j] && flightOf[i] == flightOf[j] && flightOf[i] >= 0) continue;
                         bool bi = foes && ramOn[i] && !down[i], bj = foes && ramOn[j] && !down[j];
                         double blade = bi && sonic[i] || bj && sonic[j] ? Specials.BoomBladeReachFt : Specials.BladeReachFt;   // white hot past the barrier
                         double reach = (bi || bj ? blade : CollisionFt) + combat[i].sizeFt + combat[j].sizeFt;
@@ -1151,7 +1165,7 @@ namespace Ooda.Turn.Core
                 res.lanes.Add(new LaneTrace { owner = b.owner, startFrame = frame, age0 = b.age, start = ln.pos, dir = ln.dir, back = ln.back });
                 return;
             }
-            var tr = new Trace { owner = b.owner, startFrame = frame, missile = b is Missile, radar = b is Missile rm && rm.radar, chaff = b is Chaff, mine = b is Mine, well = b is Well, magnet = b.magnet, bubble = b is TimeBubble, snow = b is SnowCloud, flip = b is Flip, age0 = b.age };
+            var tr = new Trace { owner = b.owner, startFrame = frame, missile = b is Missile, radar = b is Missile rm && rm.radar, chaff = b is Chaff, mine = b is Mine, well = b is Well, magnet = b.magnet, bubble = b is TimeBubble, snow = b is SnowCloud, flip = b is Flip, shell = b is FlakShell, age0 = b.age };
             if (b is Portal po) { tr.portal = true; tr.portalB = po.posB; tr.portalFaceA = po.faceA; tr.portalFaceB = po.faceB; }
             tr.points.Add(b.pos);
             traceOf[b] = tr;
@@ -1312,27 +1326,64 @@ namespace Ooda.Turn.Core
             }
             double cycle = g.burstSec + g.pauseSec;
             g.phase += StepSec;
-            if (g.phase >= cycle) { g.phase -= cycle; g.target = PickFlakTarget(g); g.fireClock = 0; g.errA = rng.Gauss() * g.aimErrorMil / 1000; g.errB = rng.Gauss() * g.aimErrorMil / 1000; }
+            if (g.phase >= cycle)
+            {
+                g.phase -= cycle; g.target = PickFlakTarget(g); g.fireClock = 0;
+                // the error is held through the burst; a bomber's gunners aim worse the further off the fighter is
+                double err = g.AimErrorMil(g.target >= 0 ? (planes[g.target].state.pos - g.pos).Length : g.rangeFt) / 1000;
+                g.errA = rng.Gauss() * err; g.errB = rng.Gauss() * err;
+                g.errFuze = g.heavy ? rng.Gauss() * g.fuzeError : 0;
+            }
             if (g.phase >= g.burstSec || g.target < 0 || Out(g.target) || Cloaked(g.target) || CloudBetween(g.pos, planes[g.target].state.pos)) return;
             g.fireClock -= StepSec;
             while (g.fireClock <= 0)
             {
                 double late = -g.fireClock;
                 g.fireClock += g.packetSec;
-                Vec3d dir = g.Aim(planes[g.target]);
+                Vec3d dir = g.Aim(planes[g.target], out double flightSec);
                 if (dispersion)
                 {
                     double s = g.spreadMil / 1000;
                     dir = (dir + new Vec3d(rng.Gauss() * s, rng.Gauss() * s, rng.Gauss() * s)).Normalized;
                 }
                 Vec3d vel = dir * g.muzzleFps + g.vel;
-                var b = new Bullet
-                {
-                    owner = -1 - f, side = g.side, damage = g.damage, hitRadiusFt = g.hitRadiusFt, dragPerSec = g.dragPerSec, lifeSec = g.lifeSec,
-                    pos = g.pos + dir * (g.carrier >= 0 ? 40 : 6) + vel * late, vel = vel, age = late, fireTime = time + StepSec - late,
-                };
+                var b = g.heavy
+                    ? new FlakShell { fuseSec = Math.Max(0.5, flightSec * (1 + g.errFuze)), burstInnerFt = g.burstInnerFt, burstOuterFt = g.burstOuterFt }
+                    : new Bullet();
+                b.owner = -1 - f; b.side = g.side; b.damage = g.damage; b.hitRadiusFt = g.hitRadiusFt; b.dragPerSec = g.dragPerSec; b.lifeSec = g.lifeSec;
+                b.pos = g.pos + dir * (g.carrier >= 0 ? 40 : 6) + vel * late; b.vel = vel; b.age = late; b.fireTime = time + StepSec - late;
                 bullets.Add(b);
                 if (traceOf != null) StartTrace(res, traceOf, b, k);
+            }
+        }
+
+        /// <summary>
+        /// A heavy flak shell bursts: every aircraft of the other side within its splinters' reach is hurt all over (like a
+        /// mine's blast), fully within burstInnerFt of its skin, fading to nothing at burstOuterFt.
+        /// </summary>
+        void FlakBurst(FlakShell b, TurnResult res)
+        {
+            for (int target = 0; target < Count; target++)
+            {
+                if (side[target] == b.side || crashed[target] || down[target] || strike != null && strike.Held(target)) continue;
+                var m = planes[target];
+                Vec3d rel = b.pos - m.state.pos;
+                double d = rel.Length - combat[target].sizeFt;
+                if (d >= b.burstOuterFt) continue;
+                double f = d <= b.burstInnerFt ? 1 : 1 - (d - b.burstInnerFt) / (b.burstOuterFt - b.burstInnerFt);
+                f *= f;
+                var e = new HitEvent
+                {
+                    time = time + StepSec, shooter = b.owner, target = target, pos = b.pos, fireTime = b.fireTime, damage = b.damage * f,
+                    local = new Vec3d(Vec3d.Dot(rel, m.Right), Vec3d.Dot(rel, m.Forward), Vec3d.Dot(rel, m.Up)), system = -1,
+                };
+                if (!m.systems.spared)
+                {
+                    e.wear = e.damage / Math.Max(1e-6, combat[target].toughness);
+                    for (int k = 0; k < Systems.Count; k++) m.systems.Wear((SystemId)k, e.wear);
+                    if (m.systems.Lost) { GoDown(target); e.downed = true; }
+                }
+                res.hits.Add(e);
             }
         }
 

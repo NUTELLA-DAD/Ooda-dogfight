@@ -161,6 +161,26 @@ namespace Ooda.Fx
             Chunks(p + n * 0.3f * s, 4, t + 1f / 30f, c1, 7f * Mathf.Sqrt(s), 0.7f * Mathf.Sqrt(s), n);
         }
 
+        /// <summary>
+        /// A heavy flak shell bursting at p: a hot orange-white star for a blink, then a ball of black smoke (a cluster of
+        /// round puffs drawn as one inked mass) that swells a little and hangs in the sky for several seconds, drifting.
+        /// s: its size (1 is a burst about 12 m across).
+        /// </summary>
+        public void FlakBurst(Vector3 p, float s = 1f, float? t0 = null)
+        {
+            float t = t0 ?? Now;
+            int seed = Seed(p, t);
+            AddFlash(FK.Hit, p, Vector3.up, 2.6f * s, t);
+            int cluster = 70000 + (seed & 0x3fff);
+            for (int i = 0; i < 7; i++)
+            {
+                Vector3 o = i == 0 ? Vector3.zero : new Vector3(Rng(seed, i * 5, -1f, 1f), Rng(seed, i * 5 + 1, -0.7f, 0.9f), Rng(seed, i * 5 + 2, -1f, 1f)) * (3.2f * s);
+                float r = (i == 0 ? 4.6f : Rng(seed, i * 5 + 3, 2.6f, 3.8f)) * s;
+                AddPuff(p + o, o * 0.9f + Vector3.up * 0.4f, r, Rng(seed, i * 5 + 4, 6.5f, 8.5f), t + 0.03f * i, Black, 0.55f, 0.25f, 1.6f, i == 3, cluster);
+            }
+            Chunks(p, 3, t, Metal, 10f * s, 0.6f * s);
+        }
+
         /// <summary>A round striking home: a star, sparks, a chip or two and a wisp.</summary>
         public void Hit(Vector3 p, float s = 1f, float? t0 = null)
         {

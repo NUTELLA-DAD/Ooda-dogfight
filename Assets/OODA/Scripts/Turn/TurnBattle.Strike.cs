@@ -131,9 +131,9 @@ namespace Ooda.Turn
         void StrikeRestarted()
         {
             Ooda.Fx.ToonFx.ClearAll();
-            briefing = Playing == Mission.TownStrike && !flyPlan;
+            briefing = (Playing == Mission.TownStrike || Playing == Mission.Squadron && CanCastle) && !flyPlan;   // the Squadron's run-in map: TurnBattle.Castle
             flyPlan = false;
-            if (briefing) { planDirty = true; StartCover(); }
+            if (briefing && Playing == Mission.TownStrike) { planDirty = true; StartCover(); }
         }
 
         void UpdateBriefing()
@@ -143,6 +143,13 @@ namespace Ooda.Turn
             lines.End();
             tip.gameObject.SetActive(false);
             foreach (var h in holos) if (h != null) h.SetActive(false);
+            if (Playing == Mission.Squadron)
+            {
+                RunInPad();
+                CastleShotsCheck();
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), "-squadshots") >= 0) FlyRunIn();   // the squad self-test skips the map
+                return;
+            }
             if (cover == null && coverTask != null && coverTask.IsCompleted) MakeCoverTextures();
             if (!shotsStarted && Array.IndexOf(Environment.GetCommandLineArgs(), "-strikeshots") >= 0) { shotsStarted = true; StartCoroutine(StrikeShots()); }
         }
@@ -157,6 +164,7 @@ namespace Ooda.Turn
         string StrikeOutcome()
         {
             var s = battle.strike;
+            if (CastleStrike) return CastleOutcome();
             int bombers = 0, alive = 0;
             for (int i = 0; i < battle.Count; i++) if (battle.routes[i] != null) { bombers++; if (!battle.Out(i)) alive++; }
             int hit = s.Struck;
@@ -176,6 +184,7 @@ namespace Ooda.Turn
             Rect r = new Rect(sw / 2 - 230, 10, 460, 50);
             guiRects.Add(r);
             GUI.Box(r, GUIContent.none);
+            if (CastleStrike) { CastlePanel(r); return; }
             var st = Kept(label, "TurnBattle.Strike:179", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; gs_.fontStyle = FontStyle.Bold; });
             st.normal.textColor = s.alerted ? new Color(1f, 0.4f, 0.3f) : new Color(0.5f, 1f, 0.6f);
             string by = s.alertBy == "radar" ? "Seen by radar" : s.alertBy == "patrol" ? "Seen by the patrol" : "Seen over the town";
@@ -204,7 +213,7 @@ namespace Ooda.Turn
                 noticeUntil = Time.time + 5f;
             }
             for (int i = 0; i < s.struck.Length; i++)
-                if (s.struck[i] && s.struckAt[i] > from && s.struckAt[i] <= to) Bombs(townFactory.position, i);
+                if (s.struck[i] && s.struckAt[i] > from && s.struckAt[i] <= to) Bombs(CastleStrike ? castle.Floor : townFactory.position, i);
         }
 
         /// <summary>A stick of bombs walking across the factory: toon blasts one after another, then smoke columns that stay.</summary>
@@ -395,6 +404,7 @@ namespace Ooda.Turn
 
         void BriefingGUI(float sw, float sh)
         {
+            if (Playing == Mission.Squadron) { RunInGUI(sw, sh); return; }
             if (relief == null) MakeRelief();
             if (planDirty) UpdateProfile();
             Fill(new Rect(0, 0, sw, sh), new Color(0.06f, 0.07f, 0.08f, 1f));
