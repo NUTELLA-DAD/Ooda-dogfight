@@ -29,9 +29,10 @@ namespace Ooda.EditorTools
             EditorSceneManager.OpenScene("Assets/OODA/Scenes/TurnBattle.unity");
             var all = Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None);
             foreach (var name in new[] { "Awake", "OnEnable", "Start" }) foreach (var b in all) Call(b, name);
+            var tb = Object.FindFirstObjectByType<TurnBattle>();
+            if ((bool)typeof(TurnBattle).GetField("briefing", Any).GetValue(tb)) Call(tb, "FlyRunIn");   // past the run-in map, down the track last picked
             all = Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None);   // the squadrons made at the start
             Frames(all, 5);
-            var tb = Object.FindFirstObjectByType<TurnBattle>();
             string dir = Path.GetFullPath("Shots~");
             Directory.CreateDirectory(dir);
             var cam = Camera.main;
