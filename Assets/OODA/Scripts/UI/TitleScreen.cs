@@ -257,7 +257,9 @@ namespace Ooda.UI
 
         public void Play()
         {
-            if (Ooda.App.Progress.OfferTraining && !offerOpen && !offerAnswered) { offerOpen = true; return; }   // a new player: training first?
+            var args = System.Environment.GetCommandLineArgs();
+            bool selfTest = System.Array.Exists(args, a => a.EndsWith("shots"));   // -castleshots, -squadshots, -strikeshots: no one is there to answer the offer
+            if (Ooda.App.Progress.OfferTraining && !offerOpen && !offerAnswered && !selfTest) { offerOpen = true; return; }   // a new player: training first?
             offerOpen = false;
             if (pick == 2) { setup.open = true; return; }   // the dogfight opens its briefing first
             LoadBattle();
