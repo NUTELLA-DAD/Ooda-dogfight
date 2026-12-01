@@ -28,6 +28,12 @@ namespace Ooda.Turn.Core
         public Vec3d unit = new Vec3d(60, 60, 15);
         public int stationOn = -1;
         public double stationLat, stationBack, stationUp;
+        /// <summary>
+        /// When it breaks formation by itself, ft: once an enemy it can see comes this close to any of its planes (or to the
+        /// flight it escorts), every plane of it still holding its spot is sent to fight (Order.AutoFight). 0: never (the
+        /// player sends it off). See Formations.Engage.
+        /// </summary>
+        public double breakAtFt;
 
         public FlightGroup Copy() => (FlightGroup)MemberwiseClone();
     }
@@ -105,7 +111,47 @@ namespace Ooda.Turn.Core
                 Make(b, fighters.GetRange(k, Math.Min(4, fighters.Count - k)), fighterUnit, names[(k / 4) % names.Length], bomberFlight);
         }
 
-        static void Make(Battle b, List<int> who, Vec3d unit, string name, int stationOn)
+        /// <summary>
+        /// Every flight with a breakAtFt that sees an enemy that close breaks: its planes still holding their spots (but
+        /// not skip's: the one you are flying) go to fight. Returns the flights that broke this time (by index).
+        /// </summary>
+        public static List<int> Engage(Battle b, Func<int, bool> skip = null)
+        {
+            var broke = new List<int>();
+            for (int f = 0; f < b.flights.Count; f++)
+            {
+                var fl = b.flights[f];
+                if (fl.breakAtFt <= 0) continue;
+                bool holding = false;
+                for (int i = 0; i < b.Count && !holding; i++)
+                    holding = b.flightOf[i] == f && !b.Out(i) && b.orders[i] == Order.Rejoin && (skip == null || !skip(i));
+                if (!holding) continue;
+                double r2 = fl.breakAtFt * fl.breakAtFt;
+                bool threat = false;
+                for (int i = 0; i < b.Count && !threat; i++)
+                {
+                    if (b.Out(i)) continue;
+                    bool watched = b.flightOf[i] == f || fl.stationOn >= 0 && b.flightOf[i] == fl.stationOn;
+                    if (!watched) continue;
+                    // a member sees it (or the escorted plane does): the escorts are on the radio
+                    Vec3d at = b.planes[i].state.pos;
+                    for (int j = 0; j < b.Count && !threat; j++)
+                    {
+                        if (b.side[j] == b.side[i] || b.Out(j)) continue;
+                        Vec3d d = b.planes[j].state.pos - at;
+                        threat = Vec3d.Dot(d, d) < r2 && b.Sees(i, j);
+                    }
+                }
+                if (!threat) continue;
+                for (int i = 0; i < b.Count; i++)
+                    if (b.flightOf[i] == f && !b.Out(i) && b.orders[i] == Order.Rejoin && (skip == null || !skip(i))) b.orders[i] = Order.AutoFight;
+                broke.Add(f);
+            }
+            return broke;
+        }
+
+        /// <summary>A flight of who (up to four, the lead first) with the shape nearest to where they are, holding station on flight stationOn (or -1).</summary>
+        public static FlightGroup Make(Battle b, List<int> who, Vec3d unit, string name, int stationOn)
         {
             int f = b.flights.Count;
             var fl = new FlightGroup { name = name, unit = unit };
@@ -139,6 +185,7 @@ namespace Ooda.Turn.Core
                     fl.stationOn = stationOn; fl.stationLat = at.x; fl.stationBack = at.y; fl.stationUp = at.z;
                 }
             }
+            return fl;
         }
     }
 }

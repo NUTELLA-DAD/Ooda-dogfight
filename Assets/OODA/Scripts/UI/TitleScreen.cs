@@ -41,11 +41,12 @@ namespace Ooda.UI
         [Tooltip("The squadron's spacing, scaled down for the camera: tighter than the battle flies it.")]
         public float formationScale = 0.65f;
 
-        // The menu offers two missions: the dogfight (the default) and the squadron battle. The others (Escort, Valley Run,
-        // Town Strike) are still in the battle, M cycles to them there, and the self-tests below can start them.
-        static readonly int[] Menu = { 2, 0 };   // TurnBattle.Mission numbers, left to right
-        static readonly string[] MenuNames = { "Dogfight", "Squadron Battle" };
+        // The menu offers three missions: the dogfight (the default), the squadron battle and All-Out War. The others (Escort,
+        // Valley Run, Town Strike) are still in the battle, M cycles to them there, and the self-tests below can start them.
+        static readonly int[] Menu = { 2, 0, (int)TurnBattle.Mission.AllOutWar };   // TurnBattle.Mission numbers, left to right
+        static readonly string[] MenuNames = { "Dogfight", "Squadron Battle", "All-Out War" };
         const string SquadronNote = "8 P-51s and 3 B-17s against 8 Bf 109s and the flak";
+        const string WarNote = "12 B-17s in a combat box and 16 P-51s against 20 Bf 109s in waves: the big raid";
         int pick = 2;   // a TurnBattle.Mission number: the dogfight by default
         int MenuIndex => Mathf.Max(0, System.Array.IndexOf(Menu, pick));
 
@@ -63,7 +64,7 @@ namespace Ooda.UI
         {
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-strikeshots") >= 0) { pick = 4; Play(); return; }   // the Town Strike self-test (see TurnBattle.StrikeShots)
             var args = System.Environment.GetCommandLineArgs();
-            if (System.Array.IndexOf(args, "-squadshots") >= 0 || System.Array.IndexOf(args, "-castleshots") >= 0) { pick = 0; Play(); return; }   // the squad controls' and the castle raid's self-tests (see TurnBattle.SquadShots, TurnBattle.CastleShots)
+            if (System.Array.IndexOf(args, "-squadshots") >= 0 || System.Array.IndexOf(args, "-castleshots") >= 0) { pick = System.Array.IndexOf(args, "-war") >= 0 ? (int)TurnBattle.Mission.AllOutWar : 0; Play(); return; }   // (-war: the same self-tests in All-Out War)   // the squad controls' and the castle raid's self-tests (see TurnBattle.SquadShots, TurnBattle.CastleShots)
             if (System.Array.IndexOf(args, "-dogfight") >= 0 || System.Array.IndexOf(args, "-dogfightbot") >= 0 || System.Array.IndexOf(args, "-damageshots") >= 0 || System.Array.IndexOf(args, "-grappleshots") >= 0 || System.Array.IndexOf(args, "-portalshots") >= 0) { pick = 2; LoadBattle(); return; }   // straight into the one on one (the bot flies it, see TurnBattle.Bot)
             if (!tutorialFromArgs && System.Array.IndexOf(args, "-tutorial") >= 0) { tutorialFromArgs = true; ChosenMission = (int)TurnBattle.Mission.Dogfight; SceneManager.LoadScene(battleScene); return; }   // -tutorial N: straight into lesson N (TurnBattle.TutorialSetUp reads N), once
             if (cam == null) cam = Camera.main;
@@ -423,7 +424,7 @@ namespace Ooda.UI
             for (int i = 0; i < Menu.Length; i++)
                 if (GUI.Button(new Rect(x + i * (bw + gap), y, bw, 48), (Menu[i] == pick ? "▶ " : "") + MenuNames[i], Menu[i] == pick ? picked : button)) pick = Menu[i];
             var dog = DogfightSetupScreen.Chosen;
-            string what = pick != 2 ? SquadronNote
+            string what = pick == (int)TurnBattle.Mission.AllOutWar ? WarNote : pick != 2 ? SquadronNote
                 : $"{dog.Ours} v {dog.Theirs}: {DogfightSetup.Describe(dog.ours)} against {DogfightSetup.Describe(dog.theirs)}. Play to set it up.";
             Shadowed(new Rect(0, y + 56, sw, 30), what, note);
             if (Application.CanStreamedLevelBeLoaded(jetScene) && GUI.Button(new Rect(sw - 236, sh - 72, 212, 48), "Jet Test (J)", button)) PlayJet();

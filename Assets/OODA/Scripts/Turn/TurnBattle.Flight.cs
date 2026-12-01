@@ -516,7 +516,7 @@ namespace Ooda.Turn
             bool one = groups.Count == 1;   // a single flight: its planes always show
 
             // between the panels in the top corners (yours on the left, the buttons on the right)
-            float left = 320, right = sw - 200, gap = 4, hw = 104, bw = 96;
+            float left = 320, right = sw - 200, gap = 4, hw = groups.Count > 5 ? 86 : 104, bw = 96;   // (All-Out War has seven flights: narrower buttons)
             int shown = 0;
             foreach (var g in groups) if (one || g.f == open) shown += g.planes.Count;
             float total = (one ? 0 : groups.Count * (hw + gap)) + shown * (bw + gap) - gap;

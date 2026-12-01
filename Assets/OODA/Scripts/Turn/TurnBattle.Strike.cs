@@ -131,7 +131,7 @@ namespace Ooda.Turn
         void StrikeRestarted()
         {
             Ooda.Fx.ToonFx.ClearAll();
-            briefing = (Playing == Mission.TownStrike || Playing == Mission.Squadron && CanCastle) && !flyPlan;   // the Squadron's run-in map: TurnBattle.Castle
+            briefing = (Playing == Mission.TownStrike || Raiding && CanCastle) && !flyPlan;   // the Squadron's run-in map: TurnBattle.Castle
             flyPlan = false;
             if (briefing && Playing == Mission.TownStrike) { planDirty = true; StartCover(); }
         }
@@ -143,7 +143,7 @@ namespace Ooda.Turn
             lines.End();
             tip.gameObject.SetActive(false);
             foreach (var h in holos) if (h != null) h.SetActive(false);
-            if (Playing == Mission.Squadron)
+            if (Raiding)
             {
                 RunInPad();
                 CastleShotsCheck();
@@ -404,7 +404,7 @@ namespace Ooda.Turn
 
         void BriefingGUI(float sw, float sh)
         {
-            if (Playing == Mission.Squadron) { RunInGUI(sw, sh); return; }
+            if (Raiding) { RunInGUI(sw, sh); return; }
             if (relief == null) MakeRelief();
             if (planDirty) UpdateProfile();
             Fill(new Rect(0, 0, sw, sh), new Color(0.06f, 0.07f, 0.08f, 1f));

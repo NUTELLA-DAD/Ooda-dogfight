@@ -118,9 +118,9 @@ namespace Ooda.Turn
             for (int i = 0; i < battle.Count; i++) if (battle.routes[i] != null) bombers++;
             int hit = s.Struck;
             string track = $" ({Castle.Tracks[RunIn].name})";
-            if (battle.down[0]) return (battle.crashed[0] ? "You flew into the mountain." : "You were shot down.") + (hit > 0 ? $" The Adlerhorst was hit by {hit} of {bombers} B-17s." : " Mission failed.");
-            if (hit == 0) return "No bomber got over the Adlerhorst. Mission failed." + track;
-            return $"The Adlerhorst was hit by {hit} of {bombers} B-17s. Mission complete!" + track;
+            if (battle.down[0]) return (battle.crashed[0] ? "You flew into the mountain." : "You were shot down.") + (hit > 0 ? $" The Adlerhorst was hit by {hit} of {bombers} B-17s." : " Mission failed.") + WarTally();
+            if (hit == 0) return "No bomber got over the Adlerhorst. Mission failed." + track + WarTally();
+            return $"The Adlerhorst was hit by {hit} of {bombers} B-17s. Mission complete!" + track + WarTally();
         }
 
         // ---------- the flak in playback ----------
@@ -275,7 +275,9 @@ namespace Ooda.Turn
                 var foeAt = ToNorth(battle.planes[1].state.pos);
                 MapDot(foeAt, 12, new Color(0.1f, 0.1f, 0.1f));
                 MapDot(foeAt, 8, new Color(1f, 0.55f, 0.2f));
-                Tag(foeAt, "8 Bf 109s", new Color(1f, 0.7f, 0.35f));
+                int foes = 0;
+                for (int i = 0; i < battle.Count; i++) if (battle.side[i] != 0) foes++;
+                Tag(foeAt, AtWar ? $"{foes} Bf 109s, in waves" : $"{foes} Bf 109s", new Color(1f, 0.7f, 0.35f));
             }
             for (int k = 0; k < Castle.Tracks.Length; k++)
             {
@@ -304,10 +306,12 @@ namespace Ooda.Turn
             float px = northRect.xMax + 20, pw = sw - px - 20, y = 24;
             var head = Ooda.UI.BriefingStyle.Heading(title, 24); head.wordWrap = true;
             var text = Kept(label, "TurnBattle.Castle:text", gs_ => { gs_.wordWrap = true; gs_.fontSize = 15; });
-            GUI.Label(new Rect(px, y, pw, 30), "Squadron: raid the Adlerhorst", head); y += 36;
-            GUI.Label(new Rect(px, y, pw, 110),
-                "The enemy's castle sits on a summit in the snowy north, its red flags flying. Get the B-17s over it. " +
-                "Pick the run-in track they fly: the 109s will meet you on it, and the heavy flak's 88s reach the red shading at its height.", text); y += 100;
+            GUI.Label(new Rect(px, y, pw, 30), AtWar ? "All-Out War: the Adlerhorst" : "Squadron: raid the Adlerhorst", head); y += 36;
+            GUI.Label(new Rect(px, y, pw, AtWar ? 150 : 110), AtWar
+                ? $"Everything we have against the castle: {WarNote}. Pick the box's run-in: the first wave meets you on it, the second comes in from the flank. " +
+                  "Your other flights break off to fight when the 109s close; Blue stays on you."
+                : "The enemy's castle sits on a summit in the snowy north, its red flags flying. Get the B-17s over it. " +
+                  "Pick the run-in track they fly: the 109s will meet you on it, and the heavy flak's 88s reach the red shading at its height.", text); y += AtWar ? 140 : 100;
 
             for (int k = 0; k < Castle.Tracks.Length; k++)
             {
@@ -321,7 +325,7 @@ namespace Ooda.Turn
             GUI.Label(new Rect(px, y, pw, 90), Castle.Tracks[pick].blurb, text); y += 86;
             if (GUI.Button(new Rect(px, y, pw, 48), "Fly this run-in  (Enter)")) { FlyRunIn(); return; }
             y += 56;
-            if (GUI.Button(new Rect(px, y, pw, 30), $"Mission: {Playing}  (M)")) { SwitchMission(); return; }
+            if (GUI.Button(new Rect(px, y, pw, 30), $"Mission: {MissionName}  (M)")) { SwitchMission(); return; }
 
             var e = Event.current;
             if (e.type == EventType.KeyDown)
