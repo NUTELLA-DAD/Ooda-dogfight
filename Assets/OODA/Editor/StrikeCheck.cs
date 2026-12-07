@@ -119,7 +119,7 @@ namespace Ooda.EditorTools
             var s = b.strike;
             bool wasAlert = false; int wasLaunched = 0, wasStruck = 0;
             double minClear = double.MaxValue, minKias = double.MaxValue;
-            bool Flying() => Enumerable.Range(0, n).Any(i => b.routes[i] != null && !b.Out(i) && !s.struck[i] && !b.routes[i].Done);
+            bool Flying() => Enumerable.Range(0, n).Any(i => b.routes[i] != null && !b.Out(i) && !s.Through(b, i) && !b.routes[i].Done);
             for (int turn = 0; turn < 90 && Flying(); turn++)   // on even if you go down: this checks the bombers
             {
                 var plans = new TurnPlan?[n];

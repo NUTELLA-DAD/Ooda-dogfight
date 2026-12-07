@@ -364,6 +364,7 @@ namespace Ooda.Turn
                 if (views[k] != null) { Stealth(views[k], battle.Cloaked(k), battle.side[k] != battle.side[0], k); views[k].SetRedHot(false); }
             if (plan.ram && holoMine != null && holoMine.activeSelf) BladeLook(holoMine.transform, 0);
             DrawLiveMines();
+            DrawBombSight();
             DrawLiveWells();
             DrawPreviewBooms();
             DrawLiveBubbles();

@@ -265,8 +265,9 @@ namespace Ooda.Turn.Core
         /// The Squadron's raid on the castle (Castle): the Squadron's formation (3 B-17s, you and 7 P-51s) flying route, the
         /// run-in track the player picked (Castle.Route: its turn points, the castle, and on past it), with the Bf 109s
         /// coming down it from aheadM away (at most four fifths of the way to the castle, so they always meet you short
-        /// of it) and heavy flak at flakSites. A bomber that passes within Castle.StrikeRadiusFt of the castle drops on
-        /// it; the mission ends when every bomber still flying has. The castle is the strike's target, already alerted:
+        /// of it) and heavy flak at flakSites. The B-17s drop on the castle by their bombsights (the wing bombers on their
+        /// lead's), and a stick that lands within Castle.BombHitFt of it hits it; the mission ends when every bomber
+        /// still flying has dropped and the bombs have landed (see Strike and Bombing). The castle is the strike's target, already alerted:
         /// there is no look-out and no runway, the 109s are up and waiting. castle: its place in feet.
         /// </summary>
         public static Battle CastleRaid(Vec3d[] route, Vec3d castle, Vec3d[] flakSites = null, int fighters = 8, int bombers = 3,
@@ -283,7 +284,7 @@ namespace Ooda.Turn.Core
             var battle = Squadron(route, flakSites, fighters, bombers, bomberKias, Math.Min(aheadM, 0.8 * toCastleFt * Atmosphere.MPerFt));
             for (int i = 0; i < battle.Count; i++)
                 if (battle.routes[i] != null) { battle.routes[i].maxClimbDeg = StrikeClimbDeg; battle.routes[i].maxDescentDeg = StrikeDescentDeg; }
-            var s = new Strike { target = castle, strikeRadiusFt = Castle.StrikeRadiusFt, alerted = true, alertBy = "castle" };
+            var s = new Strike { target = castle, bombHitFt = Castle.BombHitFt, alerted = true, alertBy = "castle" };
             s.Size(battle.Count);
             battle.strike = s;
             return battle;

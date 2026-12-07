@@ -184,6 +184,7 @@ namespace Ooda.Turn
             if (Pressed(Key.J)) ArmRadarMissile(!plan.radarMissile);
             if (Pressed(Key.U)) ToggleRadarPage();
             SpecialsInput(kb);
+            BombsInput(kb);
             if (Pressed(Key.N)) CycleTarget();
             if (Pressed(Key.Tab) || (pad != null && pad.selectButton.wasPressedThisFrame))
                 NextPlane(kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed) ? -1 : 1);
@@ -247,6 +248,7 @@ namespace Ooda.Turn
             DrawFlares(r, now);
             DrawChaff(r, now);
             DrawMines(r, now);
+            DrawBombs(r, now);
             DrawWells(r, now);
             DrawBubbles(r, now);
             DrawBlinks(vs, r, now);

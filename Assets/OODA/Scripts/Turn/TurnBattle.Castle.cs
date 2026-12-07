@@ -101,13 +101,15 @@ namespace Ooda.Turn
             GUI.Label(new Rect(r.x, r.y + 2, r.width, 24), $"{Castle.Tracks[RunIn].name}: {foes} Bf 109{(foes == 1 ? "" : "s")} up, heavy flak on the way in", st);
             double d = double.PositiveInfinity;
             for (int i = 0; i < battle.Count; i++)
-                if (battle.routes[i] != null && !battle.Out(i) && !s.struck[i])
+                if (battle.routes[i] != null && !battle.Out(i) && !s.dropped[i])
                 {
                     Vec3d v = battle.planes[i].state.pos - s.target;
                     d = Math.Min(d, Math.Sqrt(v.x * v.x + v.y * v.y));
                 }
-            string togo = s.Struck > 0 ? $"Adlerhorst hit by {s.Struck} B-17{(s.Struck > 1 ? "s" : "")}" + (double.IsInfinity(d) ? "" : $", the next {d * Atmosphere.MPerFt / 1000:F1} km out")
-                        : double.IsInfinity(d) ? "" : $"Adlerhorst {d * Atmosphere.MPerFt / 1000:F1} km ahead";
+            string next = double.IsInfinity(d) ? "" : $", the next {d * Atmosphere.MPerFt / 1000:F1} km out";
+            string togo = s.Dropped == 0 ? (double.IsInfinity(d) ? "" : $"Adlerhorst {d * Atmosphere.MPerFt / 1000:F1} km ahead")
+                        : s.bombsLanded == 0 ? $"Bombs away from {s.Dropped} B-17{(s.Dropped > 1 ? "s" : "")}, falling" + next
+                        : $"{s.Struck} of {s.Dropped} B-17s' bombs on the Adlerhorst" + (s.bombs.Count > 0 ? ", more falling" : "") + next;
             GUI.Label(new Rect(r.x, r.y + 24, r.width, 22), togo, Kept(label, "TurnBattle.Castle:togo", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; }));
         }
 
@@ -119,7 +121,7 @@ namespace Ooda.Turn
             int hit = s.Struck;
             string track = $" ({Castle.Tracks[RunIn].name})";
             if (battle.down[0]) return (battle.crashed[0] ? "You flew into the mountain." : "You were shot down.") + (hit > 0 ? $" The Adlerhorst was hit by {hit} of {bombers} B-17s." : " Mission failed.");
-            if (hit == 0) return "No bomber got over the Adlerhorst. Mission failed." + track;
+            if (hit == 0) return (s.Dropped == 0 ? "No bomber got over the Adlerhorst." : $"The bombs missed the Adlerhorst: {s.bombsLanded} landed, none within {Castle.BombHitFt * Atmosphere.MPerFt:F0} m of it.") + " Mission failed." + track;
             return $"The Adlerhorst was hit by {hit} of {bombers} B-17s. Mission complete!" + track;
         }
 
@@ -433,8 +435,8 @@ namespace Ooda.Turn
             Look(g + new Vector3(14, 7, -12), g + Vector3.up * 2.5f);
             yield return Shot("8_gun", 1.5f);
             if (view != null) view.enabled = true;
-            // the bombs: fly on (fast) until a bomber drops, and look at the castle as they burst
-            for (int t = 0; t < 60 && phase != Phase.Over && battle.strike.Struck == 0; t++)
+            // the bombs: fly on (fast) until the first ones land, and look at the castle as they burst
+            for (int t = 0; t < 60 && phase != Phase.Over && battle.strike.bombsLanded == 0; t++)
             {
                 yield return Planning();
                 plan.aim = battle.planes[0].Forward; dirty = true;
@@ -445,7 +447,7 @@ namespace Ooda.Turn
             playbackSpeed = speed;
             Look(f + new Vector3(-420, 160, -520), f + Vector3.up * 10);
             yield return Shot("9_bombs", 1.0f);
-            Debug.Log($"OODA: castle shots done: {battle.strike.Struck} bombers dropped, outcome: {(phase == Phase.Over ? outcome : "still flying")}");
+            Debug.Log($"OODA: castle shots done: {battle.strike.Dropped} bombers dropped, {battle.strike.Struck} on the castle, outcome: {(phase == Phase.Over ? outcome : "still flying")}");
             if (view != null) view.enabled = true;
             Application.Quit();
         }

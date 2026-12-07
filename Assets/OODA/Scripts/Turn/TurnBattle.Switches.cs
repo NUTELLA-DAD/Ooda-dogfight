@@ -148,6 +148,9 @@ namespace Ooda.Turn
                    plan.holdFlares, battle.flares[0] + battle.chaff[0] > 0, LampAmber, ToggleFlares),
             };
             var load = battle.combat[0];
+            // the bomb release on a bomber you are the bombardier of (TurnBattle.Bombs.cs)
+            if (load.bombSticks > 0 && battle.strike != null)
+                row.Add(Sw("BOMBS", $"Ins  ({battle.strike.SticksLeft(battle, 0) * load.bombsPerStick})", plan.bomb, plan.bomb || BombardierMine, bombColor, ToggleBombs));
             // the specials this plane's loadout brought (all four with no loadout picked)
             if (load.balloonMines > 0)
                 row.Add(Sw("MINE", $"4  ({battle.balloonMines[0]})", plan.mine, plan.mine || battle.balloonMines[0] > 0, mineColor, ToggleMine));

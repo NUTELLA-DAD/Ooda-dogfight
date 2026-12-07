@@ -22,6 +22,8 @@ namespace Ooda.Turn.Core
         public double dragPerSec = 0.3;     // the round's speed falls by this share each second (exponential)
         /// <summary>How much the airframe takes: each system (Systems) is knocked out by Battle.SystemShare of it, the wings by WingsShare.</summary>
         public double toughness = 12;
+        /// <summary>Bombs carried (see Bombing and Strike): sticks of them, and bombs in each stick. None on a fighter.</summary>
+        public int bombSticks, bombsPerStick;
         public int missiles = 2;             // heat-seekers carried (a game liberty: no WW2 fighter had them)
         public int flares = 6;               // flares to decoy a heat-seeker with (the same liberty)
         /// <summary>
@@ -155,6 +157,7 @@ namespace Ooda.Turn.Core
         {
             guns = "gunners (see FlakSite.B17Gunner)", ammoSec = 0, sizeFt = 22, toughness = 36, missiles = 0, flares = 0,
             heatIdle = 1.5, heatFull = 3,   // four radials
+            bombSticks = 1, bombsPerStick = 12,   // twelve 500 lb bombs, let go as one stick
         };
     }
 

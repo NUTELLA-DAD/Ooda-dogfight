@@ -68,6 +68,14 @@ namespace Ooda.Turn.Core
         public Vec3d portalEntry, portalEntryFace;
         /// <summary>Where the exit opens and the way it faces (world; zero: your way).</summary>
         public Vec3d portalExit, portalExitFace;
+        /// <summary>
+        /// Bombs (see Bombing and Strike): with bombHand, this plane's bombardier is the player's: its bombs go only when
+        /// the plan says, a stick at bombAt seconds into the turn if bomb is set (past the turn's end, at its last moment).
+        /// Without bombHand the plane's own bombardier drops by its bombsight. A route or formation flies the plane all the
+        /// same: these three are taken from the plan given for it even then.
+        /// </summary>
+        public bool bomb, bombHand;
+        public double bombAt;
         /// <summary>The heat blade: red hot all turn, guns cold; any enemy you fly through is cut in half (see Specials).</summary>
         public bool ram;
         /// <summary>Go stealthy at the start of the turn: unseen for two turns, until you fire (see Specials).</summary>
