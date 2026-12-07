@@ -249,8 +249,9 @@ for fi, FN in enumerate(S['fins']):
     HING[rn] = ((FN.get('x', 0.0), YR, R['h'][0] + 0.02), (FN.get('x', 0.0), YR, R['h'][1]))
 
 # ------------------------------------------------------------------ scoops, pods, tubes
-def loft(pname, chart, secs, mouth=None, nseg=24, n=3.0, cap_back=True, x=0.0):
-    """A rounded box lofted through sections (y, half width, z top, z bottom); a dark mouth on the first section."""
+def loft(pname, chart, secs, mouth=None, nseg=24, n=3.0, cap_back=True, x=0.0, cap_front=False):
+    """A rounded box lofted through sections (y, half width, z top, z bottom); a dark mouth on the first section
+    (or, with cap_front, the first section closed in the loft's own chart)."""
     pt = part(pname); Ps, Us = [], []
     for (y, w, zt, zb) in secs:
         row = []
@@ -266,6 +267,7 @@ def loft(pname, chart, secs, mouth=None, nseg=24, n=3.0, cap_back=True, x=0.0):
         for j in range(nseg):
             k = (j + 1) % nseg; pt.f((Is[0][j], Is[0][k], mv[k], mv[j]), 'sw_ink', [(0, 0)] * 4)
         pt.cap(mv, 'sw_ink')
+    elif cap_front: pt.cap(Is[0], chart)
     if cap_back: pt.cap(list(reversed(Is[-1])), 'sw_ink')
 def tube(p0, p1, r0, r1, chart, nseg=10, pname=BODY, squash=1.0, endcap='sw_ink'):
     pt = part(pname); p0, p1 = Vector(p0), Vector(p1); ax = (p1 - p0).normalized()

@@ -382,6 +382,143 @@ namespace Ooda.Flight.Core
             spinRateDps = 110, spinDragPerWeight = 0.6,
         };
 
+        /// <summary>
+        /// The Fw 190 A-8, clean, about 9,700 lb. Seeded from public figures (197 sq ft wing, aspect ratio 6.0, a BMW 801 D-2
+        /// at about 1,700 hp and 2,000 hp with MW 50 boost low down, held to about 20,000 ft, a high wing loading so a stall
+        /// near 110 mph, a 750 km/h IAS dive limit, and the war's best ailerons: light and quick at any speed). Fitted (boost,
+        /// sea level) to a 360 in about 23 s, 355 mph low down and 408 mph at 20,600 ft, about 3,450 ft/min. It rolls faster
+        /// than anything, dives and zooms well and hits hard, but bleeds speed in a turn: boom and zoom, don't turn with it.
+        /// </summary>
+        public static AircraftNumbers Fw190A8() => new AircraftNumbers
+        {
+            weightLb = 9700,
+            name = "Fw 190 A-8",
+            maxG = 8, minG = -4, stallKias = 95, negStallKias = 118, vneKias = 420,
+            rollPerKtasDps = 0.62, maxRollRateDps = 160, rollFullRateSec = 0.25,
+            gOnsetGps = 6.5, gOnsetAccelGps2 = 26,
+            thrustK = 70.21, thrustV0Kt = 20, thrustDensityExp = 0.9, thrustFlatSigma = 0.6259,
+            maxStaticThrustPerWeight = 0.45, dragA = 1.571e-6, dragB = 1116,
+            alphaStallDeg = 15,
+            departureSec = 0.6,   // it snaps out of a hard stall with little warning
+        };
+
+        /// <summary>
+        /// The Hurricane Mk IIc, clean, about 7,800 lb. Seeded from public figures (258 sq ft wing, aspect ratio 6.2, a thick
+        /// wing, a Merlin XX at about 1,260 hp and 1,460 hp with boost held to about 18,000 ft, stall about 90 mph, a low
+        /// dive limit and heavy fabric-covered ailerons). Fitted (boost, sea level) to a 360 in about 19 s, 282 mph low down
+        /// and 337 mph at 18,000 ft, about 2,800 ft/min. Slow and steady: it turns nearly with the Spitfire and takes a lot
+        /// of punishment, but everything else out-runs and out-climbs it.
+        /// </summary>
+        public static AircraftNumbers HurricaneIIc() => new AircraftNumbers
+        {
+            weightLb = 7800,
+            name = "Hurricane IIc",
+            maxG = 8, minG = -4, stallKias = 78, negStallKias = 100, vneKias = 340,
+            rollPerKtasDps = 0.36, maxRollRateDps = 70, rollFullRateSec = 0.35,
+            thrustK = 71.27, thrustV0Kt = 15, thrustDensityExp = 0.9, thrustFlatSigma = 0.4953,
+            maxStaticThrustPerWeight = 0.45, dragA = 2.566e-6, dragB = 802,
+            alphaStallDeg = 16,
+        };
+
+        /// <summary>
+        /// The F4U-1D Corsair, clean, about 12,000 lb. Seeded from public figures (314 sq ft wing, aspect ratio 5.35, an
+        /// R-2800-8W at about 2,000 hp and 2,250 hp with water injection, two-stage supercharged to about 20,000 ft, stall
+        /// about 105 mph, a high dive limit and good ailerons). Fitted (WEP, sea level) to a 360 in about 21 s, 365 mph low
+        /// down and 425 mph at 20,000 ft, about 3,800 ft/min. Fast, a strong climber and diver that still turns a little
+        /// better than the Mustang; its long nose and torque make the stall sharp.
+        /// </summary>
+        public static AircraftNumbers F4U1D() => new AircraftNumbers
+        {
+            weightLb = 12000,
+            name = "F4U-1D Corsair",
+            maxG = 8, minG = -4, stallKias = 91, negStallKias = 115, vneKias = 450,
+            rollPerKtasDps = 0.48, maxRollRateDps = 110, rollFullRateSec = 0.3,
+            thrustK = 75.64, thrustV0Kt = 18, thrustDensityExp = 0.9, thrustFlatSigma = 0.6111,
+            maxStaticThrustPerWeight = 0.45, dragA = 1.549e-6, dragB = 1078,
+            alphaStallDeg = 16,
+            departureSec = 0.7,
+        };
+
+        /// <summary>
+        /// The P-47D-25 Thunderbolt (the bubbletop), clean, about 14,500 lb. Seeded from public figures (300 sq ft wing,
+        /// aspect ratio 5.6, an R-2800-59 at about 2,000 hp and 2,300 hp with water injection, turbo-supercharged so the power
+        /// holds to about 27,000 ft, stall about 115 mph, the war's best dive and a strong roll at speed, the paddle-blade
+        /// propeller for the climb). Fitted (WEP, sea level) to a 360 in about 23.5 s, 350 mph low down and 433 mph at
+        /// 30,000 ft, about 3,000 ft/min. Heavy and slow to turn low down; high up it is fast, and nothing out-dives it.
+        /// </summary>
+        public static AircraftNumbers P47D() => new AircraftNumbers
+        {
+            weightLb = 14500,
+            name = "P-47D Thunderbolt",
+            maxG = 8, minG = -4, stallKias = 99, negStallKias = 122, vneKias = 440,
+            rollPerKtasDps = 0.42, maxRollRateDps = 105, rollFullRateSec = 0.35,
+            gOnsetGps = 5.5, gOnsetAccelGps2 = 22,
+            thrustK = 77.56, thrustV0Kt = 18, thrustDensityExp = 0.9, thrustFlatSigma = 0.4748,
+            maxStaticThrustPerWeight = 0.42, dragA = 1.418e-6, dragB = 968,
+            alphaStallDeg = 16,
+        };
+
+        /// <summary>
+        /// The F6F-5 Hellcat, clean, about 12,600 lb. Seeded from public figures (334 sq ft wing, aspect ratio 5.5, an
+        /// R-2800-10W at about 2,000 hp and 2,200 hp with water injection held to about 23,000 ft, stall about 97 mph, a
+        /// docile carrier wing and heavy ailerons). Fitted (WEP, sea level) to a 360 in about 20 s, 330 mph low down and
+        /// 380 mph at 23,000 ft, about 3,200 ft/min. Rugged and forgiving: it out-turns the Corsair and the Mustang but is
+        /// slower than both, and it takes a beating.
+        /// </summary>
+        public static AircraftNumbers F6F5() => new AircraftNumbers
+        {
+            weightLb = 12600,
+            name = "F6F-5 Hellcat",
+            maxG = 8, minG = -4, stallKias = 84, negStallKias = 106, vneKias = 415,
+            rollPerKtasDps = 0.38, maxRollRateDps = 85, rollFullRateSec = 0.35,
+            thrustK = 65.2, thrustV0Kt = 18, thrustDensityExp = 0.9, thrustFlatSigma = 0.6144,
+            maxStaticThrustPerWeight = 0.45, dragA = 1.796e-6, dragB = 902,
+            alphaStallDeg = 17,
+            departureSec = 1.0, spinRateDps = 130,
+        };
+
+        /// <summary>
+        /// The Yak-3, clean, about 5,850 lb. Seeded from public figures (159 sq ft wing, aspect ratio 5.3, a VK-105PF2 at
+        /// about 1,290 hp held only to about 10,000 ft, light and clean, stall about 90 mph, a 650 km/h IAS dive limit, light
+        /// ailerons). Fitted (sea level) to a 360 in about 18 s, 360 mph low down and 397 mph at 10,000 ft, about 4,300
+        /// ft/min. A low-level knife fighter: it out-climbs and out-turns most of them down low, but high up it runs out of
+        /// breath, and its light airframe doesn't take many hits.
+        /// </summary>
+        public static AircraftNumbers Yak3() => new AircraftNumbers
+        {
+            weightLb = 5850,
+            name = "Yak-3",
+            maxG = 8, minG = -4, stallKias = 77, negStallKias = 98, vneKias = 380,
+            rollPerKtasDps = 0.5, maxRollRateDps = 110, rollFullRateSec = 0.28,
+            gOnsetGps = 7, gOnsetAccelGps2 = 28,
+            thrustK = 69.09, thrustV0Kt = 15, thrustDensityExp = 0.9, thrustFlatSigma = 0.738,
+            maxStaticThrustPerWeight = 0.45, dragA = 1.78e-6, dragB = 1018,
+            alphaStallDeg = 16,
+        };
+
+        /// <summary>
+        /// The Me 262 A-1a, the first jet fighter, at a combat weight of about 14,100 lb. Seeded from public figures (234 sq ft
+        /// wing, aspect ratio 7.2, two Jumo 004Bs at about 1,980 lbf each so 0.28:1, no afterburner, slats so a stall near
+        /// 120 mph, compressibility past Mach 0.8, a slow, delicate engine to spool). On the F-4's jet model with no burner
+        /// (wepFactor 1): fitted (sea level) to about 516 mph low down and 535 mph at 20,000 ft, a 27 s circle and about
+        /// 3,900 ft/min. Faster than anything with a propeller by 100 mph, but it turns like a bomber: slash through and
+        /// climb away.
+        /// </summary>
+        public static AircraftNumbers Me262() => new AircraftNumbers
+        {
+            weightLb = 14100,
+            name = "Me 262 A-1a",
+            propWash = 0.3, maxG = 7, minG = -3, stallKias = 104, negStallKias = 130, vneKias = 520,
+            rollPerKtasDps = 0.25, maxRollRateDps = 75, rollFullRateSec = 0.45,
+            gOnsetGps = 5, gOnsetAccelGps2 = 20,
+            rudderSideG = 0.25, rudderFullKias = 220,
+            thrustK = 1025.2, thrustV0Kt = 4000, thrustDensityExp = 0.8, thrustFlatSigma = 1.0,
+            maxStaticThrustPerWeight = 99, wepFactor = 1.0, dragA = 1.119e-6, dragB = 1161,
+            ramPerMach2 = 0.2, waveRise = 1.5, waveMcrit = 0.80, waveMpeak = 1.0,
+            alphaZeroLiftDeg = -1, alphaStallDeg = 18,
+            spinRateDps = 120, spinDragPerWeight = 0.6,
+        };
+
         /// <summary>The OODA tool's T-6A set (core/t6a-turn-data.js T6A_FIT and T6A_LIMITS), kept to check the port.</summary>
         public static AircraftNumbers T6A() => new AircraftNumbers
         {
