@@ -333,7 +333,7 @@ namespace Ooda.Turn
             }
             for (int s = 0; s < tapeViews.Count; s++)
                 if (tapeViews[s] != null) tapeViews[s].SetSmoke(down[s] ? 2 : s < sys.Length && sys[s].AnyDamaged ? 1 : 0);
-            if (rT > rPrevT) { StrikePlayback(t0 + rPrevT, t0 + rT); RicochetSparks(r, t0 + rPrevT, t0 + rT); }
+            if (rT > rPrevT) { StrikePlayback(t0 + rPrevT, t0 + rT); BombPlayback(r, t0 + rPrevT, t0 + rT, false); RicochetSparks(r, t0 + rPrevT, t0 + rT); }
         }
 
         Color TapeTracerColor(int owner) => owner == rFollow ? myTracer

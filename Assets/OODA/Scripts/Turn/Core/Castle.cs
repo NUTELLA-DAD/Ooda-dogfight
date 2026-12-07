@@ -6,7 +6,7 @@ namespace Ooda.Turn.Core
     /// <summary>
     /// The Squadron's target: the Adlerhorst, an enemy castle flying red flags on a summit in the snowy north, perched
     /// over the head of the main valley the way the Eagle's Nest sits over Berchtesgaden, with higher peaks round it.
-    /// The bombers must pass over it to drop; the player picks the run-in track they fly to it (RunIn), and heavy flak
+    /// The bombers must drop on it (see Bombing); the player picks the run-in track they fly to it (RunIn), and heavy flak
     /// rings it. Pure C#, no Unity: the places are metres on the map (x east, z north) like Arena's, and the routes come
     /// out in the flight core's feet, their heights worked out from the ground they cross.
     /// </summary>
@@ -18,8 +18,11 @@ namespace Ooda.Turn.Core
         public const double TallM = 42;
         /// <summary>How high over the castle's roof the bombers cross it, m.</summary>
         public const double CrossM = 380;
-        /// <summary>How far round the castle a bomber counts as over it and drops, ft (the vic's wing bombers fly 220 m out).</summary>
-        public const double StrikeRadiusFt = 1100;
+        /// <summary>
+        /// How near the castle's middle a bomb must land to hit it, ft: its curtain wall stands about 46 m out, and a
+        /// 500 lb bomb's blast reaches some 30 m past where it lands (the vic's wing bombers fly 220 ft out to each side).
+        /// </summary>
+        public const double BombHitFt = 260;
         /// <summary>How far past the castle each track runs on after the drop, m.</summary>
         public const double PastM = 3000;
         /// <summary>The bombers' clearance over the ground anywhere within CorridorM of a track, m.</summary>

@@ -452,6 +452,7 @@ namespace Ooda.Turn
             plan.missile = false; plan.radarMissile = false;
             plan.rocket = plan.brake = false;
             plan.mine = plan.ram = plan.cloak = plan.jam = false; plan.mineAt = 0;
+            plan.bomb = false; plan.bombAt = 0;
             plan.well = false; plan.wellAt = 0;
             plan.slow = false; plan.slowAt = 0;
             plan.blink = false; plan.blinkAt = 0;
@@ -707,6 +708,7 @@ namespace Ooda.Turn
         void UpdateGauge()
         {
             SyncWep();
+            SyncBombHand();
             if (gauge == null) { Rumble(0); return; }
             bool show = phase != Phase.Over && !battle.Out(0);
             gauge.SetVisible(show);
@@ -996,7 +998,8 @@ namespace Ooda.Turn
                 Vector2 gui = new Vector2(pos.x, Screen.height - pos.y) / guiScale;
                 if (pointer.press.wasPressedThisFrame)
                 {
-                    if (phase == Phase.Planning && PressMine(gui)) { dragMine = true; SetMineFromBar(gui.x); }
+                    if (phase == Phase.Planning && PressBomb(gui)) { dragBomb = true; SetBombFromBar(gui.x); }
+                    else if (phase == Phase.Planning && PressMine(gui)) { dragMine = true; SetMineFromBar(gui.x); }
                     else if (phase == Phase.Planning && PressWell(gui)) { dragWell = true; SetWellFromBar(gui.x); }
                     else if (phase == Phase.Planning && PressSlow(gui)) { dragSlow = true; SetSlowFromBar(gui.x); }
                     else if (phase == Phase.Planning && PressBlink(gui)) { dragBlink = true; SetBlinkFromBar(gui.x); }
@@ -1020,6 +1023,7 @@ namespace Ooda.Turn
                     else if (dragStick) DragStick(gui);
                     else if (dragPedals) SetPedals(gui.x);
                     else if (dragThrottle) DragThrottle(gui);
+                    else if (dragBomb) SetBombFromBar(gui.x);
                     else if (dragMine) SetMineFromBar(gui.x);
                     else if (dragWell) SetWellFromBar(gui.x);
                     else if (dragSlow) SetSlowFromBar(gui.x);
@@ -1034,7 +1038,7 @@ namespace Ooda.Turn
                     else if (dragLook && view != null && (mouse == null || !mouse.rightButton.isPressed)) OrbitOrPan(kb, pos - lastPointer);
                 }
                 if (pointer.press.wasReleasedThisFrame && dragExit) { placingExit = false; Notice("Portal exit placed. Shift+9 or EXIT places it again."); }
-                if (pointer.press.wasReleasedThisFrame) { dragArrow = dragLook = dragMoves = dragStick = dragPedals = dragThrottle = dragMine = dragWell = dragSlow = dragBlink = dragGrapple = dragSnow = dragLane = dragPortalBar = dragExit = false; if (dragBurst) { dragBurst = false; TidyBurst(); } }
+                if (pointer.press.wasReleasedThisFrame) { dragArrow = dragLook = dragMoves = dragStick = dragPedals = dragThrottle = dragMine = dragWell = dragSlow = dragBlink = dragGrapple = dragSnow = dragLane = dragPortalBar = dragExit = dragBomb = false; if (dragBurst) { dragBurst = false; TidyBurst(); } }
                 lastPointer = pos;
             }
 
@@ -1874,6 +1878,7 @@ namespace Ooda.Turn
             }
             UpdateSmoke(sys, last.frames.Select(fr => fr[now].down).ToArray());
             StrikePlayback(t0 + prevPlayT, t0 + playT);
+            BombPlayback(last, t0 + prevPlayT, t0 + playT, true);
 
             if (playT >= turnSec - 1e-4f)
             {
@@ -2053,6 +2058,7 @@ namespace Ooda.Turn
             }
             else helpTop = 190 - u;
             StrikePanel(sw);
+            BombSightPanel(sw);
 
             // Right: buttons
             float bx = sw - 190, by = 10;
@@ -2148,7 +2154,7 @@ namespace Ooda.Turn
                     "Drag on the timeline to fire; F fires where hits are predicted.\n\n" +
                     "Keys: WASD arrow (S pulls up, like the stick), Shift/Ctrl throttle,\n" +
                     "Space full throttle (a jet: burner), 1 rocket, 2 speed brake, 3 hold flares, I IR view, Tab next plane, N next target,\n" +
-                    "4 mine, 5 blade, 6 stealth, 7 jammer, 8 gravity well, ` slow bomb, Y blink, / ricochet shield, 0 grapple (again to cut), ; snow cloud, ' jet stream (\\ turns it round), End gravity flip, 9 portal (Shift+9 places the exit), B bursts, G missile, T timeline,\n" +
+                    "Ins bombs (on a bomber), 4 mine, 5 blade, 6 stealth, 7 jammer, 8 gravity well, ` slow bomb, Y blink, / ricochet shield, 0 grapple (again to cut), ; snow cloud, ' jet stream (\\ turns it round), End gravity flip, 9 portal (Shift+9 places the exit), B bursts, G missile, T timeline,\n" +
                     "A jet: J radar missile, U the radar page; notch a radar missile (fly square across it).\n" +
                     "Z/C rudder pedals (slow and nose-high, the rudder swings the nose: hammerhead).\n" +
                     "Enter fly, R replay, P projection, V view, X straight, M mission, H help.\n" +

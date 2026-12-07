@@ -168,6 +168,7 @@ namespace Ooda.Turn
                 plan.marks = null;
                 if (plan.rocket && !m.RocketReady) plan.rocket = false;
                 if (battle.balloonMines[0] <= 0) plan.mine = false;
+                plan.bomb = false; plan.bombHand = false;   // a bombardier lets go only when told this turn (SyncBombHand)
                 if (battle.heatBlades[0] <= 0) plan.ram = false;
                 if (battle.stealths[0] <= 0) plan.cloak = false;
                 if (battle.jammers[0] <= 0) plan.jam = false;
