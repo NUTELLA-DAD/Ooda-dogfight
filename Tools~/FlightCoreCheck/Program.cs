@@ -105,7 +105,8 @@ static class Program
     {
         int fails = 0;
         void Check(bool ok, string what) { if (!ok) fails++; Console.WriteLine($"  {(ok ? "ok  " : "FAIL")} {what}"); }
-        var planes = new[] { AircraftNumbers.SpitfireIX(), AircraftNumbers.Bf109G(), AircraftNumbers.P51D(), AircraftNumbers.P38L(), AircraftNumbers.Phantom(), AircraftNumbers.A6M2(), AircraftNumbers.F15C(), AircraftNumbers.Su27() };
+        var planes = new[] { AircraftNumbers.SpitfireIX(), AircraftNumbers.Bf109G(), AircraftNumbers.P51D(), AircraftNumbers.P38L(), AircraftNumbers.Phantom(), AircraftNumbers.A6M2(), AircraftNumbers.F15C(), AircraftNumbers.Su27(),
+                             AircraftNumbers.Fw190A8(), AircraftNumbers.HurricaneIIc(), AircraftNumbers.F4U1D(), AircraftNumbers.P47D(), AircraftNumbers.F6F5(), AircraftNumbers.Yak3(), AircraftNumbers.Me262() };
         Console.WriteLine("\nTurn performance (WEP or afterburner)");
         foreach (double alt in new[] { 0.0, 10000 })
         {

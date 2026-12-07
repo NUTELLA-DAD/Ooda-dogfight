@@ -61,6 +61,8 @@ namespace Ooda.Turn
         public GameObject wingmanPrefab, enemyPrefab, bomberPrefab;
         [Tooltip("The dogfight's other aircraft (the setup screen picks any type for either side): the Spitfire, the F-4 Phantom, the P-38, the Zero, the F-15 and the Su-27, each with a TurnAircraftView. The P-51 is wingmanPrefab, the Bf 109 enemyPrefab.")]
         public GameObject spitfirePrefab, phantomPrefab, p38Prefab, zeroPrefab, f15Prefab, su27Prefab;
+        public GameObject fw190Prefab, hurricanePrefab, corsairPrefab, p47Prefab, hellcatPrefab, yak3Prefab, me262Prefab;
+        public GameObject b25Prefab, he111Prefab, ju87Prefab, lancasterPrefab;
         [Tooltip("Where the flak guns stand; their positions are read at the start.")]
         public Transform[] flakSites;
         public int squadronFighters = 8, squadronBombers = 3;
@@ -409,7 +411,14 @@ namespace Ooda.Turn
         string WepName => battle != null && battle.planes[0].numbers.thrustV0Kt > 1000 ? "BURNER" : "WEP";
 
         /// <summary>The turn view for an aircraft type in the dogfight, or null if the scene has none for it (then the side's usual one stands in).</summary>
-        GameObject CraftPrefab(Craft c) => c == Craft.Spitfire ? spitfirePrefab : c == Craft.Phantom ? phantomPrefab : c == Craft.P38 ? p38Prefab : c == Craft.Zero ? zeroPrefab : c == Craft.F15 ? f15Prefab : c == Craft.Su27 ? su27Prefab : c == Craft.Bf109 ? enemyPrefab : wingmanPrefab;
+        GameObject CraftPrefab(Craft c) => c switch
+        {
+            Craft.Spitfire => spitfirePrefab, Craft.Phantom => phantomPrefab, Craft.P38 => p38Prefab, Craft.Zero => zeroPrefab,
+            Craft.F15 => f15Prefab, Craft.Su27 => su27Prefab, Craft.Bf109 => enemyPrefab,
+            Craft.Fw190 => fw190Prefab, Craft.Hurricane => hurricanePrefab, Craft.Corsair => corsairPrefab, Craft.P47 => p47Prefab,
+            Craft.Hellcat => hellcatPrefab, Craft.Yak3 => yak3Prefab, Craft.Me262 => me262Prefab,
+            _ => wingmanPrefab,
+        };
 
         TurnAircraftView Spawn(GameObject prefab, int i)
         {
@@ -1089,7 +1098,7 @@ namespace Ooda.Turn
             }
             if (Pressed(Key.Space))
             {
-                if (!Jet)   // no WEP switch on a piston fighter: Space pushes the throttle to the stop, where WEP is
+                if (!Burner)   // no WEP switch on a piston fighter (or the Me 262, a jet with no burner): Space pushes the throttle to the stop, where WEP is
                 {
                     if (plan.HasMarks) EditPoint(k => { k.throttle = 1; return k; });
                     else { plan.throttle = 1; dirty = true; }
@@ -2262,7 +2271,7 @@ namespace Ooda.Turn
             float rx = px + col + 10;
             Row(rx, y, col - 10, 120, here.throttle != null, marks, $"Throttle {st.throttle * 100:F0}%", on, dim, (float)st.throttle, 0, 1,
                 v => { double t = Math.Round(v * 20) / 20; EditPoint(k => { k.throttle = t; return k; }); }, () => EditPoint(k => { k.throttle = null; return k; }));
-            if (Jet)   // the burner; a piston fighter has no WEP switch (full throttle is WEP)
+            if (Burner)   // the burner; a piston fighter has no WEP switch (full throttle is WEP)
             {
                 bool wep = GUI.Toggle(new Rect(rx, y + 26, 120, 22), st.wep, marks && here.wep == null ? $" {WepName} (carried)" : $" {WepName}");
                 if (wep != st.wep) EditPoint(k => { k.wep = wep; return k; });

@@ -53,7 +53,9 @@ namespace Ooda.EditorTools
             var zero = MakeZeroPrefab(mats);
             var f15 = MakeF15Prefab(mats);
             var su27 = MakeSu27Prefab(mats);
-            MakeScene(bf109, p51Turn, b17, spit, phantom, p38, zero, f15, su27);
+            var fighters = Fighters.Select(w => MakeWarbird(w, mats)).ToArray();
+            var bombers = Bombers.Select(MakeBomber).ToArray();
+            MakeScene(bf109, p51Turn, b17, spit, phantom, p38, zero, f15, su27, fighters, bombers);
             AssetDatabase.SaveAssets();
             Debug.Log("OODA: turn battle built. Press Play.");
         }
@@ -322,6 +324,94 @@ namespace Ooda.EditorTools
             });
         }
 
+        // ---------- the rest of the WW2 roster ----------
+
+        /// <summary>
+        /// A warbird from the spec pipeline (Tools~/ArtPipeline/specs/&lt;spec&gt;_hull.py and _paint.py): its folder under Art
+        /// and prefab name, the prefix of its files, its propellers, its other paint jobs and its usual pilot. The fighters'
+        /// prefabs are named after their Craft, so the title's briefing (TitleBuilder.CraftPrefab) finds them too.
+        /// </summary>
+        struct Warbird
+        {
+            public string name, prefix;
+            public string[] props, liveries;
+            public Ooda.Turn.Core.PilotKind usual;
+            public float maxRpm;
+            public Warbird(string name, string prefix, string[] props, string[] liveries, Ooda.Turn.Core.PilotKind usual, float maxRpm)
+            { this.name = name; this.prefix = prefix; this.props = props; this.liveries = liveries; this.usual = usual; this.maxRpm = maxRpm; }
+        }
+
+        // The fighters all carry the Zero's roomy cartoon cockpit (build_cockpit.py), so they seat their pilot the Zero's way.
+        // maxRpm: the engine's rpm through its reduction gear.
+        static readonly Warbird[] Fighters =
+        {
+            new Warbird("Fw190", "Fw190", new[] { "Fw190_Propeller" }, new[] { "Defence", "Winter", "Desert" }, Ooda.Turn.Core.PilotKind.Wolf, 1480),   // BMW 801, 2,700 x 0.548
+            new Warbird("Hurricane", "Hurri", new[] { "Hurri_Propeller" }, new[] { "Britain", "Desert", "Night" }, Ooda.Turn.Core.PilotKind.Wolf, 1430),   // Merlin XX, 3,000 x 0.477
+            new Warbird("Corsair", "F4U", new[] { "F4U_Propeller" }, new[] { "Gloss", "Marine", "Fleet" }, Ooda.Turn.Core.PilotKind.Tiger, 1350),   // R-2800, 2,700 x 0.5
+            new Warbird("P47", "P47", new[] { "P47_Propeller" }, new[] { "Silver", "Invasion", "Pacific" }, Ooda.Turn.Core.PilotKind.Tiger, 1350),
+            new Warbird("Hellcat", "F6F", new[] { "F6F_Propeller" }, new[] { "Tricolor", "Bluegray", "Fleet" }, Ooda.Turn.Core.PilotKind.Tiger, 1350),
+            new Warbird("Yak3", "Yak3", new[] { "Yak3_Propeller" }, new[] { "Normandie", "Winter", "Green" }, Ooda.Turn.Core.PilotKind.Bear, 1550),   // VK-105PF2, 2,700 x 0.575
+            new Warbird("Me262", "Me262", new string[0], new[] { "Grey", "Defence", "Night" }, Ooda.Turn.Core.PilotKind.Wolf, 0),   // two Jumo 004s, no afterburner
+        };
+
+        // The bombers fly without crew, their glazing painted on (as the B-17's). The Lancaster's propellers: 0 and 1 outboard, 2 and 3 inboard.
+        static readonly Warbird[] Bombers =
+        {
+            new Warbird("B25", "B25", new[] { "B25_Prop0", "B25_Prop1" }, new[] { "Silver", "Shark", "Raf" }, default, 1460),   // R-2600, 2,600 x 0.5625
+            new Warbird("He111", "He111", new[] { "He111_Prop0", "He111_Prop1" }, new[] { "Night", "Desert", "Winter" }, default, 1550),   // Jumo 211, 2,400 x 0.646
+            new Warbird("Ju87", "Ju87", new[] { "Ju87_Propeller" }, new[] { "East", "Desert", "Winter" }, default, 1550),
+            new Warbird("Lancaster", "Lanc", new[] { "Lanc_Prop0", "Lanc_Prop1", "Lanc_Prop2", "Lanc_Prop3" }, new[] { "Ghleader", "Tigerforce", "Pathfinder" }, default, 1260),   // Merlin, 3,000 x 0.42
+        };
+
+        static (string fbx, Material mat, RuntimeAnimatorController ctrl) PilotFor(Ooda.Turn.Core.PilotKind k)
+        {
+            string dir = k == Ooda.Turn.Core.PilotKind.Wolf ? "WolfPilot" : k == Ooda.Turn.Core.PilotKind.Bear ? "BearPilot" : k == Ooda.Turn.Core.PilotKind.Fox ? "FoxPilot" : "TigerPilot";
+            string tex = k == Ooda.Turn.Core.PilotKind.Wolf ? "Wolf" : k == Ooda.Turn.Core.PilotKind.Bear ? "Bear" : k == Ooda.Turn.Core.PilotKind.Fox ? "Fox" : "Pilot";
+            string fbx = $"{Art}/{dir}/{dir}.fbx";
+            var mat = TestWorldBuilder.Textured(dir, $"{Art}/{dir}/{tex}_BaseColor.png", $"{Art}/{dir}/{tex}_MetallicSmoothness.png", toon: true);
+            return (fbx, mat, TestWorldBuilder.MakePilotController(fbx, dir));
+        }
+
+        /// <summary>One of the roster's fighters with its usual pilot in it. Null, with a warning, if its FBX isn't there.</summary>
+        static GameObject MakeWarbird(Warbird w, TestWorldBuilder.Mats mats)
+        {
+            string path = $"{Art}/{w.name}/{w.prefix}", fbx = path + ".fbx";
+            if (!File.Exists(fbx)) { Debug.LogWarning($"OODA: no {fbx}; the dogfight's {w.name}s show as P-51s (or Bf 109s on their side)."); return null; }
+            ImportPlane(fbx, path + "_MetallicSmoothness.png");
+            var body = TestWorldBuilder.Textured(w.prefix, path + "_BaseColor.png", path + "_MetallicSmoothness.png", toon: true);
+            var (pilotFbx, pilotMat, pilotCtrl) = PilotFor(w.usual);
+            return MakeFighter(w.name, fbx, w.props, $"{Root}/Prefabs/{w.name}.prefab", ZeroSeat, mats, body,
+                               pilotFbx, w.usual, pilotMat, pilotCtrl, maxRpm: w.maxRpm,
+                               extra: (root, model) => AddLiveries(root, body, w.prefix, path, w.liveries));
+        }
+
+        /// <summary>One of the roster's bombers, made as the B-17 is: no crew, each propeller turned by its own PropellerSpin.</summary>
+        static GameObject MakeBomber(Warbird w)
+        {
+            string path = $"{Art}/{w.name}/{w.prefix}", fbx = path + ".fbx";
+            if (!File.Exists(fbx)) { Debug.LogWarning($"OODA: no {fbx}; no {w.name} prefab."); return null; }
+            ImportPlane(fbx, path + "_MetallicSmoothness.png");
+            var body = TestWorldBuilder.Textured(w.prefix, path + "_BaseColor.png", path + "_MetallicSmoothness.png", toon: true);
+            var root = new GameObject(w.name);
+            root.AddComponent<TurnAircraftView>();
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(fbx));
+            model.transform.SetParent(root.transform, false);
+            foreach (var r in model.GetComponentsInChildren<Renderer>())
+                r.sharedMaterials = Enumerable.Repeat(body, r.sharedMaterials.Length).ToArray();
+            foreach (var prop in w.props)
+            {
+                var spin = root.AddComponent<PropellerSpin>();
+                spin.propeller = TestWorldBuilder.FindDeep(model.transform, prop);
+                spin.maxRpm = w.maxRpm;
+                if (spin.propeller == null) Debug.LogWarning($"OODA: no {prop} in {fbx}.");
+            }
+            root.AddComponent<ControlSurfaces>();
+            AddLiveries(root, body, w.prefix, path, w.liveries);
+            var saved = PrefabUtility.SaveAsPrefabAsset(root, $"{Root}/Prefabs/{w.name}.prefab");
+            Object.DestroyImmediate(root);
+            return saved;
+        }
+
         /// <summary>The P-51 and its tiger for the wingmen: the test world's prefab without its free-flight parts, flown by a TurnAircraftView.</summary>
         static GameObject MakeP51TurnPrefab()
         {
@@ -433,7 +523,8 @@ namespace Ooda.EditorTools
             return saved;
         }
 
-        static void MakeScene(GameObject enemyPrefab, GameObject wingmanPrefab, GameObject bomberPrefab, GameObject spitfirePrefab, GameObject phantomPrefab, GameObject p38Prefab, GameObject zeroPrefab, GameObject f15Prefab, GameObject su27Prefab)
+        static void MakeScene(GameObject enemyPrefab, GameObject wingmanPrefab, GameObject bomberPrefab, GameObject spitfirePrefab, GameObject phantomPrefab, GameObject p38Prefab, GameObject zeroPrefab, GameObject f15Prefab, GameObject su27Prefab,
+                              GameObject[] fighters, GameObject[] bombers)
         {
             AssetDatabase.DeleteAsset(ScenePath);
             AssetDatabase.CopyAsset(TestWorldBuilder.ScenePath, ScenePath);
@@ -498,6 +589,10 @@ namespace Ooda.EditorTools
             tb.zeroPrefab = zeroPrefab;
             tb.f15Prefab = f15Prefab;
             tb.su27Prefab = su27Prefab;
+            // the rest of the WW2 roster, in the order of Fighters and Bombers
+            tb.fw190Prefab = fighters[0]; tb.hurricanePrefab = fighters[1]; tb.corsairPrefab = fighters[2]; tb.p47Prefab = fighters[3];
+            tb.hellcatPrefab = fighters[4]; tb.yak3Prefab = fighters[5]; tb.me262Prefab = fighters[6];
+            tb.b25Prefab = bombers[0]; tb.he111Prefab = bombers[1]; tb.ju87Prefab = bombers[2]; tb.lancasterPrefab = bombers[3];
             tb.flakSites = PlaceFlak();
             Physics.SyncTransforms();
             float clear = AlpineWorld.CheckEscortRoute(tb.terrain);

@@ -5,11 +5,11 @@
 PREFIX = 'Zero'
 AMEIRO, NGREEN, LGREY, ORANGE = C3(178, 172, 142), C3(52, 68, 48), C3(176, 178, 170), C3(230, 132, 44)
 COWL_C, HRED, WHITE, YEL, BLACK = C3(34, 36, 42), C3(184, 32, 38), C3(236, 236, 230), C3(226, 176, 36), C3(24, 24, 26)
-METAL = C3(150, 152, 156)
+BARE = C3(150, 152, 156)
 SCHEMES = {
-    'grey':    dict(top=AMEIRO, under=AMEIRO, mott=None, edge=False, band=HRED, code='AI-102', code_col=BLACK, le=False, spin=METAL),
+    'grey':    dict(top=AMEIRO, under=AMEIRO, mott=None, edge=False, band=HRED, code='AI-102', code_col=BLACK, le=False, spin=BARE),
     'green':   dict(top=NGREEN, under=LGREY, mott=None, edge=True, band=None, code='53-122', code_col=WHITE, le=True, spin=C3(110, 72, 52)),
-    'mottle':  dict(top=AMEIRO, under=AMEIRO, mott=NGREEN, edge=True, band=None, code='V-173', code_col=BLACK, le=True, spin=METAL),
+    'mottle':  dict(top=AMEIRO, under=AMEIRO, mott=NGREEN, edge=True, band=None, code='V-173', code_col=BLACK, le=True, spin=BARE),
     'trainer': dict(top=ORANGE, under=ORANGE, mott=None, edge=True, band=None, code='YO-153', code_col=BLACK, le=False, spin=COWL_C),
 }
 def dem(y): return np.interp(y, [-4.6, -3.7, -1.0, 2.0, 3.96], [-0.42, -0.50, -0.48, -0.40, -0.30]).astype(np.float32)
@@ -54,4 +54,4 @@ def paint(L):
     on_wings(roundel(0.58, ring_), 4.25, upper=True, lower=True)
     GLOSS[:] = SPIN * 0.6 + COWL * 0.45
     return {'sw_paint': TOP, 'sw_under': UND, 'sw_ink': C3(30, 32, 34), 'sw_frame': TOP, 'sw_steel': C3(70, 66, 64),
-            'sw_glass': (200, 220, 230), 'sw_glassframe': TOP, 'sw_prop': METAL}
+            'sw_glass': (200, 220, 230), 'sw_glassframe': TOP, 'sw_prop': BARE}

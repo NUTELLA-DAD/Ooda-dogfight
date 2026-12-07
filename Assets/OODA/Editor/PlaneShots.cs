@@ -29,7 +29,9 @@ namespace Ooda.EditorTools
             var rt = new RenderTexture(1600, 1000, 24);
             cam.targetTexture = rt;
 
-            foreach (var (path, tag, size) in new[] { ("Assets/OODA/Prefabs/P51.prefab", "p51", 1f), ("Assets/OODA/Prefabs/Spitfire.prefab", "spit", 1f), ("Assets/OODA/Prefabs/Bf109.prefab", "bf109", 1f), ("Assets/OODA/Prefabs/PhantomTurn.prefab", "f4", 2f), ("Assets/OODA/Prefabs/P38.prefab", "p38", 1.4f), ("Assets/OODA/Prefabs/Zero.prefab", "zero", 1.1f), ("Assets/OODA/Prefabs/F15.prefab", "f15", 1.8f), ("Assets/OODA/Prefabs/Su27.prefab", "su27", 2f) })
+            foreach (var (path, tag, size) in new[] { ("Assets/OODA/Prefabs/P51.prefab", "p51", 1f), ("Assets/OODA/Prefabs/Spitfire.prefab", "spit", 1f), ("Assets/OODA/Prefabs/Bf109.prefab", "bf109", 1f), ("Assets/OODA/Prefabs/PhantomTurn.prefab", "f4", 2f), ("Assets/OODA/Prefabs/P38.prefab", "p38", 1.4f), ("Assets/OODA/Prefabs/Zero.prefab", "zero", 1.1f), ("Assets/OODA/Prefabs/F15.prefab", "f15", 1.8f), ("Assets/OODA/Prefabs/Su27.prefab", "su27", 2f),
+                ("Assets/OODA/Prefabs/Fw190.prefab", "fw190", 1f), ("Assets/OODA/Prefabs/Hurricane.prefab", "hurricane", 1.1f), ("Assets/OODA/Prefabs/Corsair.prefab", "corsair", 1.2f), ("Assets/OODA/Prefabs/P47.prefab", "p47", 1.2f), ("Assets/OODA/Prefabs/Hellcat.prefab", "hellcat", 1.2f), ("Assets/OODA/Prefabs/Yak3.prefab", "yak3", 1f), ("Assets/OODA/Prefabs/Me262.prefab", "me262", 1.3f),
+                ("Assets/OODA/Prefabs/B25.prefab", "b25", 2f), ("Assets/OODA/Prefabs/He111.prefab", "he111", 2.4f), ("Assets/OODA/Prefabs/Ju87.prefab", "ju87", 1.3f), ("Assets/OODA/Prefabs/Lancaster.prefab", "lancaster", 3f) })
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 if (prefab == null) { Debug.LogWarning($"OODA shots: no {path}"); continue; }

@@ -148,6 +148,51 @@ namespace Ooda.Turn.Core
         };
 
         /// <summary>
+        /// Two 13 mm MG 131s over the engine and four 20 mm MG 151s in the wings: the heaviest punch of the piston fighters,
+        /// about 13 s of cannon. An armoured, rugged airframe; the BMW 801 runs hot.
+        /// </summary>
+        public static CombatNumbers Fw190A8() => new CombatNumbers
+        {
+            guns = "4 x 20 mm + 2 x 13 mm", muzzleFps = 2650, damage = 1.6, ammoSec = 13, dragPerSec = 0.35,
+            toughness = 14, heatIdle = 0.55, heatFull = 1.1,
+        };
+        /// <summary>Four 20 mm Hispanos in the wings (91 rounds each): hard hitting, about 9 s of fire. A tough, simple airframe.</summary>
+        public static CombatNumbers HurricaneIIc() => new CombatNumbers
+        {
+            guns = "4 x 20 mm", muzzleFps = 2850, damage = 1.6, ammoSec = 9, spreadMil = 3.2, dragPerSec = 0.35,
+            toughness = 13,
+        };
+        /// <summary>Six .50s in the outer wings, 2,350 rounds: a long stream, about 20 s. Big and well armoured.</summary>
+        public static CombatNumbers F4U1D() => new CombatNumbers
+        {
+            guns = "6 x .50 cal", ammoSec = 20, toughness = 14, sizeFt = 1, heatIdle = 0.55, heatFull = 1.1,
+        };
+        /// <summary>Eight .50s, 3,400 rounds: a wall of lead, about 22 s of it. The toughest single-engined fighter of the war, and big.</summary>
+        public static CombatNumbers P47D() => new CombatNumbers
+        {
+            guns = "8 x .50 cal", damage = 1.25, ammoSec = 22, toughness = 17, sizeFt = 2, heatIdle = 0.6, heatFull = 1.2,
+        };
+        /// <summary>Six .50s, 2,400 rounds: about 20 s of fire. Rugged and armoured: it brought its pilots home.</summary>
+        public static CombatNumbers F6F5() => new CombatNumbers
+        {
+            guns = "6 x .50 cal", ammoSec = 20, toughness = 16, sizeFt = 1.5, heatIdle = 0.55, heatFull = 1.1,
+        };
+        /// <summary>A 20 mm ShVAK through the hub and two 12.7 mm UBS over the engine: a tight cone, about 14 s of fire. A light airframe.</summary>
+        public static CombatNumbers Yak3() => new CombatNumbers
+        {
+            guns = "20 mm + 2 x 12.7 mm", muzzleFps = 2700, damage = 1.25, ammoSec = 14, spreadMil = 2.6, dragPerSec = 0.35,
+            toughness = 10,
+        };
+        /// <summary>
+        /// Four 30 mm MK 108s in the nose: devastating and tightly grouped, but slow, loopy shells and only about 7 s of fire.
+        /// Two jets: hot from behind, a heat-seeker's dream.
+        /// </summary>
+        public static CombatNumbers Me262() => new CombatNumbers
+        {
+            guns = "4 x 30 mm", muzzleFps = 1770, damage = 2.4, ammoSec = 7, spreadMil = 2.4, dragPerSec = 0.5, lifeSec = 2.2,
+            toughness = 13, sizeFt = 2, heatIdle = 1.0, heatFull = 2.0, heatWep = 1.0,
+        };
+        /// <summary>
         /// The B-17G as a target: 104 ft span, so a much bigger hit sphere; four engines and a big airframe take
         /// about three times a fighter's damage. Its own gunners come later: no guns for now. Estimates to tune.
         /// </summary>
