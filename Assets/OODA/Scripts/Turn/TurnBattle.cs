@@ -480,7 +480,7 @@ namespace Ooda.Turn
             RacksLive();
         }
 
-        bool Bombing => battle != null && battle.routes.Any(r => r != null);
+        bool HasBombers => battle != null && battle.routes.Any(r => r != null);
 
         /// <summary>The enemy the HUD, the camera and the enemy ghost follow: the nearest fighter still flying.</summary>
         int focus = 1;
@@ -587,7 +587,7 @@ namespace Ooda.Turn
                 if (battle.routes[i] != null) { bombers++; if (!battle.Out(i)) through++; }
                 else if (battle.side[i] != 0 && !battle.Out(i)) enemies++;
             }
-            if (Bombing)
+            if (HasBombers)
             {
                 string tally = bombers > 1 ? $" {through} of {bombers} bombers made it." : "";
                 if (me) return (battle.crashed[0] ? "You flew into the ground." : "You were shot down.") + " Mission failed." + tally;
@@ -2035,7 +2035,7 @@ namespace Ooda.Turn
             GUI.Label(new Rect(20, 108 - u, 290, 22), $"{themName} {range:F0} ft, {ata:F0}° off your nose", label);
             GUI.Label(new Rect(20, 128 - u, 290, 22), $"You are {aa:F0}° off its tail ({(aa < 45 ? "behind" : aa > 135 ? "in front" : "beside")})", label);
             SystemsRow(new Rect(20, 152 - u, 270, 14), Shown(focus), battle.Out(focus), themName);
-            if (Bombing)
+            if (HasBombers)
             {
                 var bi = Enumerable.Range(0, battle.Count).Where(i => battle.routes[i] != null).ToList();
                 int ours = 0, theirs = 0, oursAll = 0, theirsAll = 0;
@@ -2149,7 +2149,7 @@ namespace Ooda.Turn
                     "Blue: your path. Red: where the enemy may go, the bright one likeliest.\n" +
                     "Green funnel: your rounds at the moment you hover on the burst bar.\n" +
                     "Fire when the target's wings fit across it. K funnel, L the old lead ring.\n" +
-                    (Bombing ? "Green: the bombers' course. Keep the Bf 109s off them; flak fires orange.\n" : "") +
+                    (HasBombers ? "Green: the bombers' course. Keep the Bf 109s off them; flak fires orange.\n" : "") +
                     "Your rounds: red hits, yellow just misses, orange misses. Lead the target.\n" +
                     "Drag on the timeline to fire; F fires where hits are predicted.\n\n" +
                     "Keys: WASD arrow (S pulls up, like the stick), Shift/Ctrl throttle,\n" +

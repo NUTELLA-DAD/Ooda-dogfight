@@ -30,8 +30,8 @@ namespace Ooda.Turn.Core
         /// <summary>A Schwarm breaks when one of ours is this close (ft, about 1.8 km): its leader leads it in until then.</summary>
         public const double FoeBreakFt = 6000;
 
-        /// <summary>The box drops when one of its bombers passes this near the target, flat (ft): a box's bomb pattern is wide.</summary>
-        public const double StrikeRadiusFt = 1700;
+        /// <summary>How near the target a stick must land to hit it, ft: the castle's own (Castle.BombHitFt). The box drops on its leads' bombsights (Strike.Bombardiers), so its pattern is wide and the outer sticks can miss.</summary>
+        public const double BombHitFt = Castle.BombHitFt;
 
         /// <summary>The squadrons of the box, each a diamond of four on its lead: lateral (right positive), back, up from the lead bomber (ft).</summary>
         static readonly (double lat, double back, double up)[] Squadrons = { (0, 0, 0), (700, 450, 300), (-700, 450, -300), (0, 950, -550) };
@@ -225,7 +225,7 @@ namespace Ooda.Turn.Core
             {
                 for (int i = 0; i < battle.Count; i++)
                     if (battle.routes[i] != null) { battle.routes[i].maxClimbDeg = Scenarios.StrikeClimbDeg; battle.routes[i].maxDescentDeg = Scenarios.StrikeDescentDeg; }
-                var st = new Strike { target = target.Value, strikeRadiusFt = StrikeRadiusFt, alerted = true, alertBy = "castle" };
+                var st = new Strike { target = target.Value, bombHitFt = BombHitFt, alerted = true, alertBy = "castle" };
                 st.Size(battle.Count);
                 battle.strike = st;
             }
