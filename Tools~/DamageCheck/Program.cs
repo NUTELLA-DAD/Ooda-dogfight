@@ -186,11 +186,11 @@ static class Program
         Console.WriteLine("\nCarried along");
         {
             var b = Astern(700);
-            b.Resolve(new TurnPlan?[] { Fire(b, 0, 0, 0.3), Ahead(b, 1) }, 3);
+            b.Resolve(new TurnPlan?[] { Fire(b, 0, 0, 0.1), Ahead(b, 1) }, 3);   // (short: a couple of hits, not the tail off)
             b.planes[0].systems.Wear(SystemId.Fuel, 0.6);
             var before = b.SystemsOf(1);
             var c = b.Clone();
-            c.Resolve(new TurnPlan?[] { Fire(c, 0, 0, 0.3), Ahead(c, 1) }, 3);
+            c.Resolve(new TurnPlan?[] { Fire(c, 0, 0, 0.1), Ahead(c, 1) }, 3);
             Check(b.SystemsOf(1).controls == before.controls && c.SystemsOf(1).controls > before.controls, "a clone's hits stay in the clone");
             var back = Astern(700);
             Wire.Restore(back, Wire.Encode(b));

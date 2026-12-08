@@ -14,7 +14,7 @@ namespace Ooda.Turn.Core
         public double muzzleFps = 2900;     // muzzle velocity, ft/s, added to the aircraft's own
         public double packetSec = 0.05;     // one packet every this many seconds of trigger
         public double spreadMil = 3;        // dispersion, milliradians (1 sigma)
-        public double hitRadiusFt = 14;     // a packet passing this close to the target's centre hits
+        public double hitRadiusFt = 22;     // a packet passing this close to the target's centre hits (about the wingtips: a burst that looks on target lands)
         public double sizeFt = 0;           // as a target: added to the shooter's hit radius (a big aircraft is easier to hit)
         public double damage = 1;           // per packet that hits
         public double ammoSec = 18;         // seconds of trigger
@@ -70,31 +70,39 @@ namespace Ooda.Turn.Core
 
         public CombatNumbers Copy() => (CombatNumbers)MemberwiseClone();
 
+        // Firepower: a packet's damage is the guns' weight of fire in that slice of time, scaled so a good burst decides it
+        // (a fighter's tail, 0.6 of toughness 12, goes in about 5 P-51 hits, 3 from the P-38). Light machine guns hit softest,
+        // mixed cannon and heavy guns harder, and guns grouped in the nose (the P-38, a hub cannon) hardest for their weight,
+        // since every round goes to the same place. DogfightSim prints the table.
+
         /// <summary>
-        /// Six .50 in Brownings, 1,880 rounds: about 18 s of fire. The player's side gets a forgiving hit radius and a
-        /// tighter cone (a game liberty, so shots are easier to land); the enemy's guns keep the defaults.
+        /// Six .50 in Brownings, 1,880 rounds: about 18 s of fire, the longest of any, but the lightest punch. The player's
+        /// side gets a forgiving hit radius and a tighter cone (a game liberty, so shots are easier to land); the enemy's guns
+        /// keep the defaults.
         /// </summary>
-        public static CombatNumbers P51D() => new CombatNumbers { guns = "6 x .50 cal", hitRadiusFt = 20, spreadMil = 2.5 };
+        public static CombatNumbers P51D() => new CombatNumbers { guns = "6 x .50 cal", damage = 1.6, hitRadiusFt = 28, spreadMil = 2.5 };
 
         /// <summary>Two 20 mm Hispanos (120 rounds each) and two .50s: harder hitting, about 12 s of cannon.</summary>
         public static CombatNumbers SpitfireIX() => new CombatNumbers
         {
-            guns = "2 x 20 mm + 2 x .50 cal", muzzleFps = 2850, damage = 1.4, ammoSec = 12, dragPerSec = 0.35,
+            guns = "2 x 20 mm + 2 x .50 cal", muzzleFps = 2850, damage = 2.1, ammoSec = 12, dragPerSec = 0.35,
         };
 
         /// <summary>One 20 mm MG 151 through the hub and two 13 mm MG 131s over the engine: about 15 s of fire.</summary>
         public static CombatNumbers Bf109G() => new CombatNumbers
         {
-            guns = "20 mm + 2 x 13 mm", muzzleFps = 2650, damage = 1.25, ammoSec = 15, dragPerSec = 0.35,
+            guns = "20 mm + 2 x 13 mm", muzzleFps = 2650, damage = 1.9, ammoSec = 15, dragPerSec = 0.35,
         };
 
         /// <summary>
-        /// One 20 mm Hispano and four .50s, all in the nose: no convergence, so a tight cone that holds at any range,
-        /// about 15 s of fire. Two engines and a bigger airframe (52 ft span): a little tougher, and a bigger target.
+        /// One 20 mm Hispano and four .50s, all in the nose: no convergence, so every round goes to one place and the cone
+        /// holds tight at any range (and a slightly wider hit radius: whatever is in the sight takes the whole weight). The
+        /// hardest-hitting piston fighter: three hits take a fighter's tail off. About 15 s of fire. Two engines and a bigger
+        /// airframe (52 ft span): a little tougher, and a bigger target.
         /// </summary>
         public static CombatNumbers P38L() => new CombatNumbers
         {
-            guns = "20 mm + 4 x .50 cal", muzzleFps = 2850, damage = 1.35, ammoSec = 15, spreadMil = 2.5, dragPerSec = 0.32,
+            guns = "20 mm + 4 x .50 cal", muzzleFps = 2850, damage = 2.6, ammoSec = 15, spreadMil = 2.0, hitRadiusFt = 26, dragPerSec = 0.32,
             toughness = 15, sizeFt = 3, heatIdle = 0.75, heatFull = 1.5,
         };
 
@@ -105,7 +113,7 @@ namespace Ooda.Turn.Core
         /// </summary>
         public static CombatNumbers A6M2() => new CombatNumbers
         {
-            guns = "2 x 20 mm + 2 x 7.7 mm", muzzleFps = 2000, damage = 1.3, ammoSec = 12, spreadMil = 3.5, dragPerSec = 0.4,
+            guns = "2 x 20 mm + 2 x 7.7 mm", muzzleFps = 2000, damage = 2.0, ammoSec = 12, spreadMil = 3.5, dragPerSec = 0.4,
             toughness = 9, heatIdle = 0.45, heatFull = 0.9,
         };
 
@@ -116,7 +124,7 @@ namespace Ooda.Turn.Core
         /// </summary>
         public static CombatNumbers Phantom() => new CombatNumbers
         {
-            guns = "M61 20 mm", muzzleFps = 3380, damage = 1.3, ammoSec = 7, spreadMil = 3.5, dragPerSec = 0.3,
+            guns = "M61 20 mm", muzzleFps = 3380, damage = 2.2, ammoSec = 7, spreadMil = 3.5, dragPerSec = 0.3,
             toughness = 16, sizeFt = 6, missiles = 4, flares = 8,
             heatIdle = 1.2, heatFull = 2.4, heatWep = 2.4,   // two J79s: hot, and blazing in afterburner
             radarRangeFt = 30000, radarMissiles = 2, chaff = 6,   // the APQ-120 and two Sparrows
@@ -129,7 +137,7 @@ namespace Ooda.Turn.Core
         /// </summary>
         public static CombatNumbers F15C() => new CombatNumbers
         {
-            guns = "M61A1 20 mm", muzzleFps = 3380, damage = 1.3, ammoSec = 9, spreadMil = 3.2, dragPerSec = 0.3,
+            guns = "M61A1 20 mm", muzzleFps = 3380, damage = 2.2, ammoSec = 9, spreadMil = 3.2, dragPerSec = 0.3,
             toughness = 17, sizeFt = 6, missiles = 4, flares = 8,
             heatIdle = 1.2, heatFull = 2.4, heatWep = 2.6,   // two F100s: hot, and blazing in afterburner
             radarRangeFt = 36000, radarMissiles = 2, chaff = 6,   // the APG-63 and two Sparrows
@@ -143,7 +151,7 @@ namespace Ooda.Turn.Core
         /// </summary>
         public static CombatNumbers Su27() => new CombatNumbers
         {
-            guns = "GSh-30-1 30 mm", muzzleFps = 2820, damage = 1.9, ammoSec = 5.5, spreadMil = 2.6, dragPerSec = 0.32,
+            guns = "GSh-30-1 30 mm", muzzleFps = 2820, damage = 3.2, ammoSec = 5.5, spreadMil = 2.6, dragPerSec = 0.32,
             toughness = 18, sizeFt = 7, missiles = 6, flares = 8,
             heatIdle = 1.2, heatFull = 2.4, heatWep = 2.7,   // two AL-31Fs: hot, and blazing in afterburner
             radarRangeFt = 33000, radarMissiles = 2, chaff = 6,   // the N001 and two R-27s

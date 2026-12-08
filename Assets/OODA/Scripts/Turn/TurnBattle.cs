@@ -1933,7 +1933,15 @@ namespace Ooda.Turn
             Vector3 head = UnityFrame.Pos(p1.Value), tail = UnityFrame.Pos(tr.At(now - 3) ?? tr.points[0]);
             if ((head - tail).sqrMagnitude > 150f * 150f) tail = UnityFrame.Pos(tr.At(now - 1) ?? p1.Value);   // just through a portal: no streak across the gap
             if ((head - tail).sqrMagnitude > 150f * 150f) return;
-            Ooda.Fx.ToonFx.Get().Tracer(tail, head, col, seed);
+            Ooda.Fx.ToonFx.Get().Tracer(tail, head, col, seed, TracerWeight(tr.owner));
+        }
+
+        /// <summary>How fat a gun's tracers draw: by its punch against the P-51's six .50s, so the hard hitters (the P-38's nose
+        /// guns, the cannon) look it. Flak and the bombers' gunners (owner below 0) draw at 1.</summary>
+        float TracerWeight(int owner)
+        {
+            if (battle == null || owner < 0 || owner >= battle.Count) return 1f;
+            return Mathf.Clamp(Mathf.Sqrt((float)battle.combat[owner].damage / 1.6f), 0.85f, 1.45f);
         }
 
         /// <summary>A hit lands: a toon star and sparks; the hit that kills blows the aircraft up.</summary>

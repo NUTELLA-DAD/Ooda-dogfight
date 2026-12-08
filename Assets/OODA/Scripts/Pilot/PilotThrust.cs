@@ -3,9 +3,9 @@ using UnityEngine;
 namespace Ooda.Pilot
 {
     /// <summary>
-    /// The rocket's shove on the pilot. As it lights he is slammed back into the seat, nearly blown out of it: his body
-    /// whips back past where it settles and his head snaps back, his eyes squeeze shut, his ears are blown flat and his
-    /// tail thrashes; while it burns he stays pinned back, head pressed into the headrest, everything shuddering, his arms
+    /// The rocket's shove on the pilot. As it lights he is pushed back into the seat: his body rocks back a little past
+    /// where it settles and his head tips back, his eyes squeeze shut, his ears are swept back and his tail swings; while
+    /// it burns he stays leaning back, head against the headrest, with a slight shudder, his arms
     /// straining to keep his paws on the stick and throttle; when it burns out he lurches forward and settles.
     /// A spring (an underdamped one, kicked as it lights) drives it all, on top of whatever clip is playing: the spine,
     /// chest, neck and head are turned back about the aircraft's wing axis after the Animator, and each arm is bent again
@@ -18,20 +18,20 @@ namespace Ooda.Pilot
     {
         [Header("Pinned back while the rocket burns")]
         [Tooltip("The torso's lean back once it settles, degrees (split over the spine and chest).")]
-        public float leanDeg = 17f;
+        public float leanDeg = 9f;
         [Tooltip("The head's tilt back on top of the torso's, degrees (split over the neck and head).")]
-        public float headDeg = 32f;
+        public float headDeg = 15f;
         [Header("The kick as it lights")]
         [Tooltip("How hard it kicks as it lights: the spring's speed then (1/s). About 14 throws him back to nearly twice where he settles.")]
-        public float kick = 12f;
+        public float kick = 6f;
         [Tooltip("The lurch forward as it burns out (1/s).")]
-        public float lurch = 7f;
+        public float lurch = 3.5f;
         public float stiffness = 70f, damping = 7f;
         [Header("Shudder, ears and tail")]
-        public float shudderDeg = 2.2f, shudderHz = 16f;
+        public float shudderDeg = 0.8f, shudderHz = 16f;
         [Tooltip("How far the ears are blown back, degrees.")]
-        public float earsDeg = 65f;
-        public float tailDeg = 22f;
+        public float earsDeg = 35f;
+        public float tailDeg = 10f;
 
         Animator anim;
         Ooda.Turn.TurnAircraftView view;

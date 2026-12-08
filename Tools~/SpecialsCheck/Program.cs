@@ -521,6 +521,7 @@ static class Program
         var b = Tail(gap);
         var run = Ahead(b, 0); run.mirror = shield;
         var shoot = Ahead(b, 1); shoot.burstStart = 0; shoot.burstEnd = 3;
+        b.Spare(1);   // (the shooter keeps firing all turn, however hard its own rounds come back at it)
         return (b, b.Resolve(new TurnPlan?[] { run, shoot }, 3));
     }
 
@@ -766,16 +767,17 @@ static class Program
         Console.WriteLine("\nMagnet rounds");
         {
             int h0 = BurstHits(Offset(700, 0, false)), m0 = BurstHits(Offset(700, 0, true));
-            int h20 = BurstHits(Offset(700, 20, false)), m20 = BurstHits(Offset(700, 20, true));
-            int h40 = BurstHits(Offset(700, 40, false)), m40 = BurstHits(Offset(700, 40, true));
+            // (the offsets sit just past the 109's 22 ft hit radius, 6 ft and 26 ft out)
+            int h20 = BurstHits(Offset(700, 28, false)), m20 = BurstHits(Offset(700, 28, true));
+            int h40 = BurstHits(Offset(700, 48, false)), m40 = BurstHits(Offset(700, 48, true));
             Check(m0 == h0 && h0 > 0, $"a burst dead on hits the same with them or without ({m0} and {h0} packets)");
-            Check(h20 == 0 && m20 > 0, $"a burst passing 20 ft wide at 700 ft is pulled in ({m20} packets hit, {h20} without)");
-            Check(m40 == 0, $"one 40 ft wide stays a miss: the pull is limited ({m40})");
-            Check(BurstHits(Offset(400, 20, true)) == 0 && BurstHits(Offset(400, 15, true)) > 0, "close in there is less time to bend: at 400 ft only a 15 ft miss is pulled in");
+            Check(h20 == 0 && m20 > 0, $"a burst passing 28 ft wide at 700 ft is pulled in ({m20} packets hit, {h20} without)");
+            Check(m40 == 0, $"one 48 ft wide stays a miss: the pull is limited ({m40})");
+            Check(BurstHits(Offset(400, 28, true)) == 0 && BurstHits(Offset(400, 23, true)) > 0, "close in there is less time to bend: at 400 ft only a 23 ft miss is pulled in");
         }
         {
             // a friend where the enemy was: no pull, the rounds fly just as they would without
-            var a = Offset(700, 20, true); var c = Offset(700, 20, false);
+            var a = Offset(700, 28, true); var c = Offset(700, 28, false);
             a.side[0] = 1; c.side[0] = 1;
             var pa = Ahead(a, 1); pa.burstStart = 0; pa.burstEnd = 1;
             a.Resolve(new TurnPlan?[] { Ahead(a, 0), pa }, 1, false); c.Resolve(new TurnPlan?[] { Ahead(c, 0), pa }, 1, false);
@@ -784,7 +786,7 @@ static class Program
         }
         {
             // what the preview and the AI see: a clone flies them the same
-            var b = Offset(700, 20, true);
+            var b = Offset(700, 28, true);
             int fromClone = BurstHits(b.Clone());
             Check(fromClone == BurstHits(b), $"a clone (the tracer preview) curves them the same ({fromClone})");
         }
@@ -792,15 +794,15 @@ static class Program
             // the AI pilot: it fires at a near miss it would let pass without them
             bool Fires(bool magnet, double off) { var b = Offset(1000, off, magnet); var p = new EnemyAi { me = 1, sloppiness = 0 }.Plan(b, 3); return p.burstEnd > p.burstStart; }
             double off = 0;
-            for (double o = 20; o <= 80; o += 5) if (!Fires(false, o)) { off = o; break; }
+            for (double o = 28; o <= 90; o += 5) if (!Fires(false, o)) { off = o; break; }
             Check(off > 0 && Fires(true, off), $"an AI pilot with them fires at a target {off} ft off his line, one without holds his fire");
         }
         {
             // the trip to bytes: a snapshot with magnet rounds in the air flies on the same
-            var b = Offset(700, 20, true);
+            var b = Offset(700, 28, true);
             var p1 = Ahead(b, 1); p1.burstStart = 0; p1.burstEnd = 3;
             b.Resolve(new TurnPlan?[] { Ahead(b, 0), p1 }, 1.5);
-            var back = Offset(700, 20, true);
+            var back = Offset(700, 28, true);
             Wire.Restore(back, Wire.Encode(b));
             Check(Wire.Hash(back) == Wire.Hash(b) && back.bullets.Any(x => x.magnet), "a snapshot brings the magnet rounds in the air across exactly");
             var hb = b.Resolve(new TurnPlan?[] { Ahead(b, 0), p1 }, 1.5).hits.Count;

@@ -250,7 +250,7 @@ namespace Ooda.Fx
         // colour, brightest at the head. A missile leaves light puffs that billow and linger. Placed from the recorded
         // paths and their ages, never from a running pool, so a replay or a scrub back looks the same.
 
-        struct TracerReq { public Vector3 Tail, Head; public Color C; public int Seed; }
+        struct TracerReq { public Vector3 Tail, Head; public Color C; public int Seed; public float W; }
         struct WispReq { public Vector3 P; public float Age; public int Seed, Cluster; }
         readonly List<TracerReq> tracerQ = new List<TracerReq>(256);
         readonly List<WispReq> wispQ = new List<WispReq>(2048);
@@ -267,11 +267,12 @@ namespace Ooda.Fx
             tracerQ.Clear(); wispQ.Clear();
         }
 
-        /// <summary>A round in flight this frame: its glowing streak from tail to head, in its side's colour.</summary>
-        public void Tracer(Vector3 tail, Vector3 head, Color color, int seed)
+        /// <summary>A round in flight this frame: its glowing streak from tail to head, in its side's colour. weight thickens
+        /// it for heavier guns (1 for six .50s; the P-38's nose guns and the cannon fighters draw fatter, brighter streaks).</summary>
+        public void Tracer(Vector3 tail, Vector3 head, Color color, int seed, float weight = 1f)
         {
             TracerFrame();
-            tracerQ.Add(new TracerReq { Tail = tail, Head = head, C = color, Seed = seed });
+            tracerQ.Add(new TracerReq { Tail = tail, Head = head, C = color, Seed = seed, W = Mathf.Clamp(weight, 0.5f, 2f) });
         }
 
         /// <summary>
@@ -348,8 +349,8 @@ namespace Ooda.Fx
                 Color c = q.C;
                 Color glow = new Color(c.r, c.g, c.b, 0.4f * flick), inner = new Color(c.r, c.g, c.b, 0.7f);
                 Color hot = Color.Lerp(new Color(c.r, c.g, c.b, 1f), new Color(1f, 0.98f, 0.9f, 1f), 0.6f);
-                float haloH = Mathf.Max(1.6f, 16f * mh) * flick, haloT = Mathf.Max(0.6f, 5f * mt);
-                float coreH = Mathf.Max(0.25f, 3f * mh), coreT = Mathf.Max(0.05f, 0.8f * mt);
+                float haloH = Mathf.Max(1.6f, 16f * mh) * flick * q.W, haloT = Mathf.Max(0.6f, 5f * mt) * q.W;
+                float coreH = Mathf.Max(0.25f, 3f * mh) * q.W, coreT = Mathf.Max(0.05f, 0.8f * mt) * q.W;
                 // the wide soft glow along the streak, then a tighter brighter one, then the hard white-hot core
                 SoftStroke(tail, head, haloT, haloH, glow);
                 SoftStroke(Vector3.Lerp(tail, head, 0.4f), head, haloT * 0.3f, haloH * 0.45f, inner);

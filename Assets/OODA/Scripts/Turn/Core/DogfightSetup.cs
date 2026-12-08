@@ -231,7 +231,7 @@ namespace Ooda.Turn.Core
                 Craft.P47 => CombatNumbers.P47D(), Craft.Hellcat => CombatNumbers.F6F5(), Craft.Yak3 => CombatNumbers.Yak3(), Craft.Me262 => CombatNumbers.Me262(),
                 _ => CombatNumbers.P51D(),
             };
-            if (easy) { g.hitRadiusFt = Math.Max(g.hitRadiusFt, 20); g.spreadMil = Math.Min(g.spreadMil, 2.5); }
+            if (easy) { g.hitRadiusFt = Math.Max(g.hitRadiusFt + 4, 28); g.spreadMil = Math.Min(g.spreadMil, 2.5); }   // (the P-38 keeps its edge: 30)
             else if (c == Craft.Mustang) { var d = new CombatNumbers(); g.hitRadiusFt = d.hitRadiusFt; g.spreadMil = d.spreadMil; }
             return g;
         }
