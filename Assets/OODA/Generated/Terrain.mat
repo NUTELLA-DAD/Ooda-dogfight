@@ -41,11 +41,11 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Ctrl0:
-        m_Texture: {fileID: 579686718053518700, guid: e191c13d6b467504caebf957f82b2ceb, type: 2}
+        m_Texture: {fileID: 3005507377497772252, guid: e191c13d6b467504caebf957f82b2ceb, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Ctrl1:
-        m_Texture: {fileID: 5674435250438083383, guid: e191c13d6b467504caebf957f82b2ceb, type: 2}
+        m_Texture: {fileID: -434802240019413409, guid: e191c13d6b467504caebf957f82b2ceb, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Lay0:
