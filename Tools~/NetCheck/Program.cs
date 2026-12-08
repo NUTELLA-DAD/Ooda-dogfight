@@ -256,7 +256,7 @@ static class Program
                       && DogfightSetup.Of(a.planes[2].numbers) == Craft.Phantom && DogfightSetup.Of(a.planes[3].numbers) == Craft.Mustang && DogfightSetup.Of(a.planes[4].numbers) == Craft.Mustang
                       && a.side[2] == 0 && a.side[3] == 0 && a.side[4] == 1 && a.missiles[2] == 4;
             Check(types, "each plane flies its own type, in the battle's order (you, their lead, your wingmen, their others), the F-4 with 4 missiles");
-            Check(Math.Abs(a.planes[0].state.pos.z - (3600 + 4400)) < 1500 && Math.Abs(a.planes[0].Kias - 380) < 2 && a.combat[3].hitRadiusFt < 20,
+            Check(Math.Abs(a.planes[0].state.pos.z - (3600 + 4400)) < 1500 && Math.Abs(a.planes[0].Kias - 380) < 2 && a.combat[3].hitRadiusFt < 28,
                   $"high and fast: {a.planes[0].state.pos.z:F0} ft, {a.planes[0].Kias:F0} KIAS; no easy aim for side against side");
             var lightning = new DogfightSetup { ours = new[] { Craft.P38, Craft.Mustang }, theirs = new[] { Craft.Bf109, Craft.P38 }, randomStart = false,
                                                 oursPilots = new[] { PilotKind.Spectre, PilotKind.Wolf }, theirsPilots = new[] { PilotKind.Usual, PilotKind.Wizard } };
@@ -288,7 +288,7 @@ static class Program
                   && ff.planes[0].numbers.thrustV0Kt > 1000 && ff.combat[0].radarRangeFt > 0 && ff.combat[0].radarMissiles == 2 && ff.planes[0].numbers.rocketG == 0,
                   "the Su-27 survives the trip to bytes and flies as a jet with a radar and two radar missiles and no rocket, on either side, with any pilot");
             var easy = Scenarios.Dogfight(new DogfightSetup { ours = new[] { Craft.Bf109 }, theirs = new[] { Craft.Mustang }, randomStart = false }, centre);
-            Check(easy.combat[0].hitRadiusFt == 20 && easy.combat[1].hitRadiusFt < 20, "against the AI your guns get the easy aim whatever you fly, and an enemy P-51 doesn't");
+            Check(easy.combat[0].hitRadiusFt == 28 && easy.combat[1].hitRadiusFt < 28, "against the AI your guns get the easy aim whatever you fly, and an enemy P-51 doesn't");
 
             // every start: the two leads apart, nobody on top of anybody, and each flies a few turns
             bool allOk = true; string worst = "";

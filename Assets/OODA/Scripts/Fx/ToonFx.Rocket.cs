@@ -4,12 +4,13 @@ using UnityEngine;
 namespace Ooda.Fx
 {
     /// <summary>
-    /// The rocket boost, in the same toon language as the blasts: a long inked flame out of the tail in flat bands (a dark
+    /// The rocket boost, in the same toon language as the blasts: an inked flame out of the tail in flat bands (a dark
     /// red ink line round a red flame, an orange one, a yellow one and a white-hot core), with jagged edges that flicker in
-    /// stepped keys, a row of white shock diamonds down the core, rings of shock pulsing back down the plume, a soft orange
-    /// glow round it (the game has no bloom) and white speed lines streaming past the aircraft. It lights with a bang: a
-    /// white flash, a star, a shock ring racing out round the tail and another round the plume, and sparks thrown back.
-    /// Behind it, RocketPuff lays a thick trail of fire puffs that cool to red and then to grey smoke.
+    /// stepped keys, a few shock diamonds down the core, one faint shock ring drifting back down it, a soft orange glow
+    /// round it (the game has no bloom) and a few speed lines past the aircraft. It lights with a pop: a small flash and
+    /// one ring round the plume. Behind it, RocketPuff lays a trail of fire puffs that cool to red and then to grey smoke.
+    /// Toned down from the first version (half the length, no star or burst of rings, far fewer lines) so it reads as a
+    /// boost and doesn't fill the screen.
     /// Asked for each frame (Rocket), like the tracers, and drawn from the burn's age, so a replay looks the same.
     /// </summary>
     public sealed partial class ToonFx
@@ -19,13 +20,13 @@ namespace Ooda.Fx
         int rocketFrame = -1;
 
         static readonly Color RkInk = Hex("#5a1206"), RkRed = Hex("#e8401c"), RkOrange = Hex("#ff8f1f"), RkYellow = Hex("#ffe04a"), RkWhite = Hex("#fffbea");
-        static readonly Color RkGlow = new Color(1f, 0.55f, 0.15f, 0.3f), RkSpeed = new Color(1f, 1f, 1f, 0.9f);
+        static readonly Color RkGlow = new Color(1f, 0.55f, 0.15f, 0.18f), RkSpeed = new Color(1f, 1f, 1f, 0.55f);
         // the flame's bands, outside in: how long (share of the flame), how wide (share), colour
         static readonly float[] RkLen = { 1.05f, 1f, 0.8f, 0.58f, 0.34f }, RkWid = { 1f, 1f, 0.72f, 0.5f, 0.27f };
         static readonly Color[] RkBand = { RkInk, RkRed, RkOrange, RkYellow, RkWhite };
         const int RkN = 14;          // samples down the flame
-        const float RkLenM = 34f;    // the flame's length at size 1 (a fighter), m
-        const float RkWidM = 2.2f;   // its half width at the widest, m
+        const float RkLenM = 17f;    // the flame's length at size 1 (a fighter), m
+        const float RkWidM = 1.4f;   // its half width at the widest, m
 
         /// <summary>
         /// A rocket burning this frame: its nozzle, the way the flame goes (aft), the aircraft's middle (for the speed
@@ -69,13 +70,13 @@ namespace Ooda.Fx
             }
             // it reads from the far chase view too: seen end on from behind its length is lost, so then it is held big by its width
             float endOn = Mathf.Abs(Vector3.Dot(d, camFwd));
-            float s = q.S * Mathf.Min(3f, Mathf.Max(MinScreen(q.P, RkLenM * q.S * (1f - endOn), 0.22f), MinScreen(q.P, 2f * RkWidM * q.S, 0.09f)));
+            float s = q.S * Mathf.Min(1.6f, Mathf.Max(MinScreen(q.P, RkLenM * q.S * (1f - endOn), 0.1f), MinScreen(q.P, 2f * RkWidM * q.S, 0.04f)));
             int seed = q.Seed;
-            // it lights long and fat, then settles to a flicker; it shrinks as it burns out
-            float ign = ka < 0.45f ? 1f + 0.9f * (1f - ka / 0.45f) : 1f;
+            // it lights a little long and fat, then settles to a flicker; it shrinks as it burns out
+            float ign = ka < 0.3f ? 1f + 0.35f * (1f - ka / 0.3f) : 1f;
             float flick = 0.86f + 0.28f * R01(seed, key);
             float L = RkLenM * s * flick * ign * Mathf.Lerp(0.25f, 1f, q.Burn);
-            float W = RkWidM * s * (1f + 0.6f * endOn) * Mathf.Lerp(1f, 1.35f, (ign - 1f) / 0.9f) * Mathf.Lerp(0.55f, 1f, q.Burn);
+            float W = RkWidM * s * (1f + 0.6f * endOn) * Mathf.Lerp(1f, 1.15f, (ign - 1f) / 0.35f) * Mathf.Lerp(0.55f, 1f, q.Burn);
             Vector3 side = Vector3.Cross(d, toCam);
             side = side.sqrMagnitude > 1e-4f ? side.normalized : right;
             SurfaceAxes(d, out Vector3 e1, out Vector3 e2);
@@ -83,10 +84,10 @@ namespace Ooda.Fx
             float lw = Mathf.Max(0.1f * s, 1.8f * px);
 
             // the glow round it, under everything
-            SoftDisc(q.P + d * (L * 0.22f), W * 3.4f, new Color(RkGlow.r, RkGlow.g, RkGlow.b, RkGlow.a * q.Burn), 20);
+            SoftDisc(q.P + d * (L * 0.22f), W * 2.4f, new Color(RkGlow.r, RkGlow.g, RkGlow.b, RkGlow.a * q.Burn), 20);
             // (the bang's flash is held to a share of the view when the camera is close, so a cockpit close-up isn't washed out)
             float near = Mathf.Max(0.5f, dist) * 0.3f;
-            if (key <= 4) SoftDisc(q.P, Mathf.Min(W * (6f - key), near * 1.5f), new Color(1f, 0.85f, 0.5f, 0.5f - 0.1f * key), 22);
+            if (key <= 2) SoftDisc(q.P, Mathf.Min(W * (3f - key), near), new Color(1f, 0.85f, 0.5f, 0.3f - 0.1f * key), 22);
 
             SpeedLines(q, s, key, e1, e2, px);
 
@@ -122,9 +123,9 @@ namespace Ooda.Fx
             }
 
             // shock diamonds down the core, stepping back and forth a little with the keys
-            for (int k = 0; k < 5; k++)
+            for (int k = 0; k < 3; k++)
             {
-                float u = 0.1f + 0.12f * k + 0.015f * ((key + k) & 1);
+                float u = 0.1f + 0.14f * k + 0.015f * ((key + k) & 1);
                 if (u > 0.62f) break;
                 Vector3 c = q.P + d * (u * L) + side * (Mathf.Sin(u * 5.5f + key * 1.7f + seed) * 0.2f * W * u);
                 float sh = 1f - 0.14f * k, hl = W * 0.5f * sh, hw = W * 0.26f * sh;
@@ -134,58 +135,51 @@ namespace Ooda.Fx
                 Polygon(c, pts, Color.white);
             }
 
-            // rings of shock pulsing back down the plume, round it (circles seen from behind, bars across it from the side)
-            for (int j = 0; j < 2; j++)
+            // one faint ring of shock drifting back down the plume (a circle seen from behind, a bar across it from the side)
             {
-                float ra = Mathf.Repeat(ka + j * 0.25f, 0.5f) / 0.5f;
-                Color rc = new Color(1f, 0.96f, 0.82f, 0.9f * (1f - ra) * q.Burn);
-                TaperRing(q.P + d * (L * (0.15f + 0.75f * ra)), e1, e2, W * (1.15f + 1.7f * ra), Mathf.Max(lw, W * 0.28f * (1f - ra)), seed + j * 7 + key / 7, 3, rc);
+                float ra = Mathf.Repeat(ka, 0.6f) / 0.6f;
+                Color rc = new Color(1f, 0.96f, 0.82f, 0.45f * (1f - ra) * q.Burn);
+                TaperRing(q.P + d * (L * (0.15f + 0.7f * ra)), e1, e2, W * (1.1f + 0.9f * ra), Mathf.Max(lw, W * 0.2f * (1f - ra)), seed + key / 7, 3, rc);
             }
 
-            // the bang as it lights
-            if (key <= 6)
+            // the pop as it lights: one ring out round the plume, a few sparks from the chase view
+            if (key <= 3)
             {
                 Vector3 p = q.P + toCam * (0.5f * s);
                 float fw = Mathf.Min(W, near / 3f);
-                bool close = dist < 30f;   // (a cockpit close-up: the rings and sparks, not a flat disc filling the view)
-                if (key == 0 && !close) { Circle(p, right, up, fw * 4.2f, 28, new Color(1f, 0.92f, 0.5f, 0.6f)); Circle(p + toCam * 0.01f, right, up, fw * 3f, 24, FlashWhite); }
-                if ((key == 1 || key == 2) && !close) Star(p, fw * (key == 1 ? 3.6f : 2.6f), fw * 1.1f, 8, seed + key, key == 1 ? FlashWhite : FlashYellow, R01(seed, 3) * 6.28f);
-                if (key <= 5 && !close)
-                {
-                    TaperRing(p, right, up, W * (2.2f + 1.7f * key), Mathf.Max(lw, W * (0.7f - 0.1f * key)), seed + 11, 4, new Color(1f, 0.98f, 0.9f, 1f));
-                    TaperRing(q.P + d * (key * 1.6f * s), e1, e2, W * (1.6f + 1.4f * key), Mathf.Max(lw, W * (0.55f - 0.08f * key)), seed + 13, 3, new Color(1f, 0.85f, 0.45f, 1f));
-                }
-                if (!close) Sparks(p, s, key, seed, 9, 24f, 2.8f, d);
-                else TaperRing(q.P + d * (key * 1.6f * s), e1, e2, fw * (1.6f + 1.4f * key), Mathf.Max(lw, fw * 0.3f), seed + 13, 3, new Color(1f, 0.85f, 0.45f, 0.8f));
+                bool close = dist < 30f;   // (a cockpit close-up: just the ring)
+                TaperRing(q.P + d * (key * 1.2f * s), e1, e2, (close ? fw : W) * (1.4f + 0.9f * key), Mathf.Max(lw, (close ? fw : W) * (0.4f - 0.08f * key)), seed + 13, 3,
+                          new Color(1f, 0.85f, 0.45f, close ? 0.6f : 0.85f));
+                if (!close && key <= 1) Sparks(p, s, key, seed, 4, 16f, 2f, d);
             }
         }
 
         // from the cockpit: anime zoom lines, streaks flying out to the edges of the view from round its middle, a new set each key
         void ZoomLines(in RocketReq q, int key, Color col)
         {
-            const int N = 40;
+            const int N = 14;
             const float D = 1.2f;   // (just past the windscreen: the frame and the panel still stand in front of them)
             float h = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * D, px = D / pxPerM1;
             Vector3 c = camPos + camFwd * D;
-            Color ink = new Color(0.16f, 0.2f, 0.32f, 0.5f * col.a);
+            Color ink = new Color(0.16f, 0.2f, 0.32f, 0.35f * col.a);
             for (int j = 0; j < N; j++)
             {
                 int k = key * 37 + j;
-                if (R01(q.Seed, k + 960) < 0.3f) continue;
+                if (R01(q.Seed, k + 960) < 0.4f) continue;
                 float a = (j + Rng(q.Seed, k + 970, -0.4f, 0.4f)) * Mathf.PI * 2f / N;
                 Vector3 dir = right * Mathf.Cos(a) * cam.aspect + up * Mathf.Sin(a);
-                float r0 = Rng(q.Seed, k + 980, 0.55f, 0.95f) * h, r1 = r0 + Rng(q.Seed, k + 990, 0.35f, 0.9f) * h;
+                float r0 = Rng(q.Seed, k + 980, 0.75f, 1f) * h, r1 = r0 + Rng(q.Seed, k + 990, 0.25f, 0.5f) * h;   // (round the edge only)
                 pts.Clear(); pts.Add(c + dir * r0); pts.Add(c + dir * Mathf.Lerp(r0, r1, 0.5f)); pts.Add(c + dir * r1);
-                float w = Rng(q.Seed, k + 995, 5f, 12f) * px;
+                float w = Rng(q.Seed, k + 995, 3f, 7f) * px;
                 Stroke(pts, px, w * 1.8f, ink);
                 Stroke(pts, px * 0.5f, w, col);
             }
         }
 
-        // anime speed lines: white streaks streaming aft past the aircraft, a new set each key
+        // anime speed lines: a few white streaks streaming aft past the aircraft, a new set each key
         void SpeedLines(in RocketReq q, float s, int key, Vector3 e1, Vector3 e2, float px)
         {
-            const int N = 22;
+            const int N = 8;
             float alpha = RkSpeed.a * q.Burn;
             if (alpha < 0.05f) return;
             Color col = new Color(RkSpeed.r, RkSpeed.g, RkSpeed.b, alpha);

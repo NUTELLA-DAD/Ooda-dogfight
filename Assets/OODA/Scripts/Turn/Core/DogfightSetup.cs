@@ -210,7 +210,7 @@ namespace Ooda.Turn.Core
         {
             var g = c == Craft.Spitfire ? CombatNumbers.SpitfireIX() : c == Craft.Bf109 ? CombatNumbers.Bf109G()
                   : c == Craft.Phantom ? CombatNumbers.Phantom() : c == Craft.P38 ? CombatNumbers.P38L() : c == Craft.Zero ? CombatNumbers.A6M2() : c == Craft.F15 ? CombatNumbers.F15C() : c == Craft.Su27 ? CombatNumbers.Su27() : CombatNumbers.P51D();
-            if (easy) { g.hitRadiusFt = Math.Max(g.hitRadiusFt, 20); g.spreadMil = Math.Min(g.spreadMil, 2.5); }
+            if (easy) { g.hitRadiusFt = Math.Max(g.hitRadiusFt + 4, 28); g.spreadMil = Math.Min(g.spreadMil, 2.5); }   // (the P-38 keeps its edge: 30)
             else if (c == Craft.Mustang) { var d = new CombatNumbers(); g.hitRadiusFt = d.hitRadiusFt; g.spreadMil = d.spreadMil; }
             return g;
         }
