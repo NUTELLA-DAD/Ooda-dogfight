@@ -44,6 +44,15 @@ namespace Ooda.Turn
         public Quaternion sightRot = Quaternion.identity;
         public float sightFov = 55f;
 
+        /// <summary>
+        /// Set by the replay's director (TurnBattle.Director) while it runs the after-action: the camera sits exactly at
+        /// cinePos looking at cineLook with cineFov. The director does its own easing (relative to what it films, so a
+        /// camera riding a missile doesn't lag behind it); this only keeps it above the ground.
+        /// </summary>
+        public bool cinePose;
+        public Vector3 cinePos, cineLook;
+        public float cineFov = 50f;
+
         Camera cam;
         Vector3 centre;
         bool placed;
@@ -193,6 +202,18 @@ namespace Ooda.Turn
                 Cam.fieldOfView = Mathf.Lerp(Cam.fieldOfView, sightFov, 1 - Mathf.Exp(-10f * Time.unscaledDeltaTime));
                 float ease = 1 - Mathf.Exp(-12f * Time.unscaledDeltaTime);   // eases onto the gun line rather than jumping
                 transform.SetPositionAndRotation(Vector3.Lerp(transform.position, sightPos, ease), Quaternion.Slerp(transform.rotation, sightRot, ease));
+                return;
+            }
+            if (cinePose)
+            {
+                Cam.nearClipPlane = 0.3f;
+                Cam.fieldOfView = cineFov;
+                Vector3 p = cinePos;
+                float floor = GroundUnder(p) + groundClearance;
+                if (p.y < floor) p.y = floor;
+                Vector3 to = cineLook - p;
+                transform.SetPositionAndRotation(p, to.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(to) : transform.rotation);
+                placed = false;   // the orbit picks up from scratch when the director lets go
                 return;
             }
             if (player == null) return;
