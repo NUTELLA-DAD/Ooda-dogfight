@@ -53,6 +53,9 @@ Shader "Ooda/ToonCloud"
             Stencil { Ref 64 WriteMask 64 Comp Always Pass Replace }
             ZWrite On
             Cull Off
+            // (the outline is cut by coverage, not a hard discard: with MSAA on, each pixel along the edge keeps only the
+            // samples inside it, so the scalloped outline and the flat base come out smooth instead of stair-stepped)
+            AlphaToMask On
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -74,12 +77,18 @@ Shader "Ooda/ToonCloud"
                 float rr = length(uv) / edge;
                 int k = (int)round(i.k.x);
                 // (a cirrus streak is all haze: soft wisps, not a stack of plates)
-                if (rr > 1.0 || k == 2) discard;
+                if (k == 2) discard;
+                // the outline's coverage of this pixel: 1 inside, 0 outside, a pixel-wide ramp across the edge (it becomes
+                // the MSAA sample mask, AlphaToMask)
+                float cover = saturate((1.0 - rr) / max(fwidth(rr), 1e-4) + 0.5);
                 // the base: level, but drawn by hand (a slow wave along it that the puffs of one bank share)
                 float H = max(i.d.y - i.d.x, 1.0);
                 float wave = (sin(i.w.x * 7.0 / H + i.k.w * 40.0) + sin(i.w.z * 9.0 / H + i.k.w * 17.0)) * 0.025 * H;
-                if (i.w.y < i.d.x + wave) discard;
+                float above = i.w.y - (i.d.x + wave);
+                cover *= saturate(above / max(fwidth(above), 1e-4) + 0.5);
+                if (cover <= 0.001) discard;
                 Dither(i.positionCS, i.d.w);
+                rr = min(rr, 1.0);
 
                 // the puff as the front of a ball: its depth (so the puffs sink into one another), and the point on it
                 float nz = sqrt(saturate(1.0 - rr * rr));
@@ -90,7 +99,7 @@ Shader "Ooda/ToonCloud"
                 float3 p = mul(UNITY_MATRIX_I_V, float4(pv, 1.0)).xyz;
                 float3 nv = float3(uv / edge, nz);
                 float3 nw = UNITY_MATRIX_V[0].xyz * nv.x + UNITY_MATRIX_V[1].xyz * nv.y + UNITY_MATRIX_V[2].xyz * nv.z;
-                return half4(Fogged(CloudTone(i, p, normalize(nw), k), i.w), 1);
+                return half4(Fogged(CloudTone(i, p, normalize(nw), k), i.w), cover);
             }
             ENDHLSL
         }

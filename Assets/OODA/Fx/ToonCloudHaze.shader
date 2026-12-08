@@ -74,7 +74,7 @@ Shader "Ooda/ToonCloudHaze"
                 float S = clamp(H * 0.13, 90.0, 400.0);
                 float2 sp = float2((p.x * 0.8 + p.z * 0.6) / (S * 4.5), p.y / (S * 0.22));
                 float n = Noise(sp) * 0.6 + Noise(sp * 2.1 + 5.0) * 0.4;
-                a = smoothstep(0.7, 0.72, n) * low * (1.0 - smoothstep(1.15, _HazeGrow, rr)) * _Haze * saturate(i.d.w * 1.5);
+                a = smoothstep(0.64, 0.78, n) * low * (1.0 - smoothstep(1.15, _HazeGrow, rr)) * _Haze * saturate(i.d.w * 1.5);
                 if (a < 0.01) discard;
                 half3 col = lerp(CloudTone(i, p, float3(0, 0, 0), k), shade, 0.35);
                 return half4(Fogged(col, i.w), saturate(a));
