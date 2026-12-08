@@ -73,6 +73,13 @@ Varyings Build(Attributes a, float grow, float push)
         // (a late puff swells from nothing right beside the ones already there, never as a lone half-size ball)
         float lifeP = smoothstep(0.0, 1.0, saturate((life * 1.6 - a.uv2.z * 0.6) * 2.0));
         R *= g * lifeP * (1.0 + drift.w * sin(t * drift.z + seed * 40.0));
+        // a billow riding a puff (uv2.w) shrinks away once it is only a few pixels across: far off, a heap of tiny
+        // billows only frays the bank's outline into pixel noise, and the puff under it already carries the shape
+        if (a.uv2.w > 0.5)
+        {
+            float dR = max(-TransformWorldToView(cw).z, 0.01);
+            R *= smoothstep(2.0, 6.0, R * abs(UNITY_MATRIX_P[1][1]) * 0.5 * _ScreenParams.y / dR);
+        }
     }
     float3 blown = float3(_ToonWind.x, 0, _ToonWind.z) * ((u - 0.5) * drift.y);
     cw += blown;
@@ -126,7 +133,9 @@ float Lobe(float2 uv, float turn, float lobes)
     float a = atan2(uv.y, uv.x) - turn;
     // (big bumps, with smaller ones riding them out of step: a cumulus' cauliflower edge, not a cookie's)
     // (gentle: the bank's outline comes from its puffs and billows heaped together, each only softly bumped)
-    return 0.84 + 0.11 * pow(abs(sin(a * lobes * 0.5)), 0.6) + 0.05 * pow(abs(sin(a * (lobes * 1.5 + 1.0) + turn * 1.7)), 0.6);
+    // (the small bumps rounder and shallower than the big ones: sharp little cusps between them read as a torn, rough
+    // edge from any distance, not as a billow)
+    return 0.84 + 0.11 * pow(abs(sin(a * lobes * 0.5)), 0.6) + 0.03 * pow(abs(sin(a * (lobes * 1.5 + 1.0) + turn * 1.7)), 0.9);
 }
 
 void Dither(float4 positionCS, float fade)
