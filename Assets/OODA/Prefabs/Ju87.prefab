@@ -1,0 +1,196 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &2019383780706386050
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1430668860269639052}
+  - component: {fileID: 4173558282791273994}
+  - component: {fileID: 773248496696872039}
+  - component: {fileID: 5915712344427610327}
+  - component: {fileID: 28010848828959784}
+  m_Layer: 0
+  m_Name: Ju87
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1430668860269639052
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2019383780706386050}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1596300371845638242}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4173558282791273994
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2019383780706386050}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 747fa5c63d19ab24299fa1405b356fcc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Ooda.Turn.TurnAircraftView
+  smokePoint: {fileID: 0}
+--- !u!114 &773248496696872039
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2019383780706386050}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6ce9783a592c4e643b75afbae169d5c4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Ooda.Flight.PropellerSpin
+  propeller: {fileID: 1125262907887419262}
+  aircraft: {fileID: 0}
+  idleRpm: 400
+  maxRpm: 1550
+  reverse: 0
+--- !u!114 &5915712344427610327
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2019383780706386050}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 46a71c7133b1461d8b77ed285aa5ed19, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Ooda.Flight.ControlSurfaces
+  elevatorDeg: 18
+  aileronDeg: 15
+  rudderDeg: 20
+  fullRollDps: 120
+--- !u!114 &28010848828959784
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2019383780706386050}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fef8b6872d1146b8bfc004b59624a866, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Ooda.Flight.PlaneLivery
+  standard: {fileID: 2100000, guid: 4e29147c4bdde624fa92ff66241c0a8f, type: 2}
+  others:
+  - {fileID: 2100000, guid: 2890019a268e4974a909f196baabefb1, type: 2}
+  - {fileID: 2100000, guid: ad22bb2887516dd4090d13f8aa82cbcc, type: 2}
+  - {fileID: 2100000, guid: 42f91843f0dcec049bfb0c0a9ff1e24c, type: 2}
+--- !u!1001 &1273827954082942857
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1430668860269639052}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.00000006717942
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 4e29147c4bdde624fa92ff66241c0a8f, type: 2}
+    - target: {fileID: -7399741088061083635, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 4e29147c4bdde624fa92ff66241c0a8f, type: 2}
+    - target: {fileID: -6935567785854232856, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 4e29147c4bdde624fa92ff66241c0a8f, type: 2}
+    - target: {fileID: -6315947629247662317, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 4e29147c4bdde624fa92ff66241c0a8f, type: 2}
+    - target: {fileID: -4318512021033295093, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 4e29147c4bdde624fa92ff66241c0a8f, type: 2}
+    - target: {fileID: -127089019304662076, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 4e29147c4bdde624fa92ff66241c0a8f, type: 2}
+    - target: {fileID: 919132149155446097, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: m_Name
+      value: Ju87
+      objectReference: {fileID: 0}
+    - target: {fileID: 5207464786016446997, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 4e29147c4bdde624fa92ff66241c0a8f, type: 2}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+--- !u!4 &1125262907887419262 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2175299511576883447, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+  m_PrefabInstance: {fileID: 1273827954082942857}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &1596300371845638242 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 367018c169900c44e9d0ffdf8286e3a6, type: 3}
+  m_PrefabInstance: {fileID: 1273827954082942857}
+  m_PrefabAsset: {fileID: 0}

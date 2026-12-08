@@ -155,7 +155,7 @@ namespace Ooda.Turn
         void ToggleRocket()
         {
             var m = battle.planes[0];
-            if (!plan.rocket && m.numbers.rocketG <= 0) { Notice(Jet ? "A jet has no rocket: Space lights the afterburner." : "No rocket: it isn't in this plane's loadout."); return; }
+            if (!plan.rocket && m.numbers.rocketG <= 0) { Notice(Burner ? "A jet has no rocket: Space lights the afterburner." : "No rocket: it isn't in this plane's loadout."); return; }
             if (!plan.rocket && !m.RocketReady)
             {
                 Notice(m.RocketBurning ? "The rocket is still burning." : $"The rocket is recharging: ready in {RocketTurns(m)} turn{(RocketTurns(m) == 1 ? "" : "s")}.");
@@ -184,6 +184,7 @@ namespace Ooda.Turn
             if (Pressed(Key.J)) ArmRadarMissile(!plan.radarMissile);
             if (Pressed(Key.U)) ToggleRadarPage();
             SpecialsInput(kb);
+            BombsInput(kb);
             if (Pressed(Key.N)) CycleTarget();
             if (Pressed(Key.Tab) || (pad != null && pad.selectButton.wasPressedThisFrame))
                 NextPlane(kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed) ? -1 : 1);
@@ -247,6 +248,7 @@ namespace Ooda.Turn
             DrawFlares(r, now);
             DrawChaff(r, now);
             DrawMines(r, now);
+            DrawBombs(r, now);
             DrawWells(r, now);
             DrawBubbles(r, now);
             DrawBlinks(vs, r, now);

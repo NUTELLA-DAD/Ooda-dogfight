@@ -38,6 +38,8 @@ namespace Ooda.Turn.Core
         public List<BoomShoveEvent> shoves = new List<BoomShoveEvent>();
         /// <summary>Rounds bouncing off a ricochet shield (see Specials): when, where, and whose shield (target) and whose round (shooter). Nothing is worn.</summary>
         public List<HitEvent> ricochets = new List<HitEvent>();
+        /// <summary>The bombs falling in the turn (see Bombing and Strike), each from the frame it leaves the bay to the one it lands in.</summary>
+        public List<BombTrace> bombs = new List<BombTrace>();
         public int FrameCount => frames[0].Length;
     }
 
@@ -184,10 +186,11 @@ namespace Ooda.Turn.Core
                     if (side[i] != side[0] && (!Out(i) || strike != null && strike.Held(i))) enemyLeft = true;
                     if (routes[i] == null) continue;
                     anyRoute = true;
-                    // a strike's bombers are through once they have dropped on the factory
-                    if (!Out(i) && !routes[i].Done && (strike == null || !strike.struck[i])) routeFlying = true;
+                    // a strike's bombers are through once they have let their bombs go and seen them land
+                    if (!Out(i) && !routes[i].Done && (strike == null || !strike.Through(this, i))) routeFlying = true;
                 }
-                return (!enemyLeft && strike == null) || (anyRoute && !routeFlying);   // a strike goes on to the factory even with the sky clear
+                // a strike goes on to the factory even with the sky clear, and until the last bomb has landed
+                return (!enemyLeft && strike == null) || (anyRoute && !routeFlying && (strike == null || strike.bombs.Count == 0));
             }
         }
         /// <summary>
@@ -220,6 +223,8 @@ namespace Ooda.Turn.Core
             if (strike != null)
             {
                 S(strike.patrols); S(strike.held); S(strike.struck); S(strike.struckAt);
+                S(strike.sticksDropped); S(strike.dropped); S(strike.droppedAt); S(strike.aimErrFt);
+                foreach (var bm in strike.bombs) bm.owner = Map(bm.owner);
                 var sc = new int[strike.scramble.Length];   // a new array: clones share the old one
                 for (int k = 0; k < sc.Length; k++) sc[k] = Map(strike.scramble[k]);
                 strike.scramble = sc;
@@ -325,10 +330,14 @@ namespace Ooda.Turn.Core
                          : slot != null ? slot.Plan(this, i, turnSec)
                          : routes[i] != null && !(orders[i] == Order.YouControl && mine) ? routes[i].Plan(planes[i])
                          : mine ? given[i].Value : TurnPlan.Holding();
+                // the player's bombardier lets go when the player says, whoever flies the plane (its route, its slot)
+                if (mine && given[i].Value.bombHand) { plans[i].bombHand = true; plans[i].bomb = given[i].Value.bomb; plans[i].bombAt = given[i].Value.bombAt; }
             }
             int steps = (int)Math.Round(turnSec / StepSec);
             var launched = new bool[n];
             var radarLaunched = new bool[n];
+            var dropBombs = new bool[n];
+            strike?.TurnStarts();
             bool[] dropMine = new bool[n], throwWell = new bool[n], throwSlow = new bool[n], blinkNow = new bool[n], blinked = new bool[n], hookArmed = new bool[n], cutArmed = new bool[n], letSnow = new bool[n], layLane = new bool[n], openPortal = new bool[n];
             for (int i = 0; i < n; i++)
             {
@@ -347,6 +356,7 @@ namespace Ooda.Turn.Core
                 // Gravity flip: a bubble of upside-down gravity opens where it is now, at once
                 if (plans[i].flip && flips[i] > 0) { flips[i]--; bullets.Add(Flip.Make(i, side[i], planes[i].state.pos, time)); }
                 if (plans[i].portal && portals[i] > 0) { openPortal[i] = true; portals[i]--; }
+                if (strike != null && plans[i].bombHand && plans[i].bomb && strike.SticksLeft(this, i) > 0) dropBombs[i] = true;
             }
             for (int i = 0; i < n; i++)
             {
@@ -510,6 +520,20 @@ namespace Ooda.Turn.Core
                     if (record) StartTrace(res, traceOf, po, k);
                 }
                 if (strike != null) for (int i = 0; i < n; i++) if (strike.OnPatrol(i)) strike.patrols[i].Advance(planes[i]);
+
+                // Bombs: those already falling fall a step; then the player's bombardiers let go at their planned moment (the
+                // last step at the latest) and the AI's as their sights come on, from where they are at the end of this step
+                if (strike != null)
+                {
+                    strike.StepBombs(this, k, record ? res : null);
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (!dropBombs[i] || k < steps && t + StepSec <= Math.Max(0, plans[i].bombAt) + 1e-9) continue;
+                        dropBombs[i] = false;
+                        if (!Out(i)) strike.Drop(this, i, time + StepSec);
+                    }
+                    strike.Bombardiers(this, plans, time + StepSec);
+                }
 
                 // Guns: a packet each packetSec of trigger while there is ammunition
                 for (int i = 0; i < n; i++)

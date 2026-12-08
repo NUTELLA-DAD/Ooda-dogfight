@@ -57,10 +57,17 @@ namespace Ooda.UI
         /// <summary>A standing pilot from his feet to the base of his skull; the chibi heads add about half again.</summary>
         const float PilotHeadHeight = 1.95f;
 
-        public static bool Taildragger(Craft c) => c == Craft.Mustang || c == Craft.Spitfire || c == Craft.Bf109 || c == Craft.Zero;
+        public static bool Taildragger(Craft c) => c is Craft.Mustang or Craft.Spitfire or Craft.Bf109 or Craft.Zero
+            or Craft.Fw190 or Craft.Hurricane or Craft.Corsair or Craft.P47 or Craft.Hellcat or Craft.Yak3;
 
-        /// <summary>The pilot a type usually carries: the wolf in the Spitfire and the Bf 109, the fox in the Zero, the bear in the Su-27, the tiger in the rest.</summary>
-        public static PilotKind UsualOf(Craft c) => c == Craft.Spitfire || c == Craft.Bf109 ? PilotKind.Wolf : c == Craft.Zero ? PilotKind.Fox : c == Craft.Su27 ? PilotKind.Bear : PilotKind.Tiger;
+        /// <summary>The pilot a type usually carries: the wolf in the Spitfire, the Hurricane and the German fighters, the fox in the Zero, the bear in the Su-27 and the Yak-3, the tiger in the rest.</summary>
+        public static PilotKind UsualOf(Craft c) => c switch
+        {
+            Craft.Spitfire or Craft.Hurricane or Craft.Bf109 or Craft.Fw190 or Craft.Me262 => PilotKind.Wolf,
+            Craft.Zero => PilotKind.Fox,
+            Craft.Su27 or Craft.Yak3 => PilotKind.Bear,
+            _ => PilotKind.Tiger,
+        };
 
         // ---------- the set ----------
 

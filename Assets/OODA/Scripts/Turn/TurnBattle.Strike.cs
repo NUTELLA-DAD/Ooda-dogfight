@@ -131,7 +131,7 @@ namespace Ooda.Turn
         void StrikeRestarted()
         {
             Ooda.Fx.ToonFx.ClearAll();
-            briefing = (Playing == Mission.TownStrike || Playing == Mission.Squadron && CanCastle) && !flyPlan;   // the Squadron's run-in map: TurnBattle.Castle
+            briefing = (Playing == Mission.TownStrike || Raiding && CanCastle) && !flyPlan;   // the Squadron's run-in map: TurnBattle.Castle
             flyPlan = false;
             if (briefing && Playing == Mission.TownStrike) { planDirty = true; StartCover(); }
         }
@@ -143,7 +143,7 @@ namespace Ooda.Turn
             lines.End();
             tip.gameObject.SetActive(false);
             foreach (var h in holos) if (h != null) h.SetActive(false);
-            if (Playing == Mission.Squadron)
+            if (Raiding)
             {
                 RunInPad();
                 CastleShotsCheck();
@@ -170,7 +170,7 @@ namespace Ooda.Turn
             int hit = s.Struck;
             string seen = !s.alerted ? "" : s.alertBy == "town" ? " They only saw you over the town." : $" The {(s.alertBy == "radar" ? "radar" : "patrol")} saw you {s.alertDistFt * Atmosphere.MPerFt / 1000:F0} km out.";
             if (battle.down[0]) return (battle.crashed[0] ? "You flew into the ground." : "You were shot down.") + (hit > 0 ? $" The factory was hit by {hit} of {bombers} B-17s." : " Mission failed.");
-            if (hit == 0) return (alive == 0 ? "All the bombers went down." : "The bombers missed the factory.") + " Mission failed." + seen;
+            if (hit == 0) return (alive == 0 && s.Dropped == 0 ? "All the bombers went down." : s.Dropped == 0 ? "No bomber dropped on the factory." : $"The bombs missed the factory ({s.bombsLanded} landed, none on it).") + " Mission failed." + seen;
             return $"Factory hit by {hit} of {bombers} B-17s. Mission complete!" + seen;
         }
 
@@ -191,7 +191,7 @@ namespace Ooda.Turn
             GUI.Label(new Rect(r.x, r.y + 2, r.width, 24), s.alerted ? $"{by}: {s.launched} of {s.scramble.Length} fighters off the runway" : "Not seen yet: the fighters are still on the runway", st);
             double d = double.PositiveInfinity;
             for (int i = 0; i < battle.Count; i++)
-                if (battle.routes[i] != null && !battle.Out(i))
+                if (battle.routes[i] != null && !battle.Out(i) && !s.dropped[i])
                 {
                     Vec3d v = battle.planes[i].state.pos - s.target;
                     d = Math.Min(d, Math.Sqrt(v.x * v.x + v.y * v.y));
@@ -200,7 +200,7 @@ namespace Ooda.Turn
             GUI.Label(new Rect(r.x, r.y + 24, r.width, 22), togo, Kept(label, "TurnBattle.Strike:191", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; }));
         }
 
-        /// <summary>During playback: the alarm the moment it goes off, and the bombs bursting on the factory as each bomber passes over.</summary>
+        /// <summary>During playback: the alarm the moment it goes off. (The bombs burst where they land: BombPlayback.)</summary>
         void StrikePlayback(double from, double to)
         {
             var s = battle.strike;
@@ -211,27 +211,6 @@ namespace Ooda.Turn
                      : s.alertBy == "patrol" ? "The patrol has seen you! They're coming, and the fighters are scrambling."
                      : "Over the town: they've seen you. The fighters are scrambling.");
                 noticeUntil = Time.time + 5f;
-            }
-            for (int i = 0; i < s.struck.Length; i++)
-                if (s.struck[i] && s.struckAt[i] > from && s.struckAt[i] <= to) Bombs(CastleStrike ? castle.Floor : townFactory.position, i);
-        }
-
-        /// <summary>A stick of bombs walking across the factory: toon blasts one after another, then smoke columns that stay.</summary>
-        void Bombs(Vector3 at, int seed)
-        {
-            var fx = Ooda.Fx.ToonFx.Get();
-            float now = Ooda.Fx.ToonFx.Now;
-            var rnd = new System.Random(seed * 31 + 7);
-            Ooda.Audio.GameAudio.PlayAt(Ooda.Audio.Sfx.Blast, at, 1f, 0.75f);   // the stick of bombs as one long rumble
-            for (int k = 0; k < 8; k++)
-            {
-                Vector3 p = at + new Vector3((float)rnd.NextDouble() * 160 - 80, 4, -90 + k * 24 + (float)rnd.NextDouble() * 10);
-                fx.Blast(p, 6f + (float)rnd.NextDouble() * 2.5f, ground: true, t0: now + k * 0.18f);
-            }
-            for (int k = 0; k < 3; k++)
-            {
-                Vector3 p = at + new Vector3((float)rnd.NextDouble() * 120 - 60, 4, (float)rnd.NextDouble() * 120 - 60);
-                fx.SmokeColumn(p, 12f + (float)rnd.NextDouble() * 4f, -1f, now + 0.8f + k * 0.3f);
             }
         }
 
@@ -404,7 +383,7 @@ namespace Ooda.Turn
 
         void BriefingGUI(float sw, float sh)
         {
-            if (Playing == Mission.Squadron) { RunInGUI(sw, sh); return; }
+            if (Raiding) { RunInGUI(sw, sh); return; }
             if (relief == null) MakeRelief();
             if (planDirty) UpdateProfile();
             Fill(new Rect(0, 0, sw, sh), new Color(0.06f, 0.07f, 0.08f, 1f));

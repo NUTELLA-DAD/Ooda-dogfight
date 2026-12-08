@@ -1,6 +1,6 @@
 // Checks of the Squadron's raid on the castle, without Unity: the B-17s' gunners hit hard only up close, the heavy flak
 // (an 88 on a time fuse) hurts less than the old quad 20 mm guns did, and each run-in track flies the bombers over the
-// castle clear of the ground, where they drop and the mission ends.
+// castle clear of the ground, where they drop and the mission ends (Tools~/BombCheck checks the bombs themselves).
 // Usage: dotnet run   (exit code = failures)
 using System;
 using System.Linq;
@@ -166,8 +166,8 @@ static class Program
                 });
             }
             int alive = Enumerable.Range(0, b.Count).Count(i => b.routes[i] != null && !b.Out(i));
-            Console.WriteLine($"  (info) {t.name}: over in {turns} turns ({turns * 3 / 60.0:F1} min), {b.strike.Struck} of {bombers} dropped, {alive} still up, least clearance {least * Atmosphere.MPerFt:F0} m");
-            Check(b.Over && b.strike.Struck == alive && alive > 0, $"{t.name}: every bomber still up drops on the castle and the mission ends");
+            Console.WriteLine($"  (info) {t.name}: over in {turns} turns ({turns * 3 / 60.0:F1} min), {b.strike.Dropped} of {bombers} dropped ({b.strike.Struck} on the castle), {alive} still up, least clearance {least * Atmosphere.MPerFt:F0} m");
+            Check(b.Over && b.strike.Dropped == alive && alive > 0 && b.strike.bombs.Count == 0, $"{t.name}: every bomber still up drops on the castle, the bombs land and the mission ends");
             Check(least * Atmosphere.MPerFt > 200, $"{t.name}: the bombers stay well clear of the ground ({least * Atmosphere.MPerFt:F0} m at the least)");
             Check(turns >= 20 && turns <= 45, $"{t.name}: a raid of 20 to 45 turns ({turns})");
         }

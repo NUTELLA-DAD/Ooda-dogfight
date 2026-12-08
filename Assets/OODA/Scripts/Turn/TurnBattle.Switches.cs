@@ -135,7 +135,7 @@ namespace Ooda.Turn
                 row.Add(Sw("ROCKET", plan.rocket ? "1 lit" : m.RocketBurning ? "burning" : turns == 0 ? "1 ready" : $"{turns} turn{(turns == 1 ? "" : "s")}",
                            plan.rocket, plan.rocket || m.RocketReady, LampAmber, ToggleRocket));
             row.Add(Sw("BRAKE", "2", plan.brake, true, LampBlue, ToggleBrake));
-            if (Jet) row.Add(Sw("BURNER", "Space", plan.wep, true, LampRed, () => { plan.wep = !plan.wep; dirty = true; }));
+            if (Burner) row.Add(Sw("BURNER", "Space", plan.wep, true, LampRed, () => { plan.wep = !plan.wep; dirty = true; }));
             SwitchRow(x, y, w, row);
         }
 
@@ -148,6 +148,9 @@ namespace Ooda.Turn
                    plan.holdFlares, battle.flares[0] + battle.chaff[0] > 0, LampAmber, ToggleFlares),
             };
             var load = battle.combat[0];
+            // the bomb release on a bomber you are the bombardier of (TurnBattle.Bombs.cs)
+            if (load.bombSticks > 0 && battle.strike != null)
+                row.Add(Sw("BOMBS", $"Ins  ({battle.strike.SticksLeft(battle, 0) * load.bombsPerStick})", plan.bomb, plan.bomb || BombardierMine, bombColor, ToggleBombs));
             // the specials this plane's loadout brought (all four with no loadout picked)
             if (load.balloonMines > 0)
                 row.Add(Sw("MINE", $"4  ({battle.balloonMines[0]})", plan.mine, plan.mine || battle.balloonMines[0] > 0, mineColor, ToggleMine));
@@ -194,6 +197,8 @@ namespace Ooda.Turn
 
         /// <summary>A jet: its throttle's last notch is the afterburner. A piston fighter has no WEP switch now.</summary>
         bool Jet => battle != null && battle.planes[0].numbers.thrustV0Kt > 1000;
+        /// <summary>A jet with an afterburner (the F-4, F-15, Su-27); the Me 262's Jumos have none, so its throttle stop is all there is.</summary>
+        bool Burner => Jet && battle.planes[0].numbers.wepFactor > 1.001;
 
         /// <summary>
         /// No WEP switch on a piston fighter: the throttle's last notch is war emergency power, so full throttle runs

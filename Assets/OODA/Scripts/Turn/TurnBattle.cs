@@ -39,7 +39,7 @@ namespace Ooda.Turn
         [Tooltip("The bomber for the escort mission (hidden in the dogfight).")]
         public TurnAircraftView bomber;
 
-        public enum Mission { Squadron, Escort, Dogfight, ValleyRun, TownStrike }
+        public enum Mission { Squadron, Escort, Dogfight, ValleyRun, TownStrike, AllOutWar }
         [Header("Mission")]
         public Mission mission = Mission.Squadron;
         [Tooltip("The bomber's route, metres (Unity x east, y height, z north); the first point is where it starts.")]
@@ -61,6 +61,8 @@ namespace Ooda.Turn
         public GameObject wingmanPrefab, enemyPrefab, bomberPrefab;
         [Tooltip("The dogfight's other aircraft (the setup screen picks any type for either side): the Spitfire, the F-4 Phantom, the P-38, the Zero, the F-15 and the Su-27, each with a TurnAircraftView. The P-51 is wingmanPrefab, the Bf 109 enemyPrefab.")]
         public GameObject spitfirePrefab, phantomPrefab, p38Prefab, zeroPrefab, f15Prefab, su27Prefab;
+        public GameObject fw190Prefab, hurricanePrefab, corsairPrefab, p47Prefab, hellcatPrefab, yak3Prefab, me262Prefab;
+        public GameObject b25Prefab, he111Prefab, ju87Prefab, lancasterPrefab;
         [Tooltip("Where the flak guns stand; their positions are read at the start.")]
         public Transform[] flakSites;
         public int squadronFighters = 8, squadronBombers = 3;
@@ -269,7 +271,8 @@ namespace Ooda.Turn
         bool CanEscort => bomber != null && HasRoute;
         bool CanSquadron => CanEscort && wingmanPrefab != null && enemyPrefab != null && bomberPrefab != null;
         bool CanValleyRun => HasRoute && wingmanPrefab != null && enemyPrefab != null;
-        Mission Playing => mission == Mission.TownStrike ? (CanStrike ? Mission.TownStrike : CanSquadron ? Mission.Squadron : Mission.Dogfight)
+        Mission Playing => mission == Mission.AllOutWar ? (CanSquadron ? Mission.AllOutWar : CanEscort ? Mission.Escort : Mission.Dogfight)
+                         : mission == Mission.TownStrike ? (CanStrike ? Mission.TownStrike : CanSquadron ? Mission.Squadron : Mission.Dogfight)
                          : mission == Mission.ValleyRun ? (CanValleyRun ? Mission.ValleyRun : Mission.Dogfight)
                          : mission == Mission.Squadron && CanSquadron ? Mission.Squadron : mission != Mission.Dogfight && CanEscort ? Mission.Escort : Mission.Dogfight;
 
@@ -295,6 +298,7 @@ namespace Ooda.Turn
                     battle = CanCastle ? CastleBattle()   // the raid on the castle, down the run-in picked on the map (TurnBattle.Castle)
                            : Scenarios.Squadron(route, flak, squadronFighters, squadronBombers, bomberKias, squadronGapM);
                     break;
+                case Mission.AllOutWar: battle = WarBattle(); break;   // the big raid (TurnBattle.War)
                 case Mission.Escort: battle = Scenarios.Escort(route, bomberKias, escortGapM); break;
                 case Mission.TownStrike: battle = StrikeBattle(); break;
                 case Mission.ValleyRun:
@@ -345,6 +349,7 @@ namespace Ooda.Turn
                 playerPilot = player.GetComponentInChildren<PilotHeadLook>();
             }
             for (int i = 0; i < n; i++) if (views[i] != null) views[i].Bind(battle.planes[i]);
+            CrowdViews();   // a big battle: detail by distance on every plane (TurnBattle.War)
             // the same holographic ghost as the player's for everyone: green ours, red theirs
             foreach (var m in spawnedHoloMats) Destroy(m);
             spawnedHoloMats.Clear();
@@ -386,6 +391,7 @@ namespace Ooda.Turn
                 };
                 if (!ours && !bot && netBotTurns < 0) ais[i].sloppiness = Ooda.UI.SettingsPanel.EnemySloppiness;   // the enemy as sharp as the settings say (the self-tests fly the sharp one)
             }
+            WarPilots();        // All-Out War: each pilot's job (TurnBattle.War)
             CityPilots();       // in the city: braver about the roofs, and looking ahead finely enough not to skip a tower
             CloudStart();       // over the cloud sea: its clouds up, and the white as you fly into one (TurnBattle.Clouds)
             TutorialPilots();   // training: the lesson's foe (no pilot for the drone) and its first step
@@ -409,7 +415,14 @@ namespace Ooda.Turn
         string WepName => battle != null && battle.planes[0].numbers.thrustV0Kt > 1000 ? "BURNER" : "WEP";
 
         /// <summary>The turn view for an aircraft type in the dogfight, or null if the scene has none for it (then the side's usual one stands in).</summary>
-        GameObject CraftPrefab(Craft c) => c == Craft.Spitfire ? spitfirePrefab : c == Craft.Phantom ? phantomPrefab : c == Craft.P38 ? p38Prefab : c == Craft.Zero ? zeroPrefab : c == Craft.F15 ? f15Prefab : c == Craft.Su27 ? su27Prefab : c == Craft.Bf109 ? enemyPrefab : wingmanPrefab;
+        GameObject CraftPrefab(Craft c) => c switch
+        {
+            Craft.Spitfire => spitfirePrefab, Craft.Phantom => phantomPrefab, Craft.P38 => p38Prefab, Craft.Zero => zeroPrefab,
+            Craft.F15 => f15Prefab, Craft.Su27 => su27Prefab, Craft.Bf109 => enemyPrefab,
+            Craft.Fw190 => fw190Prefab, Craft.Hurricane => hurricanePrefab, Craft.Corsair => corsairPrefab, Craft.P47 => p47Prefab,
+            Craft.Hellcat => hellcatPrefab, Craft.Yak3 => yak3Prefab, Craft.Me262 => me262Prefab,
+            _ => wingmanPrefab,
+        };
 
         TurnAircraftView Spawn(GameObject prefab, int i)
         {
@@ -424,6 +437,7 @@ namespace Ooda.Turn
             phase = Phase.Planning;
             sightAuto = true;
             FlightTurnStarts();
+            WarEngage();   // flights that see the enemy near break formation by themselves (TurnBattle.War)
             // with only one fighter of yours, it is always yours to fly: it never flies itself on its AI pilot's plan
             int fighters = 0;
             for (int i = 0; i < battle.Count; i++) if (battle.side[i] == battle.side[0] && battle.routes[i] == null && !battle.Out(i) && NetMine(i)) fighters++;
@@ -438,6 +452,7 @@ namespace Ooda.Turn
             plan.missile = false; plan.radarMissile = false;
             plan.rocket = plan.brake = false;
             plan.mine = plan.ram = plan.cloak = plan.jam = false; plan.mineAt = 0;
+            plan.bomb = false; plan.bombAt = 0;
             plan.well = false; plan.wellAt = 0;
             plan.slow = false; plan.slowAt = 0;
             plan.blink = false; plan.blinkAt = 0;
@@ -465,7 +480,7 @@ namespace Ooda.Turn
             RacksLive();
         }
 
-        bool Bombing => battle != null && battle.routes.Any(r => r != null);
+        bool HasBombers => battle != null && battle.routes.Any(r => r != null);
 
         /// <summary>The enemy the HUD, the camera and the enemy ghost follow: the nearest fighter still flying.</summary>
         int focus = 1;
@@ -572,13 +587,13 @@ namespace Ooda.Turn
                 if (battle.routes[i] != null) { bombers++; if (!battle.Out(i)) through++; }
                 else if (battle.side[i] != 0 && !battle.Out(i)) enemies++;
             }
-            if (Bombing)
+            if (HasBombers)
             {
                 string tally = bombers > 1 ? $" {through} of {bombers} bombers made it." : "";
                 if (me) return (battle.crashed[0] ? "You flew into the ground." : "You were shot down.") + " Mission failed." + tally;
                 if (through == 0) return (bombers > 1 ? "All the bombers went down." : "The B-17 went down.") + " Mission failed.";
-                if (enemies == 0) return (bombers > 1 ? "The enemy squadron is gone." : "Bf 109 down.") + " The bombers are safe. You win!" + tally;
-                return "The bombers made it through the valley. Mission complete!" + tally;
+                if (enemies == 0) return (bombers > 1 ? "The enemy squadron is gone." : "Bf 109 down.") + " The bombers are safe. You win!" + tally + WarTally();
+                return "The bombers made it through the valley. Mission complete!" + tally + WarTally();
             }
             if (Playing == Mission.ValleyRun)
             {
@@ -633,7 +648,8 @@ namespace Ooda.Turn
                 if (Playing == mission) break;   // skip what this scene can't play
             }
             Restart();
-            Notice(Playing == Mission.Squadron ? (CanCastle ? "Squadron: pick the bombers' run-in to the Adlerhorst, then keep the 8 Bf 109s off them through the flak." : "Squadron: 8 P-51s and 3 B-17s against 8 Bf 109s and the flak. Get the bombers through.")
+            Notice(Playing == Mission.AllOutWar ? (CanCastle ? $"All-Out War: pick the box's run-in to the Adlerhorst. {WarNote}." : $"All-Out War: {WarNote}. Get the box through.")
+                 : Playing == Mission.Squadron ? (CanCastle ? "Squadron: pick the bombers' run-in to the Adlerhorst, then keep the 8 Bf 109s off them through the flak." : "Squadron: 8 P-51s and 3 B-17s against 8 Bf 109s and the flak. Get the bombers through.")
                  : Playing == Mission.TownStrike ? "Town Strike: plan a hidden path to the factory, then get the bombers there."
                  : Playing == Mission.Escort ? "Escort: keep the Bf 109 off the B-17."
                  : Playing == Mission.ValleyRun ? "Valley Run: you and your wingman low in the valley after two Bf 109s. Mind the wires and the balloons."
@@ -692,6 +708,7 @@ namespace Ooda.Turn
         void UpdateGauge()
         {
             SyncWep();
+            SyncBombHand();
             if (gauge == null) { Rumble(0); return; }
             bool show = phase != Phase.Over && !battle.Out(0);
             gauge.SetVisible(show);
@@ -981,7 +998,8 @@ namespace Ooda.Turn
                 Vector2 gui = new Vector2(pos.x, Screen.height - pos.y) / guiScale;
                 if (pointer.press.wasPressedThisFrame)
                 {
-                    if (phase == Phase.Planning && PressMine(gui)) { dragMine = true; SetMineFromBar(gui.x); }
+                    if (phase == Phase.Planning && PressBomb(gui)) { dragBomb = true; SetBombFromBar(gui.x); }
+                    else if (phase == Phase.Planning && PressMine(gui)) { dragMine = true; SetMineFromBar(gui.x); }
                     else if (phase == Phase.Planning && PressWell(gui)) { dragWell = true; SetWellFromBar(gui.x); }
                     else if (phase == Phase.Planning && PressSlow(gui)) { dragSlow = true; SetSlowFromBar(gui.x); }
                     else if (phase == Phase.Planning && PressBlink(gui)) { dragBlink = true; SetBlinkFromBar(gui.x); }
@@ -1005,6 +1023,7 @@ namespace Ooda.Turn
                     else if (dragStick) DragStick(gui);
                     else if (dragPedals) SetPedals(gui.x);
                     else if (dragThrottle) DragThrottle(gui);
+                    else if (dragBomb) SetBombFromBar(gui.x);
                     else if (dragMine) SetMineFromBar(gui.x);
                     else if (dragWell) SetWellFromBar(gui.x);
                     else if (dragSlow) SetSlowFromBar(gui.x);
@@ -1019,7 +1038,7 @@ namespace Ooda.Turn
                     else if (dragLook && view != null && (mouse == null || !mouse.rightButton.isPressed)) OrbitOrPan(kb, pos - lastPointer);
                 }
                 if (pointer.press.wasReleasedThisFrame && dragExit) { placingExit = false; Notice("Portal exit placed. Shift+9 or EXIT places it again."); }
-                if (pointer.press.wasReleasedThisFrame) { dragArrow = dragLook = dragMoves = dragStick = dragPedals = dragThrottle = dragMine = dragWell = dragSlow = dragBlink = dragGrapple = dragSnow = dragLane = dragPortalBar = dragExit = false; if (dragBurst) { dragBurst = false; TidyBurst(); } }
+                if (pointer.press.wasReleasedThisFrame) { dragArrow = dragLook = dragMoves = dragStick = dragPedals = dragThrottle = dragMine = dragWell = dragSlow = dragBlink = dragGrapple = dragSnow = dragLane = dragPortalBar = dragExit = dragBomb = false; if (dragBurst) { dragBurst = false; TidyBurst(); } }
                 lastPointer = pos;
             }
 
@@ -1089,7 +1108,7 @@ namespace Ooda.Turn
             }
             if (Pressed(Key.Space))
             {
-                if (!Jet)   // no WEP switch on a piston fighter: Space pushes the throttle to the stop, where WEP is
+                if (!Burner)   // no WEP switch on a piston fighter (or the Me 262, a jet with no burner): Space pushes the throttle to the stop, where WEP is
                 {
                     if (plan.HasMarks) EditPoint(k => { k.throttle = 1; return k; });
                     else { plan.throttle = 1; dirty = true; }
@@ -1594,7 +1613,7 @@ namespace Ooda.Turn
             }
             for (int i = 1; i < battle.Count; i++)
             {
-                if (battle.Out(i) || HiddenFromMe(i)) continue;   // a stealthy enemy: no path, no ghost
+                if (battle.Out(i) || HiddenFromMe(i) || !GhostShown(i)) continue;   // a stealthy enemy: no path, no ghost (and, crowded, only those near you)
                 bool noGhost = i >= holos.Length || holos[i] == null;
                 var seen = Seen(i, preview.frames[i]);   // jammed: the enemies' paths where they aren't
                 if (battle.routes[i] != null) DrawPath(seen, end, bomberColor, noGhost);
@@ -1606,7 +1625,7 @@ namespace Ooda.Turn
             for (int i = 1; i < holos.Length; i++)
             {
                 bool hitByMe = i < burstHits.Length && burstHits[i] && battle.side[i] != battle.side[0];
-                ShowHolo(holos[i], Seen(i, preview.frames[i])[end], !battle.Out(i) && !HiddenFromMe(i) && JamFlicker(i) && (battle.side[i] == 0 || ProjectionOn) && !(sightView && battle.side[i] != battle.side[0]),   // lined up, only the funnel's target shows (ShowFunnelTarget)
+                ShowHolo(holos[i], Seen(i, preview.frames[i])[end], !battle.Out(i) && !HiddenFromMe(i) && GhostShown(i) && JamFlicker(i) && (battle.side[i] == 0 || ProjectionOn) && !(sightView && battle.side[i] != battle.side[0]),   // lined up, only the funnel's target shows (ShowFunnelTarget)
                          battle.side[i] == 0 ? holoFriendColor : hitByMe ? holoTargetHitColor : holoEnemyColor);
             }
             if (JammedNow) HideSpread();   // jammed: no read on their likely moves
@@ -1859,6 +1878,7 @@ namespace Ooda.Turn
             }
             UpdateSmoke(sys, last.frames.Select(fr => fr[now].down).ToArray());
             StrikePlayback(t0 + prevPlayT, t0 + playT);
+            BombPlayback(last, t0 + prevPlayT, t0 + playT, true);
 
             if (playT >= turnSec - 1e-4f)
             {
@@ -1913,7 +1933,15 @@ namespace Ooda.Turn
             Vector3 head = UnityFrame.Pos(p1.Value), tail = UnityFrame.Pos(tr.At(now - 3) ?? tr.points[0]);
             if ((head - tail).sqrMagnitude > 150f * 150f) tail = UnityFrame.Pos(tr.At(now - 1) ?? p1.Value);   // just through a portal: no streak across the gap
             if ((head - tail).sqrMagnitude > 150f * 150f) return;
-            Ooda.Fx.ToonFx.Get().Tracer(tail, head, col, seed);
+            Ooda.Fx.ToonFx.Get().Tracer(tail, head, col, seed, TracerWeight(tr.owner));
+        }
+
+        /// <summary>How fat a gun's tracers draw: by its punch against the P-51's six .50s, so the hard hitters (the P-38's nose
+        /// guns, the cannon) look it. Flak and the bombers' gunners (owner below 0) draw at 1.</summary>
+        float TracerWeight(int owner)
+        {
+            if (battle == null || owner < 0 || owner >= battle.Count) return 1f;
+            return Mathf.Clamp(Mathf.Sqrt((float)battle.combat[owner].damage / 1.6f), 0.85f, 1.45f);
         }
 
         /// <summary>A hit lands: a toon star and sparks; the hit that kills blows the aircraft up.</summary>
@@ -2015,7 +2043,7 @@ namespace Ooda.Turn
             GUI.Label(new Rect(20, 108 - u, 290, 22), $"{themName} {range:F0} ft, {ata:F0}° off your nose", label);
             GUI.Label(new Rect(20, 128 - u, 290, 22), $"You are {aa:F0}° off its tail ({(aa < 45 ? "behind" : aa > 135 ? "in front" : "beside")})", label);
             SystemsRow(new Rect(20, 152 - u, 270, 14), Shown(focus), battle.Out(focus), themName);
-            if (Bombing)
+            if (HasBombers)
             {
                 var bi = Enumerable.Range(0, battle.Count).Where(i => battle.routes[i] != null).ToList();
                 int ours = 0, theirs = 0, oursAll = 0, theirsAll = 0;
@@ -2038,6 +2066,7 @@ namespace Ooda.Turn
             }
             else helpTop = 190 - u;
             StrikePanel(sw);
+            BombSightPanel(sw);
 
             // Right: buttons
             float bx = sw - 190, by = 10;
@@ -2062,7 +2091,7 @@ namespace Ooda.Turn
             if (GUI.Button(new Rect(bx, by, 180, 30), "Restart  (Backspace)")) Restart();
             GUI.enabled = true;
             by += 36;
-            if (GUI.Button(new Rect(bx, by, 180, 30), $"Mission: {Playing}  (M)")) SwitchMission();
+            if (GUI.Button(new Rect(bx, by, 180, 30), $"Mission: {MissionName}  (M)")) SwitchMission();
             by += 36;
             var oodaStyle = ooda ? Derive(GUI.skin.button, "ooda") : GUI.skin.button;
             if (ooda) { oodaStyle.fontStyle = FontStyle.Bold; oodaStyle.normal.textColor = oodaStyle.hover.textColor = new Color(1f, 0.85f, 0.2f); }
@@ -2128,12 +2157,12 @@ namespace Ooda.Turn
                     "Blue: your path. Red: where the enemy may go, the bright one likeliest.\n" +
                     "Green funnel: your rounds at the moment you hover on the burst bar.\n" +
                     "Fire when the target's wings fit across it. K funnel, L the old lead ring.\n" +
-                    (Bombing ? "Green: the bombers' course. Keep the Bf 109s off them; flak fires orange.\n" : "") +
+                    (HasBombers ? "Green: the bombers' course. Keep the Bf 109s off them; flak fires orange.\n" : "") +
                     "Your rounds: red hits, yellow just misses, orange misses. Lead the target.\n" +
                     "Drag on the timeline to fire; F fires where hits are predicted.\n\n" +
                     "Keys: WASD arrow (S pulls up, like the stick), Shift/Ctrl throttle,\n" +
                     "Space full throttle (a jet: burner), 1 rocket, 2 speed brake, 3 hold flares, I IR view, Tab next plane, N next target,\n" +
-                    "4 mine, 5 blade, 6 stealth, 7 jammer, 8 gravity well, ` slow bomb, Y blink, / ricochet shield, 0 grapple (again to cut), ; snow cloud, ' jet stream (\\ turns it round), End gravity flip, 9 portal (Shift+9 places the exit), B bursts, G missile, T timeline,\n" +
+                    "Ins bombs (on a bomber), 4 mine, 5 blade, 6 stealth, 7 jammer, 8 gravity well, ` slow bomb, Y blink, / ricochet shield, 0 grapple (again to cut), ; snow cloud, ' jet stream (\\ turns it round), End gravity flip, 9 portal (Shift+9 places the exit), B bursts, G missile, T timeline,\n" +
                     "A jet: J radar missile, U the radar page; notch a radar missile (fly square across it).\n" +
                     "Z/C rudder pedals (slow and nose-high, the rudder swings the nose: hammerhead).\n" +
                     "Enter fly, R replay, P projection, V view, X straight, M mission, H help.\n" +
@@ -2262,7 +2291,7 @@ namespace Ooda.Turn
             float rx = px + col + 10;
             Row(rx, y, col - 10, 120, here.throttle != null, marks, $"Throttle {st.throttle * 100:F0}%", on, dim, (float)st.throttle, 0, 1,
                 v => { double t = Math.Round(v * 20) / 20; EditPoint(k => { k.throttle = t; return k; }); }, () => EditPoint(k => { k.throttle = null; return k; }));
-            if (Jet)   // the burner; a piston fighter has no WEP switch (full throttle is WEP)
+            if (Burner)   // the burner; a piston fighter has no WEP switch (full throttle is WEP)
             {
                 bool wep = GUI.Toggle(new Rect(rx, y + 26, 120, 22), st.wep, marks && here.wep == null ? $" {WepName} (carried)" : $" {WepName}");
                 if (wep != st.wep) EditPoint(k => { k.wep = wep; return k; });

@@ -168,6 +168,7 @@ namespace Ooda.Turn
                 plan.marks = null;
                 if (plan.rocket && !m.RocketReady) plan.rocket = false;
                 if (battle.balloonMines[0] <= 0) plan.mine = false;
+                plan.bomb = false; plan.bombHand = false;   // a bombardier lets go only when told this turn (SyncBombHand)
                 if (battle.heatBlades[0] <= 0) plan.ram = false;
                 if (battle.stealths[0] <= 0) plan.cloak = false;
                 if (battle.jammers[0] <= 0) plan.jam = false;
@@ -516,7 +517,7 @@ namespace Ooda.Turn
             bool one = groups.Count == 1;   // a single flight: its planes always show
 
             // between the panels in the top corners (yours on the left, the buttons on the right)
-            float left = 320, right = sw - 200, gap = 4, hw = 104, bw = 96;
+            float left = 320, right = sw - 200, gap = 4, hw = groups.Count > 5 ? 86 : 104, bw = 96;   // (All-Out War has seven flights: narrower buttons)
             int shown = 0;
             foreach (var g in groups) if (one || g.f == open) shown += g.planes.Count;
             float total = (one ? 0 : groups.Count * (hw + gap)) + shown * (bw + gap) - gap;

@@ -22,6 +22,9 @@ namespace Ooda.Turn
     /// any camera: chase, the target, both, or the cockpit (V), following any aircraft in the fight (Tab, Shift+Tab back).
     /// Space pauses, the left and right arrows step a turn, up and down change the speed, the bar along the bottom
     /// jumps anywhere, Backspace leaves the replay.
+    ///
+    /// By default the director (TurnBattle.Director) runs the camera and the speed: a cut film of the fight's key moments.
+    /// Any hand on the camera takes over from it; D gives it back.
     /// </summary>
     public partial class TurnBattle
     {
@@ -129,6 +132,7 @@ namespace Ooda.Turn
             for (int s = 0; s < tapeViews.Count; s++) if (tapeViews[s] != null) tapeViews[s].SetSmoke(0);
             Follow(FirstFollow());
             if (view != null) view.BehindPlayer();
+            DirectorStart();
             ShowReplayFrame(false);
         }
 
@@ -144,6 +148,7 @@ namespace Ooda.Turn
         {
             if (!replaying) return;
             replaying = false;
+            DirectorStop();
             if (rPilot != null) rPilot.hideHead = false;
             rPilot = null;
             if (view != null)
@@ -253,6 +258,8 @@ namespace Ooda.Turn
         {
             ReplayInput();
             if (!replaying) return;   // left the replay
+            DirectorPreFrame();
+            float speed = ReplaySpeeds[rSpeed] * (Directing ? dSpeed : 1f);
             if (!replayPaused && !replayAtEnd)
             {
                 var t = tape[rTurn];
@@ -262,13 +269,14 @@ namespace Ooda.Turn
                     if (rTurn < tape.Count - 1) { rTurn++; rT = rPrevT = 0; }
                     else replayAtEnd = true;
                 }
-                else { rPrevT = rT; rT = Mathf.Min(rT + Time.deltaTime * ReplaySpeeds[rSpeed], t.Sec); }
+                else { rPrevT = rT; rT = Mathf.Min(rT + Time.deltaTime * speed, t.Sec); }
             }
             else rPrevT = rT;
             PortalsBegin();
             lines.Begin();
             ShowReplayFrame(true);
             lines.End();
+            DirectorCamera();
             rEnemyCheck -= Time.deltaTime;
             if (rEnemyCheck <= 0) { rEnemyCheck = 0.5f; PickReplayEnemy(); }
             if (rPilot != null && view != null) rPilot.hideHead = view.focus == TurnCamera.Focus.Cockpit;
@@ -333,7 +341,7 @@ namespace Ooda.Turn
             }
             for (int s = 0; s < tapeViews.Count; s++)
                 if (tapeViews[s] != null) tapeViews[s].SetSmoke(down[s] ? 2 : s < sys.Length && sys[s].AnyDamaged ? 1 : 0);
-            if (rT > rPrevT) { StrikePlayback(t0 + rPrevT, t0 + rT); RicochetSparks(r, t0 + rPrevT, t0 + rT); }
+            if (rT > rPrevT) { StrikePlayback(t0 + rPrevT, t0 + rT); BombPlayback(r, t0 + rPrevT, t0 + rT, false); RicochetSparks(r, t0 + rPrevT, t0 + rT); }
         }
 
         Color TapeTracerColor(int owner) => owner == rFollow ? myTracer
@@ -361,14 +369,17 @@ namespace Ooda.Turn
             if (Pressed(Key.Space) || Pressed(Key.Enter) || (pad != null && pad.buttonSouth.wasPressedThisFrame)) TogglePause();
             if (Pressed(Key.LeftArrow) || (pad != null && pad.dpad.left.wasPressedThisFrame)) StepTurn(-1);
             if (Pressed(Key.RightArrow) || (pad != null && pad.dpad.right.wasPressedThisFrame)) StepTurn(1);
+            if (Pressed(Key.PageDown) || Pressed(Key.Period)) JumpMoment(1);
+            if (Pressed(Key.PageUp) || Pressed(Key.Comma)) JumpMoment(-1);
+            if (Pressed(Key.D) || (pad != null && pad.buttonNorth.wasPressedThisFrame)) ToggleDirector();
             if (Pressed(Key.UpArrow) || Pressed(Key.Equals) || Pressed(Key.NumpadPlus)) rSpeed = Mathf.Min(ReplaySpeeds.Length - 1, rSpeed + 1);
             if (Pressed(Key.DownArrow) || Pressed(Key.Minus) || Pressed(Key.NumpadMinus)) rSpeed = Mathf.Max(0, rSpeed - 1);
             if (Pressed(Key.Home)) SeekTape(0);
-            if (Pressed(Key.Tab) || Pressed(Key.N)) FollowNext(shift ? -1 : 1);
-            if (pad != null && pad.rightShoulder.wasPressedThisFrame) FollowNext(1);
-            if (pad != null && pad.leftShoulder.wasPressedThisFrame) FollowNext(-1);
-            if ((Pressed(Key.V) && !AltHeld(kb) || (pad != null && pad.rightStickButton.wasPressedThisFrame)) && view != null) view.NextFocus();
-            if (Pressed(Key.C) && view != null) ToggleCockpit();
+            if (Pressed(Key.Tab) || Pressed(Key.N)) { DirectorOff(); FollowNext(shift ? -1 : 1); }
+            if (pad != null && pad.rightShoulder.wasPressedThisFrame) { DirectorOff(); FollowNext(1); }
+            if (pad != null && pad.leftShoulder.wasPressedThisFrame) { DirectorOff(); FollowNext(-1); }
+            if ((Pressed(Key.V) && !AltHeld(kb) || (pad != null && pad.rightStickButton.wasPressedThisFrame)) && view != null) { DirectorOff(); view.NextFocus(); }
+            if (Pressed(Key.C) && view != null) { DirectorOff(); ToggleCockpit(); }
             CameraKeys(kb, pad);
             if (pad != null && pad.dpad.up.wasPressedThisFrame) rSpeed = Mathf.Min(ReplaySpeeds.Length - 1, rSpeed + 1);
             if (pad != null && pad.dpad.down.wasPressedThisFrame) rSpeed = Mathf.Max(0, rSpeed - 1);
@@ -376,18 +387,31 @@ namespace Ooda.Turn
             if (view == null) return;
             if (mouse != null)
             {
-                if (mouse.rightButton.isPressed) OrbitOrPan(kb, mouse.delta.ReadValue());
-                if (mouse.middleButton.isPressed) view.Pan(mouse.delta.ReadValue());
+                Vector2 md = mouse.delta.ReadValue();
+                bool moved = md.sqrMagnitude > 0.25f;
+                if ((mouse.rightButton.isPressed || mouse.middleButton.isPressed) && moved) DirectorOff();
+                if (mouse.rightButton.isPressed) OrbitOrPan(kb, md);
+                if (mouse.middleButton.isPressed) view.Pan(md);
                 float sc = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(sc) > 0.01f) view.Zoom(Mathf.Sign(sc));
+                if (Mathf.Abs(sc) > 0.01f) { DirectorOff(); view.Zoom(Mathf.Sign(sc)); }
             }
-            if (pad != null) view.Orbit(pad.rightStick.ReadValue() * new Vector2(120f, -90f) * dt);
+            if (pad != null)
+            {
+                Vector2 rs = pad.rightStick.ReadValue();
+                if (rs.sqrMagnitude > 0.04f) DirectorOff();
+                view.Orbit(rs * new Vector2(120f, -90f) * dt);
+            }
             if (pointer != null)
             {
                 Vector2 pos = pointer.position.ReadValue();
                 Vector2 gui = new Vector2(pos.x, Screen.height - pos.y) / guiScale;
-                if (pointer.press.wasPressedThisFrame) { rDragLook = !replayRects.Any(rc => rc.Contains(gui)); if (rDragLook && DoubleTap(pos)) RecenterView(); }
-                else if (pointer.press.isPressed && rDragLook && (mouse == null || !mouse.rightButton.isPressed)) OrbitOrPan(kb, pos - lastPointer);
+                if ((pos - lastPointer).sqrMagnitude > 1f || pointer.press.wasPressedThisFrame) dPointerMoved = Time.unscaledTime;
+                if (pointer.press.wasPressedThisFrame) { rDragLook = !replayRects.Any(rc => rc.Contains(gui)); if (rDragLook && DoubleTap(pos)) { DirectorOff(); RecenterView(); } }
+                else if (pointer.press.isPressed && rDragLook && (mouse == null || !mouse.rightButton.isPressed))
+                {
+                    if ((pos - lastPointer).sqrMagnitude > 4f) DirectorOff();
+                    OrbitOrPan(kb, pos - lastPointer);
+                }
                 if (pointer.press.wasReleasedThisFrame) rDragLook = false;
                 lastPointer = pos;
             }
@@ -419,19 +443,30 @@ namespace Ooda.Turn
         {
             replayRects.Clear();
             var t = tape[rTurn];
+            DirectorGUI(sw, sh);
             var center = Kept(label, "TurnBattle.Replay:421", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; });
             var head = Kept(title, "TurnBattle.Replay:422", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; });
+
+            float shownSpeed = ReplaySpeeds[rSpeed] * (Directing ? dSpeed : 1f);
+            if (!ReplayControlsShown)
+            {
+                // the director's film: one quiet line in the letterbox, the rest out of the way
+                GUI.Label(new Rect(0, 6, sw, 22), $"AFTER ACTION   Turn {rTurn + 1} of {tape.Count}   x{shownSpeed:0.##}      D free camera   . next moment   Space pause", Kept(small, "TurnBattle.Replay:quiet", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; gs_.normal.textColor = new Color(1, 1, 1, 0.55f); }));
+                if (notice != null && Time.time < noticeUntil)
+                    GUI.Label(new Rect(0, sh * 0.22f, sw, 30), notice, Kept(label, "TurnBattle.Replay:472", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; gs_.fontSize = 18; }));
+                return;
+            }
 
             // top: what is playing and who the camera is on
             Rect top = new Rect(sw / 2 - 300, 10, 600, 84);
             replayRects.Add(top);
             GUI.Box(top, GUIContent.none);
             string state = replayAtEnd ? "   END" : replayPaused ? "   PAUSED" : "";
-            GUI.Label(new Rect(top.x, top.y + 4, top.width, 28), $"REPLAY   Turn {rTurn + 1} of {tape.Count}   {rT:F1} / {t.Sec:F1} s   x{ReplaySpeeds[rSpeed]:0.##}{state}", head);
+            GUI.Label(new Rect(top.x, top.y + 4, top.width, 28), $"{(Directing ? "AFTER ACTION" : "REPLAY")}   Turn {rTurn + 1} of {tape.Count}   {rT:F1} / {t.Sec:F1} s   x{shownSpeed:0.##}{state}", head);
             var m = tapeViews[rFollow] != null ? tapeViews[rFollow].Model : null;
             string flying = m == null ? "" : ReplayDown(rFollow) ? "   down" : $"   {m.Kias:F0} KIAS   {m.AltFt:F0} ft   {m.g:F1} G";
-            GUI.Label(new Rect(top.x, top.y + 32, top.width, 24), $"{(view != null ? ViewNames[(int)view.focus] : "")} view on {TapeName(rFollow)}{flying}", center);
-            GUI.Label(new Rect(top.x, top.y + 56, top.width, 22), "Tab next plane   V camera   C cockpit   Space pause   ← → turn   ↑ ↓ speed   Backspace leave", Kept(small, "TurnBattle.Replay:433", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; }));
+            GUI.Label(new Rect(top.x, top.y + 32, top.width, 24), $"{(Directing ? "Director" : view != null ? ViewNames[(int)view.focus] : "")} view on {TapeName(rFollow)}{flying}", center);
+            GUI.Label(new Rect(top.x, top.y + 56, top.width, 22), "D director   . , moments   Tab plane   V camera   C cockpit   Space pause   ← → turn   ↑ ↓ speed   Backspace leave", Kept(small, "TurnBattle.Replay:433", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; }));
 
             // bottom: the scrub bar over the whole fight, and the buttons
             float bw = Mathf.Min(sw - 40, 980), bx = (sw - bw) / 2, by = sh - 110;
@@ -448,11 +483,12 @@ namespace Ooda.Turn
                 Fill(new Rect(bx + bw * (acc / Mathf.Max(0.01f, total)) - 0.5f, by + 22, 1, 6), new Color(0.55f, 1f, 0.55f, 0.6f));
                 acc += tape[k].Sec;
             }
+            MomentTicks(bx, by, bw, total);
             float y = by + 36, gap = 8;
             string[] names =
             {
-                "◀ Turn", replayAtEnd ? "Again" : replayPaused ? "Play" : "Pause", "Turn ▶", $"Speed x{ReplaySpeeds[rSpeed]:0.##}",
-                $"View: {(view != null ? ViewNames[(int)view.focus] : "-")}", "Next plane", "Leave replay",
+                "◀ Turn", replayAtEnd ? "Again" : replayPaused ? "Play" : "Pause", "Turn ▶", "Moment ▶▶", $"Speed x{ReplaySpeeds[rSpeed]:0.##}",
+                Directing ? "Director: on" : "Director: off", $"View: {(Directing ? "auto" : view != null ? ViewNames[(int)view.focus] : "-")}", "Next plane", "Leave",
             };
             float w = (bw - gap * (names.Length - 1)) / names.Length;
             for (int k = 0; k < names.Length; k++)
@@ -463,10 +499,12 @@ namespace Ooda.Turn
                     case 0: StepTurn(-1); break;
                     case 1: TogglePause(); break;
                     case 2: StepTurn(1); break;
-                    case 3: rSpeed = (rSpeed + 1) % ReplaySpeeds.Length; break;
-                    case 4: if (view != null) view.NextFocus(); break;
-                    case 5: FollowNext(1); break;
-                    case 6: StopReplay(); break;
+                    case 3: JumpMoment(1); break;
+                    case 4: rSpeed = (rSpeed + 1) % ReplaySpeeds.Length; break;
+                    case 5: ToggleDirector(); break;
+                    case 6: if (view != null) { DirectorOff(); view.NextFocus(); } break;
+                    case 7: DirectorOff(); FollowNext(1); break;
+                    case 8: StopReplay(); break;
                 }
             }
             if (notice != null && Time.time < noticeUntil)
@@ -564,6 +602,7 @@ namespace Ooda.Turn
         void StopReplayQuietly()
         {
             replaying = false;
+            DirectorStop();
             if (rPilot != null) rPilot.hideHead = false;
             rPilot = null;
         }

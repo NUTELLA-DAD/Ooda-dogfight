@@ -44,6 +44,15 @@ namespace Ooda.Turn
         public Quaternion sightRot = Quaternion.identity;
         public float sightFov = 55f;
 
+        /// <summary>
+        /// Set by the replay's director (TurnBattle.Director) while it runs the after-action: the camera sits exactly at
+        /// cinePos looking at cineLook with cineFov. The director does its own easing (relative to what it films, so a
+        /// camera riding a missile doesn't lag behind it); this only keeps it above the ground.
+        /// </summary>
+        public bool cinePose;
+        public Vector3 cinePos, cineLook;
+        public float cineFov = 50f;
+
         Camera cam;
         Vector3 centre;
         bool placed;
@@ -167,14 +176,14 @@ namespace Ooda.Turn
         {
             float age = boostFrame >= Time.frameCount - 1 ? boostAge : -1f;
             bool lit = age >= 0f;
-            if (lit && (lastBoostAge < 0f || age < lastBoostAge)) { Jolt(0.85f); punch = 1f; }
+            if (lit && (lastBoostAge < 0f || age < lastBoostAge)) { Jolt(0.35f); punch = 1f; }
             lastBoostAge = age;
             float dt = Time.unscaledDeltaTime;
             boost = Mathf.MoveTowards(boost, lit ? 1f : 0f, dt / (lit ? 0.2f : 0.6f));
             punch = Mathf.MoveTowards(punch, 0f, dt / 0.45f);
             if (boost <= 0.001f && punch <= 0.001f) return;
-            if (!sightPose) Cam.fieldOfView += 9f * boost + 10f * punch * punch;
-            float t = Time.unscaledTime * 31f, deg = 0.5f * boost;
+            if (!sightPose) Cam.fieldOfView += 3f * boost + 3f * punch * punch;   // (a nudge wider, not a lurch)
+            float t = Time.unscaledTime * 31f, deg = 0.15f * boost;
             transform.rotation = transform.rotation * Quaternion.Euler(Mathf.Sin(t * 1.21f) * deg, Mathf.Sin(t + 0.7f) * deg, Mathf.Sin(t * 0.63f + 2f) * deg * 0.6f);
         }
 
@@ -193,6 +202,18 @@ namespace Ooda.Turn
                 Cam.fieldOfView = Mathf.Lerp(Cam.fieldOfView, sightFov, 1 - Mathf.Exp(-10f * Time.unscaledDeltaTime));
                 float ease = 1 - Mathf.Exp(-12f * Time.unscaledDeltaTime);   // eases onto the gun line rather than jumping
                 transform.SetPositionAndRotation(Vector3.Lerp(transform.position, sightPos, ease), Quaternion.Slerp(transform.rotation, sightRot, ease));
+                return;
+            }
+            if (cinePose)
+            {
+                Cam.nearClipPlane = 0.3f;
+                Cam.fieldOfView = cineFov;
+                Vector3 p = cinePos;
+                float floor = GroundUnder(p) + groundClearance;
+                if (p.y < floor) p.y = floor;
+                Vector3 to = cineLook - p;
+                transform.SetPositionAndRotation(p, to.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(to) : transform.rotation);
+                placed = false;   // the orbit picks up from scratch when the director lets go
                 return;
             }
             if (player == null) return;
