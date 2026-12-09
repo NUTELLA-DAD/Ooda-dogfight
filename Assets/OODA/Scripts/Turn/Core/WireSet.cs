@@ -15,7 +15,21 @@ namespace Ooda.Turn.Core
         readonly List<double> r = new List<double>();
         readonly List<Vec3d> lo = new List<Vec3d>(), hi = new List<Vec3d>();   // each shape's bounding box, for a quick reject
 
-        public int Count => a.Count;
+        public int Count => a.Count + boxMid.Count;
+
+        // solid boxes (a room's furniture in the Quest room mode: RoomArena), each turned any way: its middle, three unit axes and half sizes, feet
+        readonly List<Vec3d> boxMid = new List<Vec3d>(), boxU = new List<Vec3d>(), boxV = new List<Vec3d>(), boxW = new List<Vec3d>(), boxHalf = new List<Vec3d>();
+        readonly List<Vec3d> boxLo = new List<Vec3d>(), boxHi = new List<Vec3d>();
+
+        /// <summary>A solid box: its middle, its three axes (unit, square to each other) and its half sizes along them, all in feet.</summary>
+        public void AddBox(Vec3d mid, Vec3d u, Vec3d v, Vec3d w, Vec3d half)
+        {
+            boxMid.Add(mid); boxU.Add(u); boxV.Add(v); boxW.Add(w); boxHalf.Add(half);
+            Vec3d e = new Vec3d(Math.Abs(u.x) * half.x + Math.Abs(v.x) * half.y + Math.Abs(w.x) * half.z,
+                                Math.Abs(u.y) * half.x + Math.Abs(v.y) * half.y + Math.Abs(w.y) * half.z,
+                                Math.Abs(u.z) * half.x + Math.Abs(v.z) * half.y + Math.Abs(w.z) * half.z);
+            boxLo.Add(mid - e); boxHi.Add(mid + e);
+        }
 
         /// <summary>A wire (or a balloon, as a zero-length wire) from p to q with this radius, all in feet.</summary>
         public void Add(Vec3d p, Vec3d q, double radiusFt)
@@ -36,7 +50,32 @@ namespace Ooda.Turn.Core
                 if (maxX < lo[k].x || minX > hi[k].x || maxY < lo[k].y || minY > hi[k].y || maxZ < lo[k].z || minZ > hi[k].z) continue;
                 if (SegmentDistanceSq(p0, p1, a[k], b[k]) <= r[k] * r[k]) return true;
             }
+            for (int k = 0; k < boxMid.Count; k++)
+            {
+                if (maxX < boxLo[k].x || minX > boxHi[k].x || maxY < boxLo[k].y || minY > boxHi[k].y || maxZ < boxLo[k].z || minZ > boxHi[k].z) continue;
+                if (SegmentHitsBox(p0, p1, k)) return true;
+            }
             return false;
+        }
+
+        /// <summary>Whether the segment p0 to p1 passes through box k (the slab test in the box's own frame).</summary>
+        bool SegmentHitsBox(Vec3d p0, Vec3d p1, int k)
+        {
+            Vec3d o = p0 - boxMid[k], d = p1 - p0;
+            double t0 = 0, t1 = 1;
+            for (int ax = 0; ax < 3; ax++)
+            {
+                Vec3d n = ax == 0 ? boxU[k] : ax == 1 ? boxV[k] : boxW[k];
+                double h = ax == 0 ? boxHalf[k].x : ax == 1 ? boxHalf[k].y : boxHalf[k].z;
+                double os = Vec3d.Dot(o, n), ds = Vec3d.Dot(d, n);
+                if (Math.Abs(ds) < 1e-12) { if (os < -h || os > h) return false; continue; }
+                double ta = (-h - os) / ds, tb = (h - os) / ds;
+                if (ta > tb) { double tmp = ta; ta = tb; tb = tmp; }
+                if (ta > t0) t0 = ta;
+                if (tb < t1) t1 = tb;
+                if (t0 > t1) return false;
+            }
+            return true;
         }
 
         /// <summary>The squared closest distance between segments p0-p1 and q0-q1.</summary>

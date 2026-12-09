@@ -312,6 +312,13 @@ namespace Ooda.Turn
             battle.groundFt = WorldGroundFt;   // the island's ground, and the city's towers (TurnBattle.City)
             battle.obstacleHit = ObstacleHit;
             battle.wires = MakeWires();
+            if (RoomArena.Active != null)
+            {   // the Quest room mode: the room's floor, walls and furniture, its table tops and ceiling (all plain shapes, so any thread can ask)
+                var room = RoomArena.Active;
+                battle.groundFt = room.GroundFt;
+                battle.obstacleHit = room.Wires.Hit;
+                battle.wires = room.Wires;
+            }
             SetGroundGuns();   // an 88 at each heavy flak gun, or the scene's light guns (TurnBattle.Castle)
             NetSeat();
 
