@@ -192,8 +192,9 @@ namespace Ooda.Turn
             var cam = battle != null ? battle.RoomCamera : null;
             if (cam == null) return;
             cam.maxDistance = Mathf.Max(cam.maxDistance, 10f * K);
-            cam.homeDistance = cam.distance = 4.2f * K;   // the whole room in view, the fight in the middle of it
+            cam.homeDistance = cam.distance = 4.8f * K;   // the whole room in view, the fight in the middle of it
             cam.homePitch = cam.pitch = 42f;
+            cam.framingLift = -0.12f;   // the fight sits a little above the middle of the view, clear of the cockpit panel along the bottom
             cam.focus = TurnCamera.Focus.Both;
             cam.Snap();
             if (cam.Cam.farClipPlane < 20f * K) cam.Cam.farClipPlane = 20f * K;
