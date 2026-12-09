@@ -44,6 +44,13 @@ namespace Ooda.Turn
             StandBack();
             yield return new WaitForSeconds(1f);
             HideWorld();   // anything the island put up a moment late
+            for (int i = 0; i < 4; i++)   // what the view is doing, for checking the preview from the log
+            {
+                var tc = battle != null ? battle.RoomCamera : null;
+                if (tc != null && tc.player != null)
+                    Debug.Log($"OODA: room view {tc.focus}, orbit {tc.distance:F0} m (home {tc.homeDistance:F0}, max {tc.maxDistance:F0}), camera {Vector3.Distance(tc.transform.position, tc.player.position):F0} m from the plane at {tc.transform.position.y / K:F2} room m up, plane drawn x{tc.player.localScale.x:F1}");
+                yield return new WaitForSeconds(5f);
+            }
         }
 
         void OnDestroy()
