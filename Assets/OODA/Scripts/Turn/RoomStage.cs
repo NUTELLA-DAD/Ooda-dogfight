@@ -14,7 +14,7 @@ namespace Ooda.Turn
     /// </summary>
     public class RoomStage : MonoBehaviour
     {
-        public float pieceMax = 8f;
+        public float pieceMax = 16f;
         /// <summary>Within this far of the camera (m) an aircraft is its true size; further away it grows with the distance.</summary>
         public float pieceNearM = 350f;
 
@@ -192,8 +192,8 @@ namespace Ooda.Turn
             var cam = battle != null ? battle.RoomCamera : null;
             if (cam == null) return;
             cam.maxDistance = Mathf.Max(cam.maxDistance, 10f * K);
-            cam.homeDistance = cam.distance = 2.4f * K;
-            cam.homePitch = cam.pitch = 32f;
+            cam.homeDistance = cam.distance = 4.2f * K;   // the whole room in view, the fight in the middle of it
+            cam.homePitch = cam.pitch = 42f;
             cam.focus = TurnCamera.Focus.Both;
             cam.Snap();
             if (cam.Cam.farClipPlane < 20f * K) cam.Cam.farClipPlane = 20f * K;
