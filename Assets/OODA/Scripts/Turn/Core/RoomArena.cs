@@ -54,6 +54,38 @@ namespace Ooda.Turn.Core
             return r;
         }
 
+        /// <summary>A living room, 5.2 by 4.2 m, 2.5 m ceiling: a couch on the south wall, a coffee table, a dining table in the north-east corner, a bookcase.</summary>
+        public static Room LivingRoom()
+        {
+            var r = Rect(5.2, 4.2, 2.5);
+            r.boxes.Add(new RoomBox { kind = RoomThing.Solid, label = "COUCH", x = 0, y = -1.7, z = 0.42, sx = 2.2, sy = 0.9, sz = 0.84 });
+            r.boxes.Add(new RoomBox { kind = RoomThing.Table, label = "TABLE", x = 0, y = -0.6, z = 0.22, sx = 1.1, sy = 0.6, sz = 0.44 });
+            r.boxes.Add(new RoomBox { kind = RoomThing.Table, label = "TABLE", x = 1.7, y = 1.3, z = 0.375, sx = 1.6, sy = 0.9, sz = 0.75, yawDeg = 10 });
+            r.boxes.Add(new RoomBox { kind = RoomThing.Solid, label = "STORAGE", x = -2.4, y = 1.0, z = 0.95, sx = 0.4, sy = 1.2, sz = 1.9 });
+            return r;
+        }
+
+        /// <summary>An L-shaped bedroom with a bed and a desk.</summary>
+        public static Room Bedroom()
+        {
+            var r = new Room { ceilingM = 2.4 };
+            r.floor.AddRange(new[] { (0.0, 0.0), (4.0, 0.0), (4.0, 2.5), (2.5, 2.5), (2.5, 3.6), (0.0, 3.6) });
+            r.boxes.Add(new RoomBox { kind = RoomThing.Solid, label = "BED", x = 1.1, y = 2.5, z = 0.3, sx = 1.6, sy = 2.1, sz = 0.6 });
+            r.boxes.Add(new RoomBox { kind = RoomThing.Table, label = "TABLE", x = 3.6, y = 0.4, z = 0.37, sx = 0.7, sy = 0.5, sz = 0.74 });
+            return r;
+        }
+
+        /// <summary>A sample room by name (living, bedroom, empty), the living room for anything else.</summary>
+        public static Room Sample(string name)
+        {
+            switch ((name ?? "").ToLowerInvariant())
+            {
+                case "bedroom": return Bedroom();
+                case "empty": return Rect(5, 4, 2.5);
+                default: return LivingRoom();
+            }
+        }
+
         public bool Inside(double x, double y)
         {
             bool inside = false;
@@ -106,6 +138,9 @@ namespace Ooda.Turn.Core
     {
         /// <summary>The room mode's arena while it is on, else null. The turn battle reads its ground, obstacles and start from it.</summary>
         public static RoomArena Active;
+
+        /// <summary>The room the next battle is fought in on the PC (the room preview: the title's Room button, or -room [living|bedroom|empty]), else null.</summary>
+        public static Room Preview;
 
         public readonly Room room;
         /// <summary>How many metres of sky one room metre is.</summary>

@@ -187,6 +187,7 @@ namespace Ooda.Turn
             useGUILayout = false;   // no GUILayout anywhere in the battle: skip IMGUI's Layout pass (one fewer OnGUI call per event)
             if (Ooda.UI.TitleScreen.ChosenMission is int chosen) mission = (Mission)chosen;   // picked on the title screen
             dogSetup = Ooda.UI.DogfightSetupScreen.Chosen.Copy();   // picked on the setup screen
+            RoomStart();   // the room preview: the fight in a sample room (TurnBattle.Room)
             BotSetUp();
             TutorialSetUp();
             NetSetUp();

@@ -13,27 +13,6 @@ static class Program
     static int fails;
     static void Check(bool ok, string what) { if (!ok) fails++; Console.WriteLine($"  {(ok ? "ok  " : "FAIL")} {what}"); }
 
-    /// <summary>A living room, 5.2 by 4.2 m, 2.5 m ceiling: a couch on the south wall, a coffee table, a dining table in the north-east corner, a bookcase.</summary>
-    static Room LivingRoom()
-    {
-        var r = Room.Rect(5.2, 4.2, 2.5);
-        r.boxes.Add(new RoomBox { kind = RoomThing.Solid, label = "COUCH", x = 0, y = -1.7, z = 0.42, sx = 2.2, sy = 0.9, sz = 0.84 });
-        r.boxes.Add(new RoomBox { kind = RoomThing.Table, label = "TABLE", x = 0, y = -0.6, z = 0.22, sx = 1.1, sy = 0.6, sz = 0.44 });
-        r.boxes.Add(new RoomBox { kind = RoomThing.Table, label = "TABLE", x = 1.7, y = 1.3, z = 0.375, sx = 1.6, sy = 0.9, sz = 0.75, yawDeg = 10 });
-        r.boxes.Add(new RoomBox { kind = RoomThing.Solid, label = "STORAGE", x = -2.4, y = 1.0, z = 0.95, sx = 0.4, sy = 1.2, sz = 1.9 });
-        return r;
-    }
-
-    /// <summary>An L-shaped bedroom with a bed in it.</summary>
-    static Room Bedroom()
-    {
-        var r = new Room { ceilingM = 2.4 };
-        r.floor.AddRange(new[] { (0.0, 0.0), (4.0, 0.0), (4.0, 2.5), (2.5, 2.5), (2.5, 3.6), (0.0, 3.6) });
-        r.boxes.Add(new RoomBox { kind = RoomThing.Solid, label = "BED", x = 1.1, y = 2.5, z = 0.3, sx = 1.6, sy = 2.1, sz = 0.6 });
-        r.boxes.Add(new RoomBox { kind = RoomThing.Table, label = "TABLE", x = 3.6, y = 0.4, z = 0.37, sx = 0.7, sy = 0.5, sz = 0.74 });
-        return r;
-    }
-
     static int Main(string[] args)
     {
         int perStart = args.Length >= 2 && args[0] == "fly" ? int.Parse(args[1]) : 2;
@@ -50,7 +29,7 @@ static class Program
         Check(!empty.Wires.Hit(new Vec3d(-1 * k, 0, 1.2 * k), new Vec3d(1 * k, 0, 1.2 * k)), "the open air isn't");
 
         Console.WriteLine("\nA living room");
-        var lr = new RoomArena(LivingRoom());
+        var lr = new RoomArena(Room.LivingRoom());
         k = lr.FtPerRoomM;
         Console.WriteLine($"  start ({lr.startX:F2}, {lr.startY:F2}) at {lr.startZ:F2} m, heading {lr.axisDeg:F0}, clear run {lr.runM:F2} m, 1:{lr.ratio:F0}, gap {lr.GapM:F0} m, band {lr.altLoM:F2} to {lr.altHiM:F2} m");
         Check(Math.Abs(lr.GroundFt(0, -1.7 * k) - 0.84 * k) < 1, "the couch is ground to its top");
@@ -76,12 +55,12 @@ static class Program
         Check(lr.CloudDensity(Ft(h.x, h.y, h.z)) > 0.9 && lr.CloudDensity(Ft(lr.startX, lr.startY, lr.startZ)) == 0, "inside one is white, the start is clear");
         lr.Activate();
         Check(Battle.CloudBetween(Ft(h.x - 1, h.y, h.z), Ft(h.x + 1, h.y, h.z)) && b.SeesByEye(0, 1), "the battle's eyes go by them once the room is on");
-        var again = new RoomArena(LivingRoom());
+        var again = new RoomArena(Room.LivingRoom());
         Check(again.Puffs.Count == lr.Puffs.Count && again.Puffs.Zip(lr.Puffs, (p, q) => p.x == q.x && p.z == q.z).All(x => x), "the same room and seed hang the same clouds (both players see the same sky)");
-        Check(new RoomArena(LivingRoom(), clouds: 0).Puffs.Count == 0, "clouds 0: a clear room");
+        Check(new RoomArena(Room.LivingRoom(), clouds: 0).Puffs.Count == 0, "clouds 0: a clear room");
 
         Console.WriteLine("\nAn L-shaped bedroom");
-        var bed = new RoomArena(Bedroom());
+        var bed = new RoomArena(Room.Bedroom());
         Console.WriteLine($"  start ({bed.startX:F2}, {bed.startY:F2}) at {bed.startZ:F2} m, heading {bed.axisDeg:F0}, clear run {bed.runM:F2} m, 1:{bed.ratio:F0}");
         Check(bed.room.Inside(bed.startX, bed.startY) && bed.Clear(bed.startX, bed.startY, bed.startZ, 0.25), "the start is in the room, in clear air");
         Check(bed.GroundFt(3.5 * bed.FtPerRoomM, 3.2 * bed.FtPerRoomM) > 2 * bed.FtPerRoomM, "the L's missing corner is wall");
