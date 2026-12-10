@@ -9,10 +9,11 @@
 //  - The player becomes a giant: the camera rig is scaled up by the arena's ratio (about 1:1,000), so the battle keeps
 //    its own frame and sizes (metres, feet, the flight model untouched) and the room lines up with it through passthrough.
 //    One room metre is ratio metres of sky; a 3 s turn at 300 kt is about half a metre across the carpet.
-//  - Aircraft at true scale would be a centimetre long, so each one is drawn pieceScale times bigger (a chess piece).
-//  - The island, the sea and the sky are switched off (hideInRoom) and the camera clears to see-through for passthrough.
+//  - Aircraft at true scale would be a centimetre long, so each one is drawn about pieceScale times bigger at arm's
+//    length (a chess piece), more from across the room (RoomStage, which also hangs the clouds and hides the island).
+//  - The island, the sea and the sky are switched off (hideInRoom, and RoomStage for what is built at run time) and
+//    the camera clears to see-through for passthrough.
 #if OODA_QUEST
-using System.Collections;
 using System.Collections.Generic;
 using Meta.XR.MRUtilityKit;
 using Ooda.Turn;
@@ -36,8 +37,6 @@ namespace Ooda.Quest
         public int clouds = 3;
         [Tooltip("Metres of sky per room metre. 0 fits the room (between 1:600 and 1:1,500).")]
         public float ratio = 0f;
-        [Tooltip("A cloud puff's look (a soft white, lit). Spheres are used if none is set.")]
-        public Material cloudMaterial;
         [Tooltip("Draw the room's furniture boxes as faint outlines (for checking the scan).")]
         public bool showSolids;
 
@@ -63,11 +62,20 @@ namespace Ooda.Quest
 
             foreach (var g in hideInRoom) if (g != null) g.SetActive(false);
             BecomeGiant(origin);
-            HangClouds();
             if (showSolids) DrawSolids();
             var battle = FindFirstObjectByType<TurnBattle>();
-            if (battle != null) battle.Restart();   // it may have begun over the island before the scan came in
-            StartCoroutine(Pieces());
+            if (battle != null)
+            {
+                // the room's stage, through passthrough: the rest of the island off (what it builds at run time too), the
+                // clouds hung, the fog off, and the aircraft drawn as pieces, about pieceScale times their size at arm's length
+                var stage = battle.gameObject.AddComponent<RoomStage>();
+                stage.passthrough = true;
+                stage.pieceMax = 16f;
+                stage.pieceNearM = 0.6f * (float)Arena.ratio / Mathf.Max(1f, pieceScale);
+                stage.Init(battle, Arena);
+                battle.mission = TurnBattle.Mission.Dogfight;
+                battle.Restart();   // it began over the island before the scan came in: again, in the room
+            }
         }
 
         /// <summary>
@@ -134,21 +142,6 @@ namespace Ooda.Quest
             }
         }
 
-        void HangClouds()
-        {
-            float k = (float)Arena.ratio;
-            foreach (var f in Arena.Puffs)
-            {
-                var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                Destroy(g.GetComponent<Collider>());
-                g.name = $"RoomCloud {f.cloud}";
-                g.transform.position = new Vector3((float)f.x, (float)f.z, (float)f.y) * k;
-                g.transform.localScale = new Vector3(2f, 1.6f, 2f) * (float)f.r * k;
-                if (cloudMaterial != null) g.GetComponent<Renderer>().sharedMaterial = cloudMaterial;
-                made.Add(g);
-            }
-        }
-
         void DrawSolids()
         {
             float k = (float)Arena.ratio;
@@ -162,18 +155,6 @@ namespace Ooda.Quest
                 g.transform.rotation = Quaternion.Euler(0, (float)b.yawDeg, 0);
                 g.transform.localScale = new Vector3((float)b.sx, h, (float)b.sy) * k;
                 made.Add(g);
-            }
-        }
-
-        /// <summary>The aircraft as pieces: pieceScale times their true size, kept so as new ones come in (wingmen, a restart).</summary>
-        IEnumerator Pieces()
-        {
-            var wait = new WaitForSeconds(0.5f);
-            while (enabled)
-            {
-                foreach (var v in FindObjectsByType<TurnAircraftView>(FindObjectsSortMode.None))
-                    if (v.transform.localScale.x != pieceScale) v.transform.localScale = Vector3.one * pieceScale;
-                yield return wait;
             }
         }
     }

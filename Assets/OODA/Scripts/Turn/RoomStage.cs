@@ -17,6 +17,8 @@ namespace Ooda.Turn
         public float pieceMax = 16f;
         /// <summary>Within this far of the camera (m) an aircraft is its true size; further away it grows with the distance.</summary>
         public float pieceNearM = 350f;
+        /// <summary>On the headset, through passthrough: the real room is there, so only the clouds are drawn (no walls, floor or furniture) and the camera is the player's own head.</summary>
+        public bool passthrough;
 
         TurnBattle battle;
         RoomArena arena;
@@ -41,10 +43,10 @@ namespace Ooda.Turn
             RenderSettings.fog = false;   // 7 km of room would fade into the haze
             HideWorld();
             BuildRoom();
-            StandBack();
+            if (!passthrough) StandBack();
             yield return new WaitForSeconds(1f);
             HideWorld();   // anything the island put up a moment late
-            for (int i = 0; i < 4; i++)   // what the view is doing, for checking the preview from the log
+            for (int i = 0; i < 4 && !passthrough; i++)   // what the view is doing, for checking the preview from the log
             {
                 var tc = battle != null ? battle.RoomCamera : null;
                 if (tc != null && tc.player != null)
@@ -101,6 +103,7 @@ namespace Ooda.Turn
             root = new GameObject("Room preview").transform;
             var room = arena.room;
             room.Bounds(out double x0, out double y0, out double x1, out double y1);
+            if (passthrough) { Clouds(); return; }
 
             // the floor: a carpet over the room's bounds (the walls hide what is outside them)
             var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -116,7 +119,11 @@ namespace Ooda.Turn
             wr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             foreach (var b in room.boxes) Furniture(b);
+            Clouds();
+        }
 
+        void Clouds()
+        {
             foreach (var f in arena.Puffs)
             {
                 var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -203,7 +210,7 @@ namespace Ooda.Turn
         void LateUpdate()
         {
             if (battle == null) return;
-            var cam = battle.RoomCamera != null ? battle.RoomCamera.Cam : Camera.main;
+            var cam = passthrough ? Camera.main : battle.RoomCamera != null ? battle.RoomCamera.Cam : Camera.main;
             if (cam == null) return;
             battle.RoomPieces(pieces);
             Vector3 eye = cam.transform.position;
