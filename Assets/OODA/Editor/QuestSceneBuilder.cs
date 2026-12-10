@@ -60,9 +60,42 @@ namespace Ooda.EditorTools
             mruk.SceneSettings.LoadSceneOnStartup = true;
             EditorUtility.SetDirty(mruk);
 
-            // everything of the island's goes when the room comes in; the battle, the cameras, the light and the aircraft stay
+            // the island goes: the battle, the cameras, the light and the aircraft stay. Its roots are deleted from this scene (so
+            // the Quest build doesn't carry their meshes and static batches), except any that something kept still points at
+            // in its serialized fields, and the terrain (TurnBattle and the scapes find it at run time, before the room loads):
+            // those are only hidden once the room comes in
             var keep = new[] { "TurnBattle", "Main Camera", "Directional Light" };
-            var hide = roots.Where(r => !keep.Contains(r.name) && r.GetComponent<TurnAircraftView>() == null).ToArray();
+            var island = roots.Where(r => !keep.Contains(r.name) && r.GetComponent<TurnAircraftView>() == null).ToList();
+            var hidden = new System.Collections.Generic.List<string>();
+            var hideOnly = island.Where(r => r.GetComponentInChildren<Terrain>(true) != null).ToList();
+            foreach (var r in hideOnly) hidden.Add($"{r.name} (terrain)");
+            for (bool more = true; more; )
+            {
+                more = false;
+                var doomed = island.Except(hideOnly).ToList();
+                var staying = scene.GetRootGameObjects().Except(doomed);
+                foreach (var s in staying)
+                    foreach (var c in s.GetComponentsInChildren<Component>(true))
+                    {
+                        if (c == null) continue;
+                        var it = new SerializedObject(c).GetIterator();
+                        while (it.Next(true))
+                        {
+                            if (it.propertyType != SerializedPropertyType.ObjectReference || it.objectReferenceValue == null) continue;
+                            var o = it.objectReferenceValue;
+                            var go = o as GameObject ?? (o as Component)?.gameObject;
+                            if (go == null || go.scene != scene) continue;
+                            var hit = doomed.FirstOrDefault(d => go.transform.IsChildOf(d.transform));
+                            if (hit == null) continue;
+                            hideOnly.Add(hit); doomed.Remove(hit); more = true;
+                            hidden.Add($"{hit.name} (referenced by {c.gameObject.name}.{c.GetType().Name}.{it.propertyPath})");
+                        }
+                    }
+            }
+            var deleted = island.Except(hideOnly).ToList();
+            foreach (var d in deleted) Object.DestroyImmediate(d);
+            var hide = hideOnly.ToArray();
+            Debug.Log($"OODA Quest: deleted {deleted.Count} island roots; hidden only: {(hidden.Count == 0 ? "none" : string.Join("; ", hidden))}");
 
             var questRoom = new GameObject("Quest Room");
             UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(questRoom, scene);
@@ -75,7 +108,7 @@ namespace Ooda.EditorTools
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
-            Debug.Log($"OODA Quest: {ScenePath} built: rig, passthrough underlay, MRUK from the device; hides {hide.Length} roots ({string.Join(", ", hide.Select(h => h.name))}); keeps {string.Join(", ", roots.Except(hide).Select(r => r.name))}");
+            Debug.Log($"OODA Quest: {ScenePath} built: rig, passthrough underlay, MRUK from the device; hides {hide.Length} roots ({string.Join(", ", hide.Select(h => h.name))}); keeps {string.Join(", ", scene.GetRootGameObjects().Except(hide).Select(r => r.name))}");
 
             QuestSetup.Profile(ScenePath, "Assets/OODA/Scenes/Title.unity", Source);
         }

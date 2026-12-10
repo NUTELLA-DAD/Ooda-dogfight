@@ -189,9 +189,40 @@ namespace Ooda.EditorTools
             catch (Exception e) { Debug.Log("OODA Quest: couldn't list Meta's open tasks: " + e.Message); }
         }
 
+        const string ArtFolder = "Assets/OODA/Art";
+        const int QuestMaxSize = 1024;
+
+        /// <summary>
+        /// Android-only import overrides for the aircraft, pilot and scenery art: at most 1024 px, ASTC 6x6. On the Quest the
+        /// aircraft are chess pieces a hand's width long, so 1024 is plenty (it quarters the 2048 and 4096 liveries). The
+        /// default (Windows) settings are left as they are; a texture already set this way isn't touched, so a rerun is quiet.
+        /// </summary>
+        [MenuItem("OODA/Quest/Shrink Textures For Quest")]
+        public static void ShrinkTextures()
+        {
+            int changed = 0, seen = 0;
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { ArtFolder }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (AssetImporter.GetAtPath(path) is not TextureImporter ti) continue;
+                seen++;
+                var android = ti.GetPlatformTextureSettings("Android");
+                int size = Math.Min(QuestMaxSize, ti.maxTextureSize);   // never larger than the texture's own cap
+                if (android.overridden && android.maxTextureSize == size && android.format == TextureImporterFormat.ASTC_6x6) continue;
+                android.overridden = true;
+                android.maxTextureSize = size;
+                android.format = TextureImporterFormat.ASTC_6x6;
+                ti.SetPlatformTextureSettings(android);
+                ti.SaveAndReimport();
+                changed++;
+            }
+            Debug.Log($"OODA Quest: Android texture overrides (max {QuestMaxSize}, ASTC 6x6) on {changed} of {seen} textures under {ArtFolder}");
+        }
+
         [MenuItem("OODA/Quest/Build Quest APK")]
         public static void BuildApk()
         {
+            ShrinkTextures();
             var args = Environment.GetCommandLineArgs();
             int at = Array.IndexOf(args, "-buildPath");
             string path = at >= 0 && at + 1 < args.Length ? args[at + 1] : Path.Combine("Builds", "Quest", "OODA-Quest.apk");
