@@ -47,19 +47,18 @@ namespace Ooda.Turn.Core
         /// <summary>Side 0's guns get the forgiving hit radius and the tighter cone (a game liberty for the player against the AI). Off for side against side.</summary>
         public bool easyAimOurs = true;
         /// <summary>Arcade: every fighter brings its loadout (two picks: heat-seekers, the rocket or the specials, see Loadout).
-        /// Off, a straight dogfight: no specials, and the missiles, the rocket, the flares and the predictor as its switches say (straightMissiles...).</summary>
-        public bool arcade = true;
+        /// Off (the default), a tactical dogfight: guns, missiles, rocket, flares and the enemy predictor as its switches say (straightMissiles...), no arcade specials.</summary>
+        public bool arcade = false;
         /// <summary>
         /// Each plane's loadout with Arcade on, in the same order as ours and theirs (FitLoadouts keeps the lengths together and
         /// each legal for its aircraft). Null: the old arcade, every fighter carrying everything (the tutorial flies that).
         /// </summary>
         public Loadout[] oursLoadouts, theirsLoadouts;
         /// <summary>
-        /// With Arcade off, the straight dogfight's extras, each a switch for everyone on both sides: missiles (heat-seekers,
-        /// and a jet's radar missiles), the rocket, flares (and a jet's chaff), and the predictor (the enemies' projected
-        /// paths, ghosts and tracers). All on unless switched off; with Arcade on the loadouts decide instead.
+        /// With Arcade off (Tactical mode, the default), pure guns + energy dogfighting chess: rockets, missiles and flares
+        /// belong to Arcade unless explicitly switched back on here, while the enemy predictor stays on by default.
         /// </summary>
-        public bool straightMissiles = true, straightRocket = true, straightFlares = true, straightPredictor = true;
+        public bool straightMissiles = false, straightRocket = false, straightFlares = false, straightPredictor = true;
 
         public int Ours => ours.Length;
         public int Theirs => theirs.Length;
@@ -145,15 +144,17 @@ namespace Ooda.Turn.Core
             guns.predictor = straightPredictor;
         }
 
-        /// <summary>The straight dogfight's switches in a few words, for the briefing: "MSL · RKT · FLR · PRED", or "GUNS ONLY".</summary>
+        /// <summary>The tactical dogfight's switches in a few words, for the briefing.</summary>
         public string DescribeStraight()
         {
+            if (!straightMissiles && !straightRocket && !straightFlares)
+                return straightPredictor ? "GUNS ONLY · PREDICTOR" : "GUNS ONLY";
             var on = new System.Collections.Generic.List<string>();
             if (straightMissiles) on.Add("MSL");
             if (straightRocket) on.Add("RKT");
             if (straightFlares) on.Add("FLR");
             if (straightPredictor) on.Add("PRED");
-            return on.Count == 0 ? "GUNS ONLY" : string.Join(" · ", on);
+            return string.Join(" · ", on);
         }
 
         /// <summary>What plane k of a side brings, or null for everything (no loadouts picked: see oursLoadouts).</summary>
@@ -315,6 +316,7 @@ namespace Ooda.Turn.Core
                 }
                 if (version >= 3) { s.randomArena = r.ReadBoolean(); s.arena = r.ReadByte(); }
                 if (version >= 4) s.arcade = r.ReadBoolean();
+                else s.arcade = true;
                 if (version >= 5 && r.ReadBoolean())
                 {
                     s.oursLoadouts = new Loadout[s.ours.Length];
@@ -329,6 +331,7 @@ namespace Ooda.Turn.Core
                     s.straightMissiles = (straight & 1) != 0; s.straightRocket = (straight & 2) != 0;
                     s.straightFlares = (straight & 4) != 0; s.straightPredictor = (straight & 8) != 0;
                 }
+                else { s.straightMissiles = s.straightRocket = s.straightFlares = s.straightPredictor = true; }
                 if (s.arena >= Arenas.Count) s.arena = 0;
                 return s;
             }

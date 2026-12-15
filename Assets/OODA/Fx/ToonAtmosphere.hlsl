@@ -12,6 +12,7 @@ float4 _ToonAtmoParams;   // x: density at the base height (1/m), y: fall-off wi
 half4 _ToonAtmoColor;     // the haze away from the sun (the sky's horizon)
 half4 _ToonAtmoSunColor;  // the haze toward the sun (rgb), a: how tight the glow is
 float4 _ToonAtmoSunDir;   // toward the sun, world
+float _ToonGhibli;        // 1 when the painterly Ghibli look is on (ToonLook.cs), 0 with -nolook
 
 // How much of the haze stands between the camera and a point (0 = none, up to _ToonAtmoParams.z).
 half ToonAtmoAmount(float3 positionWS)
@@ -30,15 +31,23 @@ half ToonAtmoAmount(float3 positionWS)
 half3 ToonAtmoHaze(float3 positionWS)
 {
     float3 dir = normalize(positionWS - GetCameraPositionWS());
-    half toSun = pow(saturate(dot(dir, _ToonAtmoSunDir.xyz)), max(_ToonAtmoSunColor.a, 1.0));
-    return lerp(_ToonAtmoColor.rgb, _ToonAtmoSunColor.rgb, toSun);
+    half cosSun = saturate(dot(dir, _ToonAtmoSunDir.xyz));
+    half toSun = pow(cosSun, max(_ToonAtmoSunColor.a, 1.0));
+    // broad golden-sky lift toward the sun plus a tighter warm scatter core, so distant ridges glow instead of greying out
+    half broad = pow(cosSun, 2.0) * 0.28 * _ToonGhibli;
+    return lerp(_ToonAtmoColor.rgb, _ToonAtmoSunColor.rgb, saturate(toSun + broad));
 }
 
 // The colour seen through the air. scale: 1 for the world, less for what must stay readable.
 half3 ToonAtmosphere(half3 col, float3 positionWS, half scale)
 {
     half amt = ToonAtmoAmount(positionWS) * scale;
-    return lerp(col, ToonAtmoHaze(positionWS), amt);
+    half3 haze = ToonAtmoHaze(positionWS);
+    // in the painterly pass, shadows pick up slightly more blue valley mist than bright sunlit peaks,
+    // so ridges stack in crisp painted depth planes without washing out snow highlights
+    half lum = dot(col, half3(0.2126, 0.7152, 0.0722));
+    half shadowLift = lerp(1.0, lerp(1.16, 0.88, saturate(lum)), _ToonGhibli);
+    return lerp(col, haze, saturate(amt * shadowLift));
 }
 
 #endif

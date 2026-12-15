@@ -52,17 +52,51 @@ namespace Ooda.Turn.Core
         // what it last saw of each enemy (by number in the battle), for one that ducks into cloud
         readonly Dictionary<int, (PointMass.State st, double time)> lastSeen = new Dictionary<int, (PointMass.State, double)>();
 
-        public TurnPlan Plan(Battle battle, double turnSec)
+        /// <summary>Known locked-in maneuvers of lower-OODA planes in the small sub-battle (indexed by sub plane id, null if unknown).</summary>
+        TurnPlan?[] knownSubPlans;
+
+        TurnPlan?[] SubPlans(TurnPlan mine)
         {
-            var tries = Tries(battle, turnSec, out var sub, out int them);
-            if (tries == null) return TurnPlan.Straight(battle.planes[me]);
-            int pick = 0; double bestScore = double.NegativeInfinity;
-            for (int k = 0; k < tries.Count; k++)
+            if (knownSubPlans == null) return new TurnPlan?[] { mine };
+            var arr = (TurnPlan?[])knownSubPlans.Clone();
+            arr[0] = mine;
+            return arr;
+        }
+
+        public TurnPlan Plan(Battle battle, double turnSec) => PlanAgainst(battle, turnSec, null);
+
+        /// <summary>
+        /// Plans a turn while optionally knowing the locked-in maneuvers of lower-OODA aircraft (indexed by battle plane id).
+        /// When knownManeuvers is null, behaves identically to Plan(battle, turnSec).
+        /// </summary>
+        public TurnPlan PlanAgainst(Battle battle, double turnSec, TurnPlan?[] knownManeuvers)
+        {
+            lock (this)
             {
-                double score = tries[k].score + sloppiness * rng.Gauss();
-                if (score > bestScore) { bestScore = score; pick = k; }
+                bool hasKnown = false;
+                if (knownManeuvers != null)
+                    for (int j = 0; j < knownManeuvers.Length && j < battle.Count; j++)
+                        if (j != me && knownManeuvers[j].HasValue) { hasKnown = true; break; }
+
+                if (hasKnown) Forget();   // do not reuse blind cached tries when reacting to locked-in maneuvers
+                try
+                {
+                    var tries = Tries(battle, turnSec, out var sub, out int them, hasKnown ? knownManeuvers : null);
+                    if (tries == null) return TurnPlan.Straight(battle.planes[me]);
+                    int pick = 0; double bestScore = double.NegativeInfinity;
+                    for (int k = 0; k < tries.Count; k++)
+                    {
+                        double score = tries[k].score + sloppiness * rng.Gauss();
+                        if (score > bestScore) { bestScore = score; pick = k; }
+                    }
+                    return Finish(battle, sub, them, tries[pick].plan, turnSec, tries);
+                }
+                finally
+                {
+                    knownSubPlans = null;
+                    if (hasKnown) Forget();
+                }
             }
-            return Finish(battle, sub, them, tries[pick].plan, turnSec, tries);
         }
 
         /// <summary>
@@ -148,11 +182,11 @@ namespace Ooda.Turn.Core
         List<Try> cachedTries; Battle cachedFor, cachedSub; double cachedTime = double.NaN, cachedTurnSec; int cachedThem;
 
         /// <summary>A spread of arrows across its reach shell, each scored (without the noise). Null when it has no one to go for.</summary>
-        List<Try> Tries(Battle battle, double turnSec, out Battle sub, out int them)
+        List<Try> Tries(Battle battle, double turnSec, out Battle sub, out int them, TurnPlan?[] knownManeuvers = null)
         {
             lock (this)
             {
-                if (cachedTries != null && ReferenceEquals(cachedFor, battle) && cachedTime == battle.time && cachedTurnSec == turnSec)
+                if (knownManeuvers == null && cachedTries != null && ReferenceEquals(cachedFor, battle) && cachedTime == battle.time && cachedTurnSec == turnSec)
                 { sub = cachedSub; them = cachedThem; return cachedTries; }
                 var m = battle.planes[me];
                 Look(battle);
@@ -161,6 +195,17 @@ namespace Ooda.Turn.Core
                 if (them < 0) return null;
                 var keep = Nearby(battle, them);
                 sub = battle.Subset(keep);   // me is 0 in it, the target 1
+                knownSubPlans = null;
+                if (knownManeuvers != null)
+                {
+                    knownSubPlans = new TurnPlan?[keep.Length];
+                    for (int k = 1; k < keep.Length; k++)
+                    {
+                        int orig = keep[k];
+                        if (orig >= 0 && orig < knownManeuvers.Length && knownManeuvers[orig].HasValue)
+                            knownSubPlans[k] = OodaInitiative.ManeuverOnly(knownManeuvers[orig].Value);
+                    }
+                }
                 // a target gone into cloud: it plans against where it guesses that one is, not where it really is
                 if (!battle.Sees(me, them) && Guess(battle, them, out var guess)) sub.planes[1].state = guess;
                 if (battle.Jammed(me)) Jam.Scramble(sub, 0, battle.turn, keep);   // jammed: it plans against where the others aren't
@@ -316,7 +361,7 @@ namespace Ooda.Turn.Core
             var sim = sub.Clone();
             sim.dispersion = false;
             double minClear = double.PositiveInfinity, shotBonus = 0;
-            sim.Resolve(new TurnPlan?[] { plan }, turnSec, false, (b, k) =>
+            sim.Resolve(SubPlans(plan), turnSec, false, (b, k) =>
             {
                 var a = b.planes[0];
                 minClear = Math.Min(minClear, a.AltFt - b.groundFt(a.state.pos.x, a.state.pos.y));
@@ -639,7 +684,7 @@ namespace Ooda.Turn.Core
             sim.combat[0].hitRadiusFt *= burstSlack;
             // rounds already in the air are not this burst's
             sim.bullets.RemoveAll(b => !(b is Tether));   // a grapple's line still swings it
-            var r = sim.Resolve(new TurnPlan?[] { test }, turnSec, false);
+            var r = sim.Resolve(SubPlans(test), turnSec, false);
             double first = double.PositiveInfinity, last = double.NegativeInfinity;
             foreach (var h in r.hits)
             {

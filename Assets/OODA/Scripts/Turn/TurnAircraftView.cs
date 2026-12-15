@@ -29,17 +29,40 @@ namespace Ooda.Turn
         int smokeLevel, puffSeed;
         Vector3 lastPuff;
         float lastPuffT;
-        bool hasLastPuff, wasCrashed;
+        bool hasLastPuff, wasCrashed, hasWrecked;
         Vector3 lastUp;
         double rocketFrom = double.NaN;
         RocketPlume plume;
+        AircraftBreakup breakup;
 
         public void Bind(FlightModel model)
         {
             Model = model.Clone();
-            Crashed = wasCrashed = false;
+            Crashed = wasCrashed = hasWrecked = false;
+            if (breakup != null) breakup.Restore();
             SetSmoke(0);
             ShowLive(model);
+        }
+
+        /// <summary>Mark an aircraft's crashed state without triggering an impact blast (used on replay seek or exit).</summary>
+        public void SetCrashedSilent(bool crashed)
+        {
+            Crashed = wasCrashed = hasWrecked = crashed;
+            if (!crashed && breakup != null) breakup.Restore();
+        }
+
+        /// <summary>Clear the one-shot crash flag and restore any broken airframe pieces when starting a full replay from turn 0.</summary>
+        public void ResetWreck()
+        {
+            Crashed = wasCrashed = hasWrecked = false;
+            if (breakup != null) breakup.Restore();
+        }
+
+        /// <summary>Called once on the killing hit: rolls weapon-weighted procedural airframe breakup (wing snap, tail shear, multi-break).</summary>
+        public void OnKilled(HitEvent h, Vector3 worldVelMps, int seed)
+        {
+            if (breakup == null) breakup = GetComponent<AircraftBreakup>() ?? gameObject.AddComponent<AircraftBreakup>();
+            breakup.Trigger(h, worldVelMps, seed);
         }
 
         /// <summary>Show the aircraft as it is now (now: the battle time, for a bailed-out pilot's parachute).</summary>
@@ -242,6 +265,7 @@ namespace Ooda.Turn
         void OnDestroy()
         {
             if (chute != null) Destroy(chute);
+            if (breakup != null) breakup.Restore();
         }
 
         // ---------- the heat blade: the whole plane glowing red ----------
@@ -339,7 +363,12 @@ namespace Ooda.Turn
             return b;
         }
 
-        void Place(Vec3d pos, Vec3d vel, Vec3d up, double alphaDeg) => Pose(transform, pos, vel, up, alphaDeg);
+        void Place(Vec3d pos, Vec3d vel, Vec3d up, double alphaDeg)
+        {
+            Pose(transform, pos, vel, up, alphaDeg);
+            if (breakup != null && breakup.Broken && !Crashed && breakup.RollTwistDeg != 0f)
+                transform.rotation *= Quaternion.Euler(0f, 0f, breakup.RollTwistDeg);
+        }
 
         /// <summary>Put any transform where an aircraft is: on its path, its up, nose raised by the angle of attack.</summary>
         public static void Pose(Transform t, Vec3d pos, Vec3d vel, Vec3d up, double alphaDeg)
@@ -360,9 +389,9 @@ namespace Ooda.Turn
         void LateUpdate()
         {
             Vector3 at = (smokePoint != null ? smokePoint : transform).position;
-            if (Crashed && !wasCrashed) Wrecked(at);
+            if (Crashed && !wasCrashed && !hasWrecked) { hasWrecked = true; Wrecked(at); }
             wasCrashed = Crashed;
-            if (smokeLevel == 0) return;
+            if (smokeLevel == 0 || Crashed) return;
             var fx = Fx.ToonFx.Get();
             bool heavy = smokeLevel == 2;
             float r = heavy ? 3.2f : 1.6f, spacing = r * 0.9f, now = Fx.ToonFx.Now;
@@ -383,12 +412,12 @@ namespace Ooda.Turn
             }
         }
 
-        // It has hit the ground: a blast, and a wreck that burns and smokes for a while.
+        // It has hit the ground: one crisp impact blast and a brief fading smoke plume (no continuous fireball).
         void Wrecked(Vector3 at)
         {
             var fx = Fx.ToonFx.Get();
             fx.Blast(at, 3f, ground: true);
-            fx.SmokeColumn(at, 4f, 25f);
+            fx.SmokeColumn(at, 1.8f, 6f, fire: false);
             Ooda.Audio.GameAudio.PlayAt(Ooda.Audio.Sfx.Blast, at, 1f, 0.85f);
         }
     }

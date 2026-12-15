@@ -139,18 +139,23 @@ namespace Ooda.EditorTools
                         }
             }
 
-            // the biggest first, so the smaller ones fill in round them
+            // keep Adlerhorst Castle's eagle's-nest crag (1836, 5312) clear of mountain model skirts so the castle
+            // stays proudly on the highest ground within 300 m
+            {
+                const float cx = 1836f, cz = 5312f, cr = 550f;
+                int ci = Idx(cx), cj = Idx(cz), rc = Mathf.CeilToInt(cr / Cell) + 1;
+                for (int j = Mathf.Max(0, cj - rc); j <= Mathf.Min(Res - 1, cj + rc); j++)
+                    for (int i = Mathf.Max(0, ci - rc); i <= Mathf.Min(Res - 1, ci + rc); i++)
+                        if ((X(i) - cx) * (X(i) - cx) + (X(j) - cz) * (X(j) - cz) < cr * cr) guard[j, i] = true;
+            }
+
+            // Curated high-skyline hero spires ONLY: the ~165 scattered mid-valley, coastal and foothill blobs are retired
+            // in favour of the unified erosion-sculpted terrain below. Only dramatic high-north skyline massifs and the
+            // Peak Maze amphitheatre rim receive hero spires, spaced cleanly so silhouettes never collide or poke into low bowls.
             var kinds = new[]
             {
-                new Kind { model = MountainModel, name = "great", want = 10, tries = 5000, lo = 4500, hi = 7500, squat = 1.0f, tall = 1.6f, rise = 400, summit = 6400, maxGround = 9999, zMin = 3000 },
-                new Kind { model = MountainModel, name = "maze", want = 10, tries = 4000, lo = 2600, hi = 5000, squat = 1.0f, tall = 1.6f, rise = 600, summit = 6400, maxGround = 9999, ring = true },
-                new Kind { model = MountainModel, name = "pass", want = 14, tries = 4000, lo = 3000, hi = 6000, squat = 0.9f, tall = 1.4f, rise = 350, summit = 6400, maxGround = 9999, besidePass = true },
-                new Kind { model = MountainModel, name = "north", want = 24, tries = 9000, lo = 2800, hi = 5000, squat = 0.9f, tall = 1.5f, rise = 350, summit = 6400, maxGround = 9999, zMin = 2000 },
-                new Kind { model = MountainModel, name = "middle", want = 9, tries = 3000, lo = 4500, hi = 7000, squat = 0.8f, tall = 1.25f, rise = 350, summit = 5200, maxGround = 9999, zMin = -2800, zMax = 2600 },
-                new Kind { model = MountainModel, name = "small", want = 40, tries = 9000, lo = 2200, hi = 4000, squat = 0.85f, tall = 1.4f, rise = 350, summit = 6400, maxGround = 9999, zMin = -3600 },
-                // the grass hills: round the mountains' feet in the middle, and the swells of the farmland
-                new Kind { model = FoothillModel, name = "foothill", want = 50, tries = 8000, lo = 900, hi = 3200, squat = 0.7f, tall = 1.6f, rise = 50, summit = 2300, maxGround = 1300, zMin = -4200, zMax = 3000 },
-                new Kind { model = FoothillModel, name = "farm hill", want = 30, tries = 6000, lo = 700, hi = 2200, squat = 0.45f, tall = 0.9f, rise = 30, summit = 700, maxGround = 400, zMax = -3200 },
+                new Kind { model = MountainModel, name = "great", want = 10, tries = 8000, lo = 2600, hi = 4600, squat = 0.95f, tall = 1.48f, rise = 260, summit = 5600, maxGround = 9999, zMin = 2000 },
+                new Kind { model = MountainModel, name = "maze", want = 8, tries = 6000, lo = 1900, hi = 3300, squat = 0.95f, tall = 1.45f, rise = 280, summit = 5400, maxGround = 9999, ring = true },
             };
             var rnd = new System.Random(2026);
             float start = MainLength(NarrowFrom), total = MainLength();
@@ -163,31 +168,31 @@ namespace Ooda.EditorTools
                 for (int t = 0; t < k.tries && made < k.want; t++)
                 {
                     float w = Rand(rnd, k.lo, k.hi);
-                    var pos = V(Rand(rnd, -7800f, 7800f), Rand(rnd, -7800f, 7800f));
+                    var pos = V(Rand(rnd, -7600f, 7600f), Rand(rnd, -7600f, 7600f));
                     if (k.besidePass)
                     {
                         Vector2 c = AlongMain(Rand(rnd, start, total - 300f), out Vector2 dir);
-                        pos = c + V(dir.y, -dir.x) * (rnd.Next(2) == 0 ? -1 : 1) * (Rand(rnd, 0.3f, 0.5f) * w + 450f);
+                        pos = c + V(dir.y, -dir.x) * (rnd.Next(2) == 0 ? -1 : 1) * (Rand(rnd, 0.35f, 0.55f) * w + 550f);
                     }
                     else if (k.ring)
                     {
-                        // round the bowl: either side of its axis and past its ends, their middles 1.4 to 2.6 km from its line
-                        float along = Rand(rnd, -(float)maze.halfLengthM * 1.1f, (float)maze.halfLengthM * 1.1f);
+                        // round the Peak Maze amphitheatre: standing proud on the high northern rim
+                        float along = Rand(rnd, -(float)maze.halfLengthM * 1.05f, (float)maze.halfLengthM * 1.05f);
                         Vector2 d = ArenaDir(maze), across = V(d.y, -d.x);
-                        pos = ArenaAt(maze, along) + across * (rnd.Next(2) == 0 ? -1 : 1) * Rand(rnd, 1400f, 2600f);
+                        pos = ArenaAt(maze, along) + across * (rnd.Next(2) == 0 ? -1 : 1) * Rand(rnd, 1650f, 2750f);
                     }
                     else if ((k.zMin != 0 && pos.y < k.zMin) || (k.zMax != 0 && pos.y > k.zMax)) continue;
                     float s = w / k.model.size;
                     var p = new Peak
                     {
                         model = k.model, kind = k.name, width = w, yaw = Rand(rnd, 0f, 360f), pos = new Vector3(pos.x, 0, pos.y),
-                        // stretched each way, taller or squatter, and every other one mirrored
-                        scale = new Vector3(s * Rand(rnd, 0.85f, 1.2f) * (rnd.Next(2) == 0 ? -1 : 1), s * Rand(rnd, k.squat, k.tall), s * Rand(rnd, 0.85f, 1.2f)),
+                        scale = new Vector3(s * Rand(rnd, 0.88f, 1.15f) * (rnd.Next(2) == 0 ? -1 : 1), s * Rand(rnd, k.squat, k.tall), s * Rand(rnd, 0.88f, 1.15f)),
                     };
-                    if (Mathf.Abs(p.pos.x) > 8200f || Mathf.Abs(p.pos.z) > 8200f) continue;
+                    if (Mathf.Abs(p.pos.x) > 7800f || Mathf.Abs(p.pos.z) > 7800f) continue;
                     if (guard[Idx(p.pos.z), Idx(p.pos.x)]) { Why("its middle in a valley"); continue; }
+                    if (h[Idx(p.pos.z), Idx(p.pos.x)] < 750f) { Why("ground too low for alpine spire"); continue; }
                     if (h[Idx(p.pos.z), Idx(p.pos.x)] > k.maxGround) { Why("ground too high"); continue; }
-                    if (Peaks.Any(q => q.model == k.model && Vector2.Distance(V(q.pos.x, q.pos.z), V(p.pos.x, p.pos.z)) < 0.25f * (q.width + w) / 2)) { Why("on another"); continue; }
+                    if (Peaks.Any(q => q.model == k.model && Vector2.Distance(V(q.pos.x, q.pos.z), V(p.pos.x, p.pos.z)) < 0.44f * (q.width + w) / 2)) { Why("on another"); continue; }
                     if (!FitPeak(h, guard, k, ref p, 3) || !FitPeak(h, guard, k, ref p, 1)) continue;
                     Stamp(h, guard, p);
                     Peaks.Add(p);
@@ -195,7 +200,7 @@ namespace Ooda.EditorTools
                 }
                 Debug.Log($"OODA: {made} of {k.want} {k.name} {k.model.name.ToLower()}s found room" + (made < k.want ? " (the others: " + string.Join(", ", whyNot.Select(w => $"{w.Key} {w.Value}")) + ")." : "."));
             }
-            Debug.Log($"OODA: {Peaks.Count} land models: " + string.Join(", ", Peaks.Select(q => $"{q.kind} ({q.pos.x:F0}, {q.pos.z:F0}) {q.width:F0} m")) + ".");
+            Debug.Log($"OODA: {Peaks.Count} curated skyline spires: " + string.Join(", ", Peaks.Select(q => $"{q.kind} ({q.pos.x:F0}, {q.pos.z:F0}) {q.width:F0} m")) + ".");
         }
 
         /// <summary>Visits the ground cells under a copy (every stride-th), with the model's height over its base there.</summary>

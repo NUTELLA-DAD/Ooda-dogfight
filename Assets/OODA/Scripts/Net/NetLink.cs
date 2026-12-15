@@ -8,7 +8,7 @@ using System.Threading;
 namespace Ooda.Net
 {
     /// <summary>What a message on the link is.</summary>
-    public enum Msg : byte { Hello = 1, Setup = 2, Plans = 3, Turn = 4, Resync = 5, Snapshot = 6, Draft = 7, Ping = 8, Bye = 9 }
+    public enum Msg : byte { Hello = 1, Setup = 2, Plans = 3, Turn = 4, Resync = 5, Snapshot = 6, Draft = 7, Ping = 8, Bye = 9, Ready = 10, WavePlans = 11, WaveReveal = 12 }
 
     /// <summary>
     /// A link to the one other machine in the game, carrying whole messages in order. NetLink is the direct one (TCP, by

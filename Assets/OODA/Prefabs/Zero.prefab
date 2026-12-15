@@ -165,7 +165,7 @@ MonoBehaviour:
   bear: {fileID: 712298802392579116}
   fox: {fileID: 2995226752546395945}
   koi: {fileID: 405689094637847122}
-  lion: {fileID: 5837954422664686418}
+  lion: {fileID: 6757085319835964928}
   penguin: {fileID: 186767211940027331}
   spectre: {fileID: 7091986908802542134}
 --- !u!114 &6924840786041231033
@@ -1310,7 +1310,7 @@ PrefabInstance:
       addedObject: {fileID: 1074843782107879656}
     - targetCorrespondingSourceObject: {fileID: 4759589517719309141, guid: 203d558c53ba17f48a07b25dac0996d8, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 5837954422664686419}
+      addedObject: {fileID: 6236972976858991802}
     - targetCorrespondingSourceObject: {fileID: 4759589517719309141, guid: 203d558c53ba17f48a07b25dac0996d8, type: 3}
       insertIndex: -1
       addedObject: {fileID: 710538939799191929}
@@ -1824,7 +1824,12 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 8793093577390634587}
   m_SourcePrefab: {fileID: 100100000, guid: 028d1b6280491d14389ed660ea44ee5f, type: 3}
---- !u!1 &5837954422664686418 stripped
+--- !u!4 &6236972976858991802 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 028d1b6280491d14389ed660ea44ee5f, type: 3}
+  m_PrefabInstance: {fileID: 5837954422664686417}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &6757085319835964928 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 028d1b6280491d14389ed660ea44ee5f, type: 3}
   m_PrefabInstance: {fileID: 5837954422664686417}
@@ -1835,7 +1840,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5837954422664686418}
+  m_GameObject: {fileID: 6757085319835964928}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8b8ca99a70995f54994c7148bfe65cdb, type: 3}
@@ -1853,7 +1858,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5837954422664686418}
+  m_GameObject: {fileID: 6757085319835964928}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e1702bbb223d9844903ffec097272ba, type: 3}
@@ -1873,7 +1878,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5837954422664686418}
+  m_GameObject: {fileID: 6757085319835964928}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cd4a9778c32d4eea96fe8f194505498f, type: 3}
@@ -1899,11 +1904,6 @@ MonoBehaviour:
   fistRange: 450
   fistCooldown: 14
   idleEvery: {x: 9, y: 20}
---- !u!4 &5837954422664686419 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 028d1b6280491d14389ed660ea44ee5f, type: 3}
-  m_PrefabInstance: {fileID: 5837954422664686417}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &7596252547850010808
 PrefabInstance:
   m_ObjectHideFlags: 0

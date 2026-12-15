@@ -349,7 +349,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Ooda.Pilot.PilotRoster
   usual: 1
   tiger: {fileID: 8382355880993910652}
-  wolf: {fileID: 5495623075947401953}
+  wolf: {fileID: 4649132927366852529}
   wizard: {fileID: 8563651527083778233}
   skeleton: {fileID: 3398518209534528676}
   bear: {fileID: 7653395738268134004}
@@ -742,7 +742,7 @@ PrefabInstance:
       addedObject: {fileID: 1583342069190614975}
     - targetCorrespondingSourceObject: {fileID: 4759589517719309141, guid: f919bc9bfcc333d42bc67b5646f7e21d, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 5495623075947401954}
+      addedObject: {fileID: 5462542470757070091}
     - targetCorrespondingSourceObject: {fileID: 4759589517719309141, guid: f919bc9bfcc333d42bc67b5646f7e21d, type: 3}
       insertIndex: -1
       addedObject: {fileID: 9048825792405912067}
@@ -1531,7 +1531,7 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 4794284565788746808}
   m_SourcePrefab: {fileID: 100100000, guid: cff4b24c95a70b242b747c9cf2c57e25, type: 3}
---- !u!1 &5495623075947401953 stripped
+--- !u!1 &4649132927366852529 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: cff4b24c95a70b242b747c9cf2c57e25, type: 3}
   m_PrefabInstance: {fileID: 5495623075947401952}
@@ -1542,7 +1542,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5495623075947401953}
+  m_GameObject: {fileID: 4649132927366852529}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8b8ca99a70995f54994c7148bfe65cdb, type: 3}
@@ -1560,7 +1560,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5495623075947401953}
+  m_GameObject: {fileID: 4649132927366852529}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e1702bbb223d9844903ffec097272ba, type: 3}
@@ -1580,7 +1580,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5495623075947401953}
+  m_GameObject: {fileID: 4649132927366852529}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cd4a9778c32d4eea96fe8f194505498f, type: 3}
@@ -1606,7 +1606,7 @@ MonoBehaviour:
   fistRange: 450
   fistCooldown: 14
   idleEvery: {x: 9, y: 20}
---- !u!4 &5495623075947401954 stripped
+--- !u!4 &5462542470757070091 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: cff4b24c95a70b242b747c9cf2c57e25, type: 3}
   m_PrefabInstance: {fileID: 5495623075947401952}

@@ -29,20 +29,20 @@ namespace Ooda.Fx
 
         const string PrefKey = "ooda.gfx.quality";
 
-        // ---- the light from the sky (before the shaders' own _Ambient). Kept low: the scenes had next to none, and the toon
-        // shade wants to stay deep; this only gives it colour (blue on what looks up, olive on what looks down)
-        public static readonly Color AmbientSky = Hex("#4f7fd0"), AmbientHorizon = Hex("#5c7c9c"), AmbientGround = Hex("#6f7038");
+        // ---- the light from the sky (before the shaders' own _Ambient). Rich painterly cobalt from above,
+        // luminous pale cerulean at the horizon, and warm olive-ochre meadow bounce from below so shadows sing with colour.
+        public static readonly Color AmbientSky = Hex("#5288df"), AmbientHorizon = Hex("#7da9ce"), AmbientGround = Hex("#7a7844");
 
         // ---- the air
-        /// <summary>How much of the view the air hides per metre in the valleys (0.000042: about 30% at 8 km on the valley floor, under 20% from 1,500 m up).</summary>
-        public const float AirDensity = 0.000042f;
-        /// <summary>The height (m) over which the air thins to a third.</summary>
-        public const float AirScaleHeight = 2600f;
-        /// <summary>The most the air ever hides, so the far range is pale, never gone (the fog takes the last of it).</summary>
-        public const float AirMost = 0.72f;
+        /// <summary>How much of the view the air hides per metre in the valleys (0.000056: layered azure valley mist at 5-10 km, crisp up high).</summary>
+        public const float AirDensity = 0.000056f;
+        /// <summary>The height (m) over which the air thins to a third (pools gently in the valleys, stays clear at dogfight altitude).</summary>
+        public const float AirScaleHeight = 2200f;
+        /// <summary>The most the air ever hides, so the far range stays readable as soft painted silhouettes.</summary>
+        public const float AirMost = 0.76f;
         public const float AirBaseHeight = 0f;
         /// <summary>The scene's distance fog with the air on: from here to there (m).</summary>
-        public const float FogStart = 9000f, FogEnd = 34000f;
+        public const float FogStart = 9500f, FogEnd = 36000f;
 
         static Quality quality = Quality.High;
         static bool loaded;
@@ -115,10 +115,12 @@ namespace Ooda.Fx
             ReadArgs();
             if (!Enabled)
             {
+                Shader.SetGlobalFloat("_ToonGhibli", 0f);
                 Shader.SetGlobalVector("_ToonAtmoParams", Vector4.zero);
                 if (volume != null) volume.enabled = false;
                 return;
             }
+            Shader.SetGlobalFloat("_ToonGhibli", 1f);
 
             // the light from the sky
             RenderSettings.ambientMode = AmbientMode.Trilight;
@@ -126,7 +128,7 @@ namespace Ooda.Fx
             RenderSettings.ambientEquatorColor = AmbientHorizon;
             RenderSettings.ambientGroundColor = AmbientGround;
 
-            // the air: the horizon's colour, and a warm glow toward the sun
+            // the air: luminous painterly cerulean-periwinkle mist in valleys, warming to sunlit apricot-gold toward the sun
             Vector3 toSun = new Vector3(0.4f, 0.6f, 0.3f).normalized;
             var sun = RenderSettings.sun;
             if (sun == null)
@@ -135,8 +137,8 @@ namespace Ooda.Fx
             if (sun != null) toSun = -sun.transform.forward;
             Shader.SetGlobalVector("_ToonAtmoSunDir", toSun);
             Shader.SetGlobalVector("_ToonAtmoParams", new Vector4(AirDensity, 1f / AirScaleHeight, AirMost, AirBaseHeight));
-            Shader.SetGlobalColor("_ToonAtmoColor", Color.Lerp(ToonSky.Horizon, ToonSky.High, 0.38f)   /* (deeper than the horizon itself: the sea keeps its blue far out, and a plane stands off it) */);
-            var warm = Color.Lerp(ToonSky.Horizon, ToonSky.Glow, 0.45f); warm.a = 5f;   // (a: how tight the glow is round the sun)
+            Shader.SetGlobalColor("_ToonAtmoColor", Color.Lerp(ToonSky.Horizon, ToonSky.High, 0.34f));
+            var warm = Color.Lerp(ToonSky.Horizon, ToonSky.Glow, 0.62f); warm.a = 4.2f;   // (a: how tight the sunlit glow is)
             Shader.SetGlobalColor("_ToonAtmoSunColor", warm);
             if (RenderSettings.fog && RenderSettings.fogMode == FogMode.Linear && RenderSettings.fogEndDistance < FogEnd)
             {
@@ -168,34 +170,36 @@ namespace Ooda.Fx
             volume.sharedProfile = p;
 
             // no tone curve: the toon colours are painted for the screen as they are, and a film curve (even the neutral
-            // one, tried in the editor's shots) greys the bright sky, the clouds and the fields and dims the whole picture
-            // a soft glow on what is brighter than white, no more: a glint, a flame, a tracer, a snowfield in the sun
+            // one, tried in the editor's shots) greys the bright sky, the clouds and the fields and dims the whole picture.
+            // Soft warm-ivory Ghibli halation strictly on sunlit cloud crowns, sea glints, tracers, and sunlit rims.
             bloom = p.Add<Bloom>(false);
-            bloom.threshold.Override(1.0f);
-            bloom.intensity.Override(0.45f);
-            bloom.scatter.Override(0.65f);
-            bloom.clamp.Override(6f);
-            bloom.tint.Override(Color.white);
+            bloom.threshold.Override(0.99f);
+            bloom.intensity.Override(0.36f);
+            bloom.scatter.Override(0.70f);
+            bloom.clamp.Override(5.0f);
+            bloom.tint.Override(Hex("#fff5e2"));
             bloom.highQualityFiltering.Override(true);
 
             adjust = p.Add<ColorAdjustments>(false);
-            adjust.contrast.Override(8f);
-            adjust.saturation.Override(4f);
+            adjust.postExposure.Override(0.02f);
+            adjust.contrast.Override(10f);
+            adjust.saturation.Override(3.5f);
 
-            // warm light, cool shade: the painter's rule the toon shaders follow, carried through the whole frame
+            // warm golden afternoon sun, deep cobalt-indigo painted shadows: Studio Ghibli colour-temperature harmony
             smh = p.Add<ShadowsMidtonesHighlights>(false);
-            smh.shadows.Override(new Vector4(0.93f, 0.97f, 1.10f, 0f));
-            smh.midtones.Override(new Vector4(1f, 1f, 1f, 0f));
-            smh.highlights.Override(new Vector4(1.02f, 1.0f, 0.975f, 0f));
+            smh.shadows.Override(new Vector4(0.92f, 0.96f, 1.11f, -0.02f));
+            smh.midtones.Override(new Vector4(1.01f, 1.00f, 0.985f, 0f));
+            smh.highlights.Override(new Vector4(1.035f, 1.005f, 0.955f, 0.01f));
 
             balance = p.Add<WhiteBalance>(false);
-            balance.temperature.Override(0f);
+            balance.temperature.Override(4.5f);
+            balance.tint.Override(-1.5f);
 
-            // a light frame round the picture, in the sky's own navy rather than black
+            // a light cinematic frame round the picture, in deep twilight sapphire rather than black
             vignette = p.Add<Vignette>(false);
-            vignette.color.Override(new Color(0.05f, 0.09f, 0.22f));
-            vignette.intensity.Override(0.14f);
-            vignette.smoothness.Override(0.4f);
+            vignette.color.Override(new Color(0.05f, 0.10f, 0.26f));
+            vignette.intensity.Override(0.13f);
+            vignette.smoothness.Override(0.45f);
 
             if (Application.isPlaying) go.AddComponent<Keeper>();
         }

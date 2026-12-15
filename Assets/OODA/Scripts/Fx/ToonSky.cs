@@ -16,18 +16,18 @@ namespace Ooda.Fx
     /// </summary>
     public static class ToonSky
     {
-        // ---- the palette
-        public static readonly Color Zenith = Hex("#1a4ed6"), High = Hex("#2b8ef4"), Horizon = Hex("#a3e8ff"), Glow = Hex("#ffd39e"),
-            Ground = Hex("#74b8dc"), Sun = Hex("#fffbe6"), SunRing = Hex("#fff0ad");
+        // ---- the palette (Mediterranean Studio Ghibli sky: deep cobalt zenith, radiant cerulean, luminous aqua-cream horizon)
+        public static readonly Color Zenith = Hex("#1545c4"), High = Hex("#2d8ef2"), Horizon = Hex("#b8efff"), Glow = Hex("#ffe2b5"),
+            Ground = Hex("#7cc2e0"), Sun = Hex("#fffdf2"), SunRing = Hex("#ffefc2");
 
         /// <summary>The kinds of cloud, by height (see ToonCloud.shader).</summary>
         public enum Kind { Cumulus = 0, Storm = 1, Cirrus = 2, Low = 3, Rain = 4 }
 
-        // per kind: lit (warm white tops), shade (cool blue-grey), belly (the underside)
-        static readonly Color[] KindLit = { Hex("#fff6e4"), Hex("#ebe6fa"), Hex("#ffffff"), Hex("#f3f5ff") };
-        static readonly Color[] KindShade = { Hex("#bfcff0"), Hex("#9d9fd2"), Hex("#ffd2ec"), Hex("#c1c7ec") };
-        static readonly Color[] KindBelly = { Hex("#8798cd"), Hex("#6a6aa8"), Hex("#ffd2ec"), Hex("#a1a3d8") };
-        public static readonly Color RainCol = Hex("#7f88e6"), FlashCol = Hex("#fffbd2");
+        // per kind: lit (luminous warm ivory tops), shade (painterly sky-periwinkle mid-tone), belly (rich atmospheric cobalt-slate)
+        static readonly Color[] KindLit = { Hex("#fff8ea"), Hex("#f2eefc"), Hex("#fffdf8"), Hex("#f5f7ff") };
+        static readonly Color[] KindShade = { Hex("#b7cde8"), Hex("#97a2d4"), Hex("#ffe0e8"), Hex("#bdd0ea") };
+        static readonly Color[] KindBelly = { Hex("#7592c6"), Hex("#606ca6"), Hex("#ffe0e8"), Hex("#8fa5d2") };
+        public static readonly Color RainCol = Hex("#9ab6df"), FlashCol = Hex("#fffce0");
         /// <summary>The wind the banks ride (they all drift this way).</summary>
         public static readonly Vector3 Wind = new Vector3(0.8f, 0f, 0.6f);
         // per kind: drift speed (m/s), the span it drifts over while it forms and dissolves (m), billow rate, billow size

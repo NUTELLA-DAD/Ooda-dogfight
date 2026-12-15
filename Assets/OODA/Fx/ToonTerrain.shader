@@ -134,36 +134,94 @@ Shader "Ooda/ToonTerrain"
                 w0 /= sum; w1 /= sum;
 
                 float2 p = i.positionWS.xz;
+                half3 Nw = normalize(i.normalWS);
+                half3 absN = abs(Nw);
+                half3 triW = pow(absN, 4.0);
+                triW /= max(triW.x + triW.y + triW.z, 1e-4);
+
+                // Triplanar rock texture sample so steep cliffs NEVER smear vertically
+                float rt = _Tile0123.z;
+                half3 rockTri = triW.y * SAMPLE_TEXTURE2D(_Lay2, sampler_Lay0, p / rt).rgb
+                              + triW.x * SAMPLE_TEXTURE2D(_Lay2, sampler_Lay0, i.positionWS.zy / rt).rgb
+                              + triW.z * SAMPLE_TEXTURE2D(_Lay2, sampler_Lay0, i.positionWS.xy / rt).rgb;
+
                 half3 base = 0;
                 base += w0.x * SAMPLE_TEXTURE2D(_Lay0, sampler_Lay0, p / _Tile0123.x).rgb;
                 base += w0.y * SAMPLE_TEXTURE2D(_Lay1, sampler_Lay0, p / _Tile0123.y).rgb;
-                base += w0.z * SAMPLE_TEXTURE2D(_Lay2, sampler_Lay0, p / _Tile0123.z).rgb;
+                base += w0.z * rockTri;
                 base += w0.w * SAMPLE_TEXTURE2D(_Lay3, sampler_Lay0, p / _Tile0123.w).rgb;
                 base += w1.x * SAMPLE_TEXTURE2D(_Lay4, sampler_Lay0, p / _Tile4567.x).rgb;
                 base += w1.y * SAMPLE_TEXTURE2D(_Lay5, sampler_Lay0, p / _Tile4567.y).rgb;
                 base += w1.z * SAMPLE_TEXTURE2D(_Lay6, sampler_Lay0, p / _Tile4567.z).rgb;
                 base += w1.w * SAMPLE_TEXTURE2D(_Lay7, sampler_Lay0, p / _Tile4567.w).rgb;
 
+                // Per-pixel slope-driven cliff rock: steeper cliffs turn to rock sharply, while lower valley shoulders
+                // stay lush meadow & pine forest up to ~42 deg (tightening to exposed alpine crags higher up).
+                float cliffWobble = (LandNoise2(p / 160.0) - 0.5) * 0.14;
+                float altRockBias = smoothstep(700.0, 1850.0, i.positionWS.y) * 0.14;
+                half slopeRock = smoothstep(0.76 + altRockBias, 0.58 + altRockBias, Nw.y + cliffWobble);
+                half rockMask = saturate(max(w0.z * 0.85, slopeRock * (1.0 - w0.w * 0.7)));
+
+                // Broad, painterly Ghibli rock masses (ZERO periodic zebra stripes!): cool alpine slate-indigo shadow
+                // faces paired with warm weathered pearl-granite sunlit planes and subtle natural fracture facets.
+                float sn = LandNoise2(p / 130.0);
+                float rockBroad = LandNoise2(float2(p.x * 0.68 + p.y * 0.73, i.positionWS.y * 0.95) / 360.0);
+                float rockMid   = LandNoise2(float2(p.x * 0.52 - p.y * 0.85, i.positionWS.y * 1.15) / 145.0);
+                float rockFine  = LandNoise2(float2(p.x * 0.82 - p.y * 0.57, i.positionWS.y * 1.35) / 58.0);
+                float rockTone  = rockBroad * 0.55 + rockMid * 0.30 + rockFine * 0.15;
+                // subtle cool granite-slate vs warm pearl-limestone split (never muddy yellow)
+                half3 cliffSlate = half3(0.41, 0.45, 0.56);
+                half3 cliffMid   = half3(0.55, 0.56, 0.60);
+                half3 cliffWarm  = half3(0.66, 0.64, 0.61);
+                half3 cliffCol   = lerp(cliffSlate, cliffMid, smoothstep(0.28, 0.56, rockTone));
+                cliffCol = lerp(cliffCol, cliffWarm, smoothstep(0.56, 0.80, rockTone));
+                // gentle moss/grass tint tucked into lower-altitude rock ledges below 1000 m
+                half ledgeMoss = smoothstep(0.62, 0.78, Nw.y) * (1.0 - smoothstep(700.0, 1250.0, i.positionWS.y)) * smoothstep(0.38, 0.68, rockMid);
+                cliffCol = lerp(cliffCol, half3(0.32, 0.48, 0.34), ledgeMoss * 0.55);
+
+                if (_ToonGhibli > 0.5)
+                    base = lerp(base, cliffCol, rockMask * _ToonPaintOn());
+                else
+                {
+                    float strataBand = frac(i.positionWS.y / 85.0 + sn * 0.8 + LandNoise(p / 420.0) * 1.6);
+                    half wall = w0.z * (1 - smoothstep(0.60, 0.88, Nw.y)) * _ToonPaintOn();
+                    half3 origRock = strataBand > 0.55 ? half3(1.05, 1.05, 1.05) : half3(0.95, 0.95, 0.95);
+                    base *= lerp(half3(1, 1, 1), origRock, wall);
+                }
+
+                // Per-pixel high-altitude snowfields crowning alpine ridges & gullies (strictly above ~1420 m so coasts stay snow-free)
+                float snowAlt = i.positionWS.y + (LandNoise2(p / 240.0) - 0.5) * 260.0 + (rockMid - 0.5) * 140.0;
+                float snowHeightT = smoothstep(1460.0, 2040.0, snowAlt);
+                half snowSlopeNeed = lerp(0.84, 0.32, snowHeightT);
+                half hiSnow = smoothstep(snowSlopeNeed - 0.06, snowSlopeNeed + 0.08, Nw.y + cliffWobble * 0.6) * smoothstep(1380.0, 1620.0, snowAlt);
+                half snowMask = saturate(max(w0.w * smoothstep(1400.0, 1680.0, snowAlt), hiSnow));
+                half3 snowTone = half3(0.82, 0.86, 0.93);
+                if (_ToonGhibli > 0.5)
+                    base = lerp(base, snowTone, snowMask);
+
+                // Warm Porco Rosso sandy beaches & bleached coastal limestone shelves right along sea shorelines
+                half beachAlt = (1.0 - smoothstep(2.5, 14.0 + (sn - 0.5) * 6.0, i.positionWS.y)) * smoothstep(-6.0, 0.5, i.positionWS.y);
+                half beachMask = beachAlt * smoothstep(0.68, 0.86, Nw.y) * (1.0 - rockMask * 0.7) * _ToonGhibli;
+                half3 sandCol = lerp(half3(0.76, 0.71, 0.58), half3(0.84, 0.79, 0.65), smoothstep(0.3, 0.7, sn));
+                base = lerp(base, sandCol, beachMask * 0.92);
+
                 // broad painted patches over everything, cool and darker to warm and lighter, so a flat valley floor
                 // is not one sheet of green (the concept's meadows are mottled at this size)
                 float macro = LandNoise2(p / _Macro);
-                base *= lerp(half3(0.88, 0.91, 0.98), half3(1.07, 1.05, 0.95), smoothstep(0.25, 0.75, macro));
+                half3 macroCool = lerp(half3(0.88, 0.91, 0.98), half3(0.86, 0.92, 0.99), _ToonGhibli);
+                half3 macroWarm = lerp(half3(1.07, 1.05, 0.95), half3(1.08, 1.05, 0.93), _ToonGhibli);
+                base *= lerp(macroCool, macroWarm, smoothstep(0.25, 0.75, macro));
 
-                // the rock walls: warped strata a tone apart, as on the mountain models (ToonLandModel), so a big cliff is a
-                // painted face in bands instead of one sheet of grey
-                half3 Nw = normalize(i.normalWS);
-                float sn = LandNoise2(p / 90);
-                float strata = frac(i.positionWS.y / 85 + sn * 0.8 + LandNoise(p / 420) * 1.6);   // (broad and quiet: at the models' 38 m a whole flank read as zebra stripes)
-                half wall = w0.z * (1 - smoothstep(0.60, 0.88, Nw.y)) * _ToonPaintOn();
-                base *= lerp(1, strata > 0.55 ? 1.05 : 0.95, wall);
-
-                // the painter's hand: dabs, tufts, flowers, rock chips (ToonPaint.hlsl), and a hedge along each field's edge
-                half crops = w1.x + w1.z + w1.w;
-                base = PaintGround(base, i.positionWS, w0.x + w1.y, w0.y, w0.z, w0.w, crops);
+                // the painter's hand: dabs, tufts, flowers, rock planes (ToonPaint.hlsl), and a natural hedge along fields
+                half crops = (w1.x + w1.z + w1.w) * (1.0 - rockMask) * (1.0 - beachMask);
+                half grassW = (w0.x + w1.y) * (1.0 - rockMask) * (1.0 - snowMask) * (1.0 - beachMask);
+                half forestW = w0.y * (1.0 - rockMask) * (1.0 - snowMask) * (1.0 - beachMask);
+                base = PaintGround(base, i.positionWS, grassW, forestW, rockMask, snowMask, crops);
                 half hedge = max(PaintEdge(crops, i.positionWS, 2.6), 0.6 * max(PaintEdge(w1.x, i.positionWS, 1.3), max(PaintEdge(w1.z, i.positionWS, 1.3), PaintEdge(w1.w, i.positionWS, 1.3))));
-                base = lerp(base, half3(0.13, 0.27, 0.17), hedge * 0.9 * (1 - _ToonPaintOff));
+                half3 hedgeCol = lerp(half3(0.13, 0.27, 0.17), half3(0.18, 0.35, 0.25), _ToonGhibli);
+                base = lerp(base, hedgeCol, hedge * lerp(0.9, 0.65, _ToonGhibli) * (1 - _ToonPaintOff));
 
-                half3 col = ToonLandLight(base, i.positionWS, normalize(i.normalWS));
+                half3 col = ToonLandLight(base, i.positionWS, Nw);
                 if (AnyIsNaN(col) || AnyIsInf(col)) col = base * 0.6;
                 return half4(MixFog(ToonAtmosphere(col, i.positionWS, 1), i.fog), 1);
             }

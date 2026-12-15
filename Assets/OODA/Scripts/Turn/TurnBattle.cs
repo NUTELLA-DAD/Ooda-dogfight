@@ -143,6 +143,7 @@ namespace Ooda.Turn
         bool dirty;
         TurnResult preview, last;
         Systems[] systemsBefore = new Systems[0];
+        bool[] crashedBefore = new bool[0];
         float playT, prevPlayT;
         string outcome, notice;
         float noticeUntil;
@@ -212,6 +213,7 @@ namespace Ooda.Turn
             holoMine = MakeHolo(player.gameObject, holoColor, "GhostP51");
             holoTheirs = MakeHolo(enemy.gameObject, holoEnemyColor, "GhostEnemy");
             MakeSpreadHolos();
+            WhatIfInitSwitch();
             Restart();
         }
 
@@ -397,6 +399,7 @@ namespace Ooda.Turn
             TutorialPilots();   // training: the lesson's foe (no pilot for the drone) and its first step
             NetSitDown();   // online: into your own first plane
             systemsBefore = battle.AllSystems();
+            crashedBefore = (bool[])battle.crashed.Clone();
             shownSys = battle.AllSystems();
             ListFlight();
             plan = new TurnPlan { throttle = battle.planes[0].throttle };
@@ -404,6 +407,7 @@ namespace Ooda.Turn
             outcome = null;
             Ooda.Fx.ToonFx.ClearAll();
             FightStarted();
+            ChessReset();
             TapeStarts();
             BeginPlanning();
             if (view != null) view.BehindPlayer();
@@ -471,7 +475,7 @@ namespace Ooda.Turn
             ShowAllLive();
             UpdateSmoke(battle.AllSystems(), battle.down);
             FocusNearest();
-            StartReading();
+            InitiativeBeginTurn();
         }
 
         void ShowAllLive()
@@ -505,6 +509,7 @@ namespace Ooda.Turn
         void Commit()
         {
             if (phase != Phase.Planning) return;
+            if (InitiativeOn) { InitiativeCommit(); return; }
             if (AskAboutUnplanned()) return;
             TutorialCommitted();
             var b = battle; var pilots = ais; float ts = turnSec; int n = battle.Count; var rd = reading; var mine = ManualMask();
@@ -539,10 +544,13 @@ namespace Ooda.Turn
         void FlyTurn(TurnPlan?[] plans, bool onLead)
         {
             systemsBefore = battle.AllSystems();
+            crashedBefore = (bool[])battle.crashed.Clone();
+            ChessBeforeTurn();
             lastOverpull = plan.overpull;
             last = Online ? net.seating.ResolveInWireOrder(battle, plans, turnSec, true) : battle.Resolve(plans, turnSec, true);
             RecordTurn();
             TurnFlown(plans, onLead);
+            ChessAfterTurn();
             TutorialTurnFlown();
             bool over = FightIsOver();
             phaseAfterPlayback = over ? Phase.Over : Phase.Planning;
@@ -565,6 +573,7 @@ namespace Ooda.Turn
         {
             if (last == null) return;
             playT = prevPlayT = 0;
+            ChessPlaybackStarts();
             phase = Phase.Playing;
         }
 
@@ -664,8 +673,11 @@ namespace Ooda.Turn
                 Ooda.App.PerfProbe.Section = replaying ? "replay" : phase == Phase.Playing ? "playback" : phase == Phase.Planning ? "planning" : phase == Phase.Thinking ? "thinking" : "over";
             if (view != null) view.sightPose = false;   // set again below while the gunsight view is up
             NetUpdate();
+            InitiativeUpdate();
+            WhatIfTimerUpdate();
             SoundUpdate();
             if (MenuUpdate()) return;   // Esc: the menu is open and the battle waits
+            TickHudFade();
             if (replaying) { ReplayUpdate(); return; }
             if (briefing) { UpdateBriefing(); return; }
             if (reading != null && reading.IsCompleted) FinishReading();
@@ -992,34 +1004,37 @@ namespace Ooda.Turn
             }
 
             // Pointer (mouse or touch): the arrow tip, the burst timeline, or looking around
+            bool canEdit = phase == Phase.Planning && CanPlanCurrentWave;
             if (pointer != null)
             {
                 Vector2 pos = pointer.position.ReadValue();
                 Vector2 gui = new Vector2(pos.x, Screen.height - pos.y) / guiScale;
                 if (pointer.press.wasPressedThisFrame)
                 {
-                    if (phase == Phase.Planning && PressBomb(gui)) { dragBomb = true; SetBombFromBar(gui.x); }
-                    else if (phase == Phase.Planning && PressMine(gui)) { dragMine = true; SetMineFromBar(gui.x); }
-                    else if (phase == Phase.Planning && PressWell(gui)) { dragWell = true; SetWellFromBar(gui.x); }
-                    else if (phase == Phase.Planning && PressSlow(gui)) { dragSlow = true; SetSlowFromBar(gui.x); }
-                    else if (phase == Phase.Planning && PressBlink(gui)) { dragBlink = true; SetBlinkFromBar(gui.x); }
-                    else if (phase == Phase.Planning && PressGrapple(gui)) { dragGrapple = true; SetGrappleFromBar(gui.x); }
-                    else if (phase == Phase.Planning && PressSnow(gui)) { dragSnow = true; SetSnowFromBar(gui.x); }
-                    else if (phase == Phase.Planning && PressLane(gui)) { dragLane = true; SetLaneFromBar(gui.x); }
-                    else if (phase == Phase.Planning && PressPortal(gui)) { dragPortalBar = true; SetPortalFromBar(gui.x); }
-                    else if (phase == Phase.Planning && burstRect.Contains(gui)) { dragBurst = true; SetBurstFromBar(gui.x, true); }
-                    else if (phase == Phase.Planning && movesRect.Contains(gui)) { dragMoves = true; SetMarkTime(gui.x); }
-                    else if (PressStick(gui)) { }
-                    else if (PressPedals(gui)) { }
-                    else if (PressThrottle(gui)) { }
+                    if (canEdit && PressBomb(gui)) { dragBomb = true; SetBombFromBar(gui.x); }
+                    else if (canEdit && PressMine(gui)) { dragMine = true; SetMineFromBar(gui.x); }
+                    else if (canEdit && PressWell(gui)) { dragWell = true; SetWellFromBar(gui.x); }
+                    else if (canEdit && PressSlow(gui)) { dragSlow = true; SetSlowFromBar(gui.x); }
+                    else if (canEdit && PressBlink(gui)) { dragBlink = true; SetBlinkFromBar(gui.x); }
+                    else if (canEdit && PressGrapple(gui)) { dragGrapple = true; SetGrappleFromBar(gui.x); }
+                    else if (canEdit && PressSnow(gui)) { dragSnow = true; SetSnowFromBar(gui.x); }
+                    else if (canEdit && PressLane(gui)) { dragLane = true; SetLaneFromBar(gui.x); }
+                    else if (canEdit && PressPortal(gui)) { dragPortalBar = true; SetPortalFromBar(gui.x); }
+                    else if (canEdit && burstRect.Contains(gui)) { dragBurst = true; SetBurstFromBar(gui.x, true); }
+                    else if (canEdit && movesRect.Contains(gui)) { dragMoves = true; SetMarkTime(gui.x); }
+                    else if (canEdit && PressStick(gui)) { }
+                    else if (canEdit && PressPedals(gui)) { }
+                    else if (canEdit && PressThrottle(gui)) { }
                     else if (guiRects.Any(r => r.Contains(gui))) { }
-                    else if (phase == Phase.Planning && !plan.HasMarks && ArrowShown && NearTip(pos)) dragArrow = true;
-                    else if (phase == Phase.Planning && plan.portal && placingExit && view != null) { dragExit = true; ExitPress(pos); }
+                    else if (canEdit && !plan.HasMarks && ArrowShown && NearTip(pos)) dragArrow = true;
+                    else if (canEdit && plan.portal && placingExit && view != null) { dragExit = true; ExitPress(pos); }
+                    else if (canEdit && PressWhatIfGhost(pos)) { }
                     else { dragLook = true; if (DoubleTap(pos)) RecenterView(); }
                 }
                 else if (pointer.press.isPressed)
                 {
                     if (dragArrow) DragArrow(pos);
+                    else if (dragWhatIf) DragWhatIfGhost(pos);
                     else if (dragStick) DragStick(gui);
                     else if (dragPedals) SetPedals(gui.x);
                     else if (dragThrottle) DragThrottle(gui);
@@ -1038,11 +1053,11 @@ namespace Ooda.Turn
                     else if (dragLook && view != null && (mouse == null || !mouse.rightButton.isPressed)) OrbitOrPan(kb, pos - lastPointer);
                 }
                 if (pointer.press.wasReleasedThisFrame && dragExit) { placingExit = false; Notice("Portal exit placed. Shift+9 or EXIT places it again."); }
-                if (pointer.press.wasReleasedThisFrame) { dragArrow = dragLook = dragMoves = dragStick = dragPedals = dragThrottle = dragMine = dragWell = dragSlow = dragBlink = dragGrapple = dragSnow = dragLane = dragPortalBar = dragExit = dragBomb = false; if (dragBurst) { dragBurst = false; TidyBurst(); } }
+                if (pointer.press.wasReleasedThisFrame) { ReleaseWhatIfGhost(); dragArrow = dragLook = dragMoves = dragStick = dragPedals = dragThrottle = dragMine = dragWell = dragSlow = dragBlink = dragGrapple = dragSnow = dragLane = dragPortalBar = dragExit = dragBomb = false; if (dragBurst) { dragBurst = false; TidyBurst(); } }
                 lastPointer = pos;
             }
 
-            if (phase != Phase.Planning) return;
+            if (!canEdit) return;
 
             if (Pressed(Key.Enter) || Pressed(Key.NumpadEnter) || (pad != null && pad.buttonSouth.wasPressedThisFrame)) { Commit(); return; }
 
@@ -1616,8 +1631,17 @@ namespace Ooda.Turn
                 if (battle.Out(i) || HiddenFromMe(i) || !GhostShown(i)) continue;   // a stealthy enemy: no path, no ghost (and, crowded, only those near you)
                 bool noGhost = i >= holos.Length || holos[i] == null;
                 var seen = Seen(i, preview.frames[i]);   // jammed: the enemies' paths where they aren't
+                bool locked = IsRevealedLocked(i);
                 if (battle.routes[i] != null) DrawPath(seen, end, bomberColor, noGhost);
-                else if (battle.side[i] != 0) { if (ProjectionOn) DrawPath(seen, end, projectionColor, noGhost); }
+                else if (battle.side[i] != battle.side[0])
+                {
+                    if (ProjectionOn || locked)
+                    {
+                        Color col = locked ? new Color(1f, 0.56f, 0.14f, 0.92f) : projectionColor;
+                        if (i == focus || locked) DrawRibbon(seen, end, col, !locked);
+                        else DrawPath(seen, end, col, noGhost);
+                    }
+                }
                 else DrawPath(seen, end, wingmanColor, noGhost);
             }
             // lined up behind it, your ghost shows where it is at the funnel's moment
@@ -1625,17 +1649,19 @@ namespace Ooda.Turn
             for (int i = 1; i < holos.Length; i++)
             {
                 bool hitByMe = i < burstHits.Length && burstHits[i] && battle.side[i] != battle.side[0];
-                ShowHolo(holos[i], Seen(i, preview.frames[i])[end], !battle.Out(i) && !HiddenFromMe(i) && GhostShown(i) && JamFlicker(i) && (battle.side[i] == 0 || ProjectionOn) && !(sightView && battle.side[i] != battle.side[0]),   // lined up, only the funnel's target shows (ShowFunnelTarget)
-                         battle.side[i] == 0 ? holoFriendColor : hitByMe ? holoTargetHitColor : holoEnemyColor);
+                bool locked = IsRevealedLocked(i);
+                Color enemyHolo = hitByMe ? holoTargetHitColor : locked ? new Color(1f, 0.62f, 0.18f, holoEnemyColor.a) : holoEnemyColor;
+                ShowHolo(holos[i], Seen(i, preview.frames[i])[end], !battle.Out(i) && !HiddenFromMe(i) && GhostShown(i) && JamFlicker(i) && (battle.side[i] == battle.side[0] || ProjectionOn || locked) && !(sightView && battle.side[i] != battle.side[0]),   // lined up, only the funnel's target shows (ShowFunnelTarget)
+                         battle.side[i] == battle.side[0] ? holoFriendColor : enemyHolo);
             }
             if (JammedNow) HideSpread();   // jammed: no read on their likely moves
             else if (sightView) ShowFunnelTarget();   // lined up: the target's likely moves as models at the funnel's moment
-            else DrawSpreadAndLead();
+            else { DrawSpreadAndLead(); DrawWhatIfReachCone(); }
             DrawFunnel();
             if (!sightView)
             foreach (var tr in preview.traces)
             {
-                if (tr.owner != 0 && (!showProjection || !PredictorOn && FromEnemy(tr.owner)) || HiddenFromMe(tr.owner) || JammedFrom(tr.owner) || tr.shell) continue;   // the enemies' (and flak's) only with the predictor; heavy flak: no tracer
+                if (tr.owner != 0 && (!showProjection || (!PredictorOn && !WhatIfMode && !InitiativeOn) && FromEnemy(tr.owner)) || HiddenFromMe(tr.owner) || JammedFrom(tr.owner) || tr.shell) continue;   // the enemies' (and flak's) only with the predictor or Initiative/What-If; heavy flak: no tracer
                 if (tr.missile) { DrawPreviewTrace(tr, tr.radar && tr.owner != 0 ? new Color(1f, 0.35f, 0.3f, 0.85f) : new Color(1f, 1f, 1f, 0.8f), 1.0f, 0.3f); continue; }
                 DrawPreviewTrace(tr, OutcomeColor(tr, MagnetTint(tr, TracerColor(tr.owner))), (tr.hit ? 0.5f : 0.35f) * (tr.magnet ? 1.5f : 1f), tr.hit ? 0.5f : tr.magnet ? 0.3f : 0.1f);   // magnet rounds a little bolder
             }
@@ -1649,6 +1675,7 @@ namespace Ooda.Turn
                     DrawPreviewTrace(tr, col, 0.3f, col.a * 0.3f);
                 }
             if (!sightView) DrawNotch();
+            if (!sightView) DrawThreatMarkers3D();
             DrawHazards();
             DrawGunMarkers();
             SpecialsPlanning();
@@ -1699,36 +1726,83 @@ namespace Ooda.Turn
 
         Color TracerColor(int owner) => owner == 0 ? myTracer
             : owner < 0 ? (-1 - owner < battle.flak.Length && battle.flak[-1 - owner].carrier >= 0 ? wingTracer : flakTracer)   // a B-17 gunner's, or the flak's
-            : battle.side[owner] == 0 ? wingTracer : theirTracer;
+            : battle.side[owner] == battle.side[0] ? wingTracer : theirTracer;
 
         /// <summary>
-        /// A path as a shaded band the width of a wingspan or so, lying along the wings at each moment, so you see the
-        /// bank through the turn: faint where it starts, stronger towards where the turn leaves you.
+        /// A precision tactical flight corridor along the wing plane: a light glass veil framed by crisp glowing wingtip
+        /// rails, a subtle centerline spine, and forward-pointing 1-second timing chevrons so roll, bank, and pacing read
+        /// cleanly in 3D without smearing over the sky or terrain.
         /// </summary>
-        void DrawRibbon(AircraftFrame[] frames, int upTo, Color color)
+        void DrawRibbon(AircraftFrame[] frames, int upTo, Color color, bool secondary = false)
         {
             int jump = BlinkFrame(frames, upTo);   // a blink: two bands, with nothing over the hop
-            if (jump > 0) { DrawRibbon(frames, 0, jump - 1, color); DrawRibbon(frames, jump, upTo, color); }
-            else DrawRibbon(frames, 0, upTo, color);
+            if (jump > 0) { DrawRibbon(frames, 0, jump - 1, color, secondary); DrawRibbon(frames, jump, upTo, color, secondary); }
+            else DrawRibbon(frames, 0, upTo, color, secondary);
         }
 
-        void DrawRibbon(AircraftFrame[] frames, int from, int upTo, Color color)
+        void DrawRibbon(AircraftFrame[] frames, int from, int upTo, Color color, bool secondary = false)
         {
             if (upTo - from < 1) return;
             var pts = new List<Vector3>();
             var side = new List<Vector3>();
+            var fwds = new List<Vector3>();
             void Add(int i)
             {
                 var f = frames[i];
                 Vector3 fwd = UnityFrame.Dir(f.vel.Normalized), up = UnityFrame.Dir(f.up);
                 Vector3 right = Vector3.Cross(up, fwd);
                 if (right.sqrMagnitude < 1e-6f) right = Vector3.Cross(Vector3.up, fwd);
+                else right.Normalize();
                 pts.Add(UnityFrame.Pos(f.pos));
                 side.Add(right);
+                fwds.Add(fwd);
             }
             for (int i = from; i <= upTo; i += 2) Add(i);
             if ((upTo - from) % 2 != 0) Add(upTo);
-            lines.Ribbon(pts, side, 6f, 6f, new Color(color.r, color.g, color.b, color.a * 0.12f), new Color(color.r, color.g, color.b, color.a * 0.5f));
+
+            float spanHalf = secondary ? 3.8f : 4.6f;
+            float veilStart = secondary ? 0.025f : 0.04f;
+            float veilEnd   = secondary ? 0.12f  : 0.20f;
+            // 1. Light translucent glass veil (shows bank plane cleanly without painting a thick opaque smear)
+            lines.Ribbon(pts, side, spanHalf, spanHalf,
+                new Color(color.r, color.g, color.b, color.a * veilStart),
+                new Color(color.r, color.g, color.b, color.a * veilEnd));
+
+            // 2. Crisp glowing wingtip rail lines along both edges so roll & turn twist read with razor precision
+            int count = pts.Count;
+            var leftRail = new List<Vector3>(count);
+            var rightRail = new List<Vector3>(count);
+            for (int k = 0; k < count; k++)
+            {
+                float hw = Mathf.Max(spanHalf, spanHalf * W(pts[k]));
+                leftRail.Add(pts[k] - side[k] * hw);
+                rightRail.Add(pts[k] + side[k] * hw);
+            }
+            Color railBright = Color.Lerp(color, Color.white, 0.24f);
+            Color railStart = new Color(railBright.r, railBright.g, railBright.b, color.a * (secondary ? 0.14f : 0.22f));
+            Color railEnd   = new Color(railBright.r, railBright.g, railBright.b, color.a * (secondary ? 0.62f : 0.90f));
+            float railW = secondary ? 0.32f : 0.42f;
+            lines.Strip(leftRail, railW, railStart, false, railEnd);
+            lines.Strip(rightRail, railW, railStart, false, railEnd);
+
+            // 3. Subtle bright centerline spine
+            lines.Strip(pts, secondary ? 0.22f : 0.28f,
+                new Color(color.r, color.g, color.b, color.a * 0.12f), false,
+                new Color(railBright.r, railBright.g, railBright.b, color.a * (secondary ? 0.40f : 0.60f)));
+
+            // 4. Directional 1s and 2s timing chevrons lying flat in the wing plane (shows chess pacing & acceleration)
+            int ticks = secondary ? 2 : 3;
+            for (int t = 1; t < ticks; t++)
+            {
+                int idx = Mathf.RoundToInt((count - 1) * (t / (float)ticks));
+                if (idx <= 0 || idx >= count - 1) continue;
+                float hw = Mathf.Max(spanHalf, spanHalf * W(pts[idx])) * 0.72f;
+                Vector3 p = pts[idx], r = side[idx] * hw, f = fwds[idx] * (hw * 0.78f);
+                Color chevCol = new Color(railBright.r, railBright.g, railBright.b, color.a * (secondary ? 0.46f : 0.76f));
+                float cw = secondary ? 0.28f : 0.38f;
+                lines.Line(p - r - f * 0.35f, p + f * 0.65f, cw, chevCol);
+                lines.Line(p + r - f * 0.35f, p + f * 0.65f, cw, chevCol);
+            }
         }
 
         /// <summary>A path through frames up to an index, with a small wings-and-fin mark at its end.</summary>
@@ -1837,7 +1911,7 @@ namespace Ooda.Turn
 
         void Playback()
         {
-            float speed = playbackSpeed * (Keyboard.current != null && Keyboard.current.tabKey.isPressed ? 3f : 1f);
+            float speed = playbackSpeed * PlaySpeedFactor();
             prevPlayT = playT;
             playT = Mathf.Min(playT + Time.deltaTime * speed, turnSec);
             int n = last.FrameCount - 1;
@@ -1848,8 +1922,9 @@ namespace Ooda.Turn
             for (int k = 0; k < views.Length && k < last.frames.Length; k++)
             {
                 if (views[k] == null) continue;
-                bool crashedNow = last.frames[k][now].down && battle.crashed[k] && now == n;
-                views[k].ShowFrame(last.frames[k][i], last.frames[k][i + 1], u, Time.deltaTime, crashedNow);
+                bool alreadyCrashed = k < crashedBefore.Length && crashedBefore[k];
+                bool crashedNow = !alreadyCrashed && last.frames[k][now].down && battle.crashed[k] && now == n;
+                views[k].ShowFrame(last.frames[k][i], last.frames[k][i + 1], u, Time.deltaTime, alreadyCrashed || crashedNow);
             }
             RacksPlayback(last, now);
             FollowWarp(last, i + 1);
@@ -1866,7 +1941,7 @@ namespace Ooda.Turn
                 GlowTracer(tr, ti, now, MagnetTint(tr, AfterBounce(tr, now, TracerColor(tr.owner))));
             }
 
-            // Hits: a flash where they land, and the damage so far shown as smoke
+            // Hits: a flash where they land, micro slow-mo + callout, and the damage so far shown as smoke
             double t0 = last.startTime;
             RicochetSparks(last, t0 + prevPlayT, t0 + playT);
             var sys = (Systems[])systemsBefore.Clone();
@@ -1874,7 +1949,18 @@ namespace Ooda.Turn
             {
                 double ht = h.time - t0;
                 if (ht <= playT && h.target >= 0 && h.target < sys.Length) Battle.Apply(ref sys[h.target], h);
-                if (ht > prevPlayT && ht <= playT) { Flash(UnityFrame.Pos(h.pos), h.downed); PilotsReact(h, h.target >= 0 && h.target < sys.Length && sys[h.target].Lost); }
+                if (ht > prevPlayT && ht <= playT)
+                {
+                    bool killed = h.downed;
+                    Flash(UnityFrame.Pos(h.pos), h.downed);
+                    if (h.downed && h.target >= 0 && h.target < views.Length && views[h.target] != null && h.target < last.frames.Length)
+                    {
+                        Vector3 velMps = UnityFrame.Pos(last.frames[h.target][now].vel);
+                        views[h.target].OnKilled(h, velMps, h.target * 1009 + h.shooter * 37);
+                    }
+                    PilotsReact(h, killed);
+                    OnPlaybackHit(h, killed);
+                }
             }
             UpdateSmoke(sys, last.frames.Select(fr => fr[now].down).ToArray());
             StrikePlayback(t0 + prevPlayT, t0 + playT);
@@ -1905,7 +1991,7 @@ namespace Ooda.Turn
             DrawPath(last.frames[0], upTo, ghostColor * new Color(1, 1, 1, 0.6f), false);
             for (int i = 1; i < last.frames.Length; i++)
             {
-                var col = battle.routes[i] != null ? bomberColor : battle.side[i] != 0 ? projectionColor : wingmanColor;
+                var col = battle.routes[i] != null ? bomberColor : battle.side[i] != battle.side[0] ? projectionColor : wingmanColor;
                 var fr = last.frames[i];
                 if (fr != null && fr.Length > 0 && fr[Mathf.Min(upTo, fr.Length - 1)].cloaked && i < battle.Count && battle.side[i] != battle.side[0]) continue;   // a stealthy enemy leaves no path
                 DrawPath(fr, upTo, col * new Color(1, 1, 1, 0.6f), false);
@@ -1919,7 +2005,7 @@ namespace Ooda.Turn
         {
             shownSys = (Systems[])sys.Clone();
             for (int i = 0; i < battle.Count && i < views.Length; i++)
-                if (views[i] != null) views[i].SetSmoke(down[i] ? 2 : i < sys.Length && sys[i].AnyDamaged && (i != 0 || phase == Phase.Playing) ? 1 : 0);   // no smoke hanging over your own plane while you plan
+                if (views[i] != null) views[i].SetSmoke(views[i].Crashed ? 0 : down[i] ? 2 : i < sys.Length && sys[i].AnyDamaged && (i != 0 || phase == Phase.Playing) ? 1 : 0);   // no smoke on ground wrecks or hanging over your own plane while you plan
         }
 
         readonly List<Vector3> smokePath = new List<Vector3>(32);
@@ -2024,92 +2110,71 @@ namespace Ooda.Turn
             var them = views.Length > focus && views[focus] != null ? views[focus].Model : battle.planes[focus];
             string themName = EnemyName(focus);
 
-            // Left: the player's aircraft
-            // the player's own systems row, unless they're the lamps along the dash; the rows under it close up
-            bool ownRow = !ctl.pictures || ctl.lights.width <= 0;
-            float u = ownRow ? 0 : 20;
-            Rect panel = new Rect(10, 10, 300, 170 - u);
-            guiRects.Add(panel);
-            GUI.Box(panel, GUIContent.none);
-            GUI.Label(new Rect(20, 14, 290, 26), $"{(flight.Count > 1 ? FlightName(0) : DogfightSetup.Short(DogfightSetup.Of(battle.planes[0].numbers)))}   Turn {battle.turn + (phase == Phase.Planning ? 1 : 0)}", title);
-            string extra = me.RocketBurning ? "   ROCKET" : me.brakeOut ? "   BRAKE" : "";
-            GUI.Label(new Rect(20, 42, 290, 22), $"{me.Kias:F0} KIAS   {me.AltFt:F0} ft   {me.g:F1} G{extra}", label);
-            if (ownRow) SystemsRow(new Rect(20, 68, 270, 14), Shown(0), battle.Out(0));
-            Bar(new Rect(20, 88 - u, 270, 14), battle.ammo[0] / battle.combat[0].ammoSec, new Color(0.9f, 0.75f, 0.2f), $"Ammo {battle.ammo[0]:F1} s  Missiles {battle.missiles[0]}  Flares {battle.flares[0]}");
-            Vec3d los = them.state.pos - me.state.pos;
-            double range = los.Length;
-            double ata = Envelope.Angle(me.Forward, los) * 180 / Math.PI;
-            double aa = Envelope.Angle(them.Forward, los) * 180 / Math.PI;
-            GUI.Label(new Rect(20, 108 - u, 290, 22), $"{themName} {range:F0} ft, {ata:F0}° off your nose", label);
-            GUI.Label(new Rect(20, 128 - u, 290, 22), $"You are {aa:F0}° off its tail ({(aa < 45 ? "behind" : aa > 135 ? "in front" : "beside")})", label);
-            SystemsRow(new Rect(20, 152 - u, 270, 14), Shown(focus), battle.Out(focus), themName);
-            if (HasBombers)
-            {
-                var bi = Enumerable.Range(0, battle.Count).Where(i => battle.routes[i] != null).ToList();
-                int ours = 0, theirs = 0, oursAll = 0, theirsAll = 0;
-                for (int i = 0; i < battle.Count; i++)
-                {
-                    if (battle.routes[i] != null) continue;
-                    if (battle.side[i] == 0) { oursAll++; if (!battle.Out(i)) ours++; } else { theirsAll++; if (!battle.Out(i)) theirs++; }
-                }
-                float bh = 48 + 20 * bi.Count;
-                Rect bp = new Rect(10, 184 - u, 300, bh);
-                guiRects.Add(bp);
-                GUI.Box(bp, GUIContent.none);
-                var lead = bi.FirstOrDefault(i => !battle.Out(i));
-                var route = battle.routes[lead];
-                string togo = route.Done ? "through" : $"waypoint {route.next} of {route.points.Length - 1}";
-                GUI.Label(new Rect(20, 188 - u, 290, 22), $"P-51s {ours}/{oursAll}   Bf 109s {theirs}/{theirsAll}   {togo}", label);
-                for (int k = 0; k < bi.Count; k++)
-                    SystemsRow(new Rect(20, 214 - u + 20 * k, 270, 14), Shown(bi[k]), battle.Out(bi[k]), $"B-17 {k + 1}");
-                helpTop = 184 - u + bh + 6;
-            }
-            else helpTop = 190 - u;
-            StrikePanel(sw);
-            BombSightPanel(sw);
-
-            // Right: buttons
-            float bx = sw - 190, by = 10;
-            Rect buttons = new Rect(bx - 10, 0, 200, 452);
-            guiRects.Add(buttons);
             bool planning = phase == Phase.Planning;
-            GUI.enabled = planning;
-            if (GUI.Button(new Rect(bx, by, 180, 44), phase == Phase.Thinking ? (netWaiting ? $"Waiting for {Friend}..." : "Pilots thinking...") : "Fly turn  (Enter)")) Commit();
-            GUI.enabled = true;
-            by += 52;
-            GUI.enabled = last != null && phase != Phase.Playing;
-            if (GUI.Button(new Rect(bx, by, 180, 30), "Replay last turn  (R)")) Replay();
-            GUI.enabled = true;
-            by += 36;
-            if (GUI.Button(new Rect(bx, by, 180, 30), !showProjection ? "Projection: off  (P)" : PredictorOn ? "Projection: on  (P)" : "Projection: no predictor")) { showProjection = !showProjection; }
-            by += 36;
-            if (GUI.Button(new Rect(bx, by, 180, 30), $"View: {(view != null ? view.focus.ToString() : "-")}  (V)") && view != null) view.NextFocus();
-            by += 36;
-            CameraButtons(bx, by);
-            by += 36;
-            GUI.enabled = net == null || net.IsHost;
-            if (GUI.Button(new Rect(bx, by, 180, 30), "Restart  (Backspace)")) Restart();
-            GUI.enabled = true;
-            by += 36;
-            if (GUI.Button(new Rect(bx, by, 180, 30), $"Mission: {MissionName}  (M)")) SwitchMission();
-            by += 36;
-            var oodaStyle = ooda ? Derive(GUI.skin.button, "ooda") : GUI.skin.button;
-            if (ooda) { oodaStyle.fontStyle = FontStyle.Bold; oodaStyle.normal.textColor = oodaStyle.hover.textColor = new Color(1f, 0.85f, 0.2f); }
-            if (GUI.Button(new Rect(bx, by, 180, 30), ooda ? $"OODA: {turnSec:0.#} s turns  (O)" : "OODA  (O)", oodaStyle)) SwitchOoda();
-            by += 36;
-            if (GUI.Button(new Rect(bx, by, 180, 30), showHelp ? "Hide help  (H)" : "Help  (H)")) { showHelp = !showHelp; if (!tutorial) Ooda.App.Progress.HelpOpen = showHelp; }
-            by += 36;
-            if (GUI.Button(new Rect(bx, by, 180, 30), "Menu  (Esc)")) OpenMenu(true);
+            // Smoothly fade the planning HUD & cockpit out during the 3-second playback so the player watches pure cinema
+            Color prevGuiColor = GUI.color;
+            if (hudAlpha > 0.01f)
+            {
+                GUI.color = new Color(prevGuiColor.r, prevGuiColor.g, prevGuiColor.b, prevGuiColor.a * hudAlpha);
 
-            DrawGauge(sw, sh);
-            RosterGUI(sw);
-            OrdersGUI(sw);
-            UnplannedGUI(sw, sh);
-            if (planning) PlanningPanel(sw, sh);
-            else if (phase == Phase.Playing && ctl.pictures) PlaybackPanel();
-            DogfightGUI(sw, sh);
-            TutorialGUI(sw, sh);
-            if (phase == Phase.Playing) GUI.Label(new Rect(0, ctl.stickTop - 30, sw, 30), $"Turn playing  {playT:F1} / {turnSec:F0} s   (hold Tab to speed up)", Centred(label, "playing", 0));
+                // Left: Unified Energy Duel Telemetry Card
+                float leftBottom = DrawChessTelemetry(me, them, themName);
+                if (HasBombers)
+                {
+                    var bi = Enumerable.Range(0, battle.Count).Where(i => battle.routes[i] != null).ToList();
+                    int ours = 0, theirs = 0, oursAll = 0, theirsAll = 0;
+                    for (int i = 0; i < battle.Count; i++)
+                    {
+                        if (battle.routes[i] != null) continue;
+                        if (battle.side[i] == 0) { oursAll++; if (!battle.Out(i)) ours++; } else { theirsAll++; if (!battle.Out(i)) theirs++; }
+                    }
+                    float bh = 48 + 20 * bi.Count;
+                    Rect bp = new Rect(10, leftBottom, 344, bh);
+                    guiRects.Add(bp);
+                    DrawChessCard(bp);
+                    var lead = bi.FirstOrDefault(i => !battle.Out(i));
+                    var route = battle.routes[lead];
+                    string togo = route.Done ? "through" : $"waypoint {route.next} of {route.points.Length - 1}";
+                    GUI.Label(new Rect(20, leftBottom + 4, 324, 22), $"P-51s {ours}/{oursAll}   Bf 109s {theirs}/{theirsAll}   {togo}", label);
+                    for (int k = 0; k < bi.Count; k++)
+                        SystemsRow(new Rect(20, leftBottom + 30 + 20 * k, 320, 14), Shown(bi[k]), battle.Out(bi[k]), $"B-17 {k + 1}");
+                    helpTop = leftBottom + bh + 6;
+                }
+                else helpTop = leftBottom;
+                StrikePanel(sw);
+                BombSightPanel(sw);
+
+                DrawGauge(sw, sh);
+                DrawStreamlinedActions(sw, sh);
+                RosterGUI(sw);
+                OrdersGUI(sw);
+                UnplannedGUI(sw, sh);
+                if (planning) PlanningPanel(sw, sh);
+                else if (phase == Phase.Playing && ctl.pictures) PlaybackPanel();
+                DogfightGUI(sw, sh);
+                DrawStickStatusBadge(sw);
+                DrawThreatBadgeGUI();
+                TutorialGUI(sw, sh);
+
+                GUI.color = prevGuiColor;
+            }
+            else
+            {
+                // Still keep layout fresh even while completely faded out during playback
+                ctl = LayoutControls(sw, sh, gauge != null && gauge.StickTexture != null, gauge != null && gauge.PedalsTexture != null);
+            }
+
+            // Always-crisp cinematic playback elements: subtle progress bar + live hit/kill callouts
+            if (phase == Phase.Playing)
+            {
+                DrawPlaybackCallouts(sw, sh);
+                float pbW = 360f, pbX = (sw - pbW) / 2f, pbY = sh - 46f;
+                Fill(new Rect(pbX, pbY + 22f, pbW, 6f), new Color(0f, 0f, 0f, 0.55f));
+                Fill(new Rect(pbX + 1f, pbY + 23f, (pbW - 2f) * Mathf.Clamp01(playT / Mathf.Max(0.1f, turnSec)), 4f), ChessGold);
+                Shadow(new Rect(pbX - 40f, pbY - 2f, pbW + 80f, 22f), $"PLAYING  {playT:F1} / {turnSec:F0} s   ·   Hold Tab to fast-forward", Centred(small, "playing", 0));
+            }
+            DrawTurnDebrief(sw);
+
             var warn = Derive(big, "warn"); warn.fontSize = 26;
             warn.normal.textColor = overpullColor;
             bool wingWarning = warning != null && (warning.StartsWith("OVERPULL") || warning.StartsWith("SPINNING"));
@@ -2129,7 +2194,7 @@ namespace Ooda.Turn
                 float underH = under.Contains("\n") ? 52 : 30;
                 var underStyle = Centred(label, "under", 17);
                 float underW = Mathf.Min(sw - 40, underStyle.CalcSize(new GUIContent(under)).x + 48);
-                GUI.Box(new Rect((sw - underW) / 2, sh * 0.3f + 46, underW, underH + 8), GUIContent.none);   // dark glass: the text sits over smoke and sky
+                DrawChessCard(new Rect((sw - underW) / 2, sh * 0.3f + 46, underW, underH + 8));
                 GUI.Label(new Rect(0, sh * 0.3f + 50, sw, underH), under, underStyle);
                 bool was = GUI.enabled;
                 EndButtons(sw, sh * 0.3f + 62 + underH);
@@ -2138,12 +2203,14 @@ namespace Ooda.Turn
             if (notice != null && Time.time < noticeUntil)
                 GUI.Label(new Rect(0, sh * 0.22f, sw, 30), notice, Centred(label, "notice", 18));
             NetGUI(sw, label);
+            float hudY = DrawInitiativeBarGUI(sw);
+            DrawWhatIfAndTimerGUI(sw, hudY);
             // the first two turns of a fight, with the help closed: the one thing to do, and where the rest is
-            if (!showHelp && !tutorial && !bot && planning && battle.turn < 2 && warning == null)
+            if (!showHelp && !tutorial && !bot && !InitiativeOn && !WhatIfMode && planning && battle.turn < 2 && warning == null)
             {
-                Rect hint = new Rect((sw - 860) / 2, sh * 0.16f, 860, 34);
-                GUI.Box(hint, GUIContent.none);   // a dark glass behind it, to read over sky and snow
-                GUI.Label(hint, "Drag the stick to aim where your nose points, then Fly turn (Enter).  H shows every control.", Centred(label, "hint", 17));
+                Rect hint = new Rect((sw - 820) / 2, sh * 0.14f, 820, 34);
+                DrawChessCard(hint);
+                GUI.Label(hint, "Drag the stick to plan your turn, then hit FLY TURN (Enter).  Esc opens the Tactical Menu.", Centred(label, "hint", 16));
             }
 
             if (showHelp)
@@ -2178,7 +2245,7 @@ namespace Ooda.Turn
                 float th = helpStyle.CalcHeight(new GUIContent(helpText), 425);
                 float ph = Mathf.Clamp(leftTop - hy, 80f, th + 12);
                 Rect help = new Rect(10, hy, 440, ph);
-                GUI.Box(help, GUIContent.none);
+                DrawChessCard(help);
                 guiRects.Add(help);
                 if (th + 12 <= ph) GUI.Label(new Rect(20, hy + 6, 425, th), helpText, helpStyle);
                 else
@@ -2239,7 +2306,7 @@ namespace Ooda.Turn
         {
             const float H = 196;
             Rect panel = new Rect(px - 10, py - 10, pw + 20, H);
-            GUI.Box(panel, GUIContent.none);
+            DrawChessCard(panel);
             guiRects.Add(panel);
             var m = battle.planes[0];
             var n = m.numbers;
@@ -2420,7 +2487,7 @@ namespace Ooda.Turn
         static void Fill(Rect r, Color c)
         {
             if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
-            var old = GUI.color; GUI.color = c; GUI.DrawTexture(r, white); GUI.color = old;
+            var old = GUI.color; c.a *= old.a; GUI.color = c; GUI.DrawTexture(r, white); GUI.color = old;
         }
 
         // ---------- the hazards in the planning view ----------

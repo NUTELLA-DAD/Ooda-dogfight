@@ -124,15 +124,31 @@ Shader "Ooda/ToonLandModel"
                     half rock = saturate(max(steep, grey) * (1 - green));
                     half sand = (1 - green) * (1 - rock);
                     // red rock: broad warped strata a tone apart down the cliffs, like the Alps' painted rock
-                    float strata = frac(p.y / 26 + n * 0.9 + LandNoise(p.xz / 340) * 1.6);
+                    float strata = frac((p.y + (p.x * 0.16 - p.z * 0.12) * _ToonGhibli) / lerp(26.0, 52.0, _ToonGhibli) + n * 0.9 + LandNoise(p.xz / 340) * 1.6);
                     half band = strata < 0.34 ? 0.89 : strata < 0.62 ? 1.0 : 1.09;
                     vc *= lerp(1, band, red * steep * max(ground, stone));
                     // (no branch on ground: the derivatives below need every pixel)
                     // (the meadow at 0.45 of the Alps' strength: this ground already has its two tones by patch, and the full
                     // dabs on top of them read as camouflage from the air)
                     half3 painted = PaintGround(vc, p, green * ground, 0, rock * ground, 0, sand * ground);
-                    half3 calm = vc * lerp(half3(1, 1, 1), half3(0.90, 0.95, 0.84), green * ground * _ToonPaintOn());
+                    half3 calmTint = lerp(half3(0.90, 0.95, 0.84), half3(0.66, 0.79, 0.88), _ToonGhibli);
+                    half3 calm = vc * lerp(half3(1, 1, 1), calmTint, green * ground * _ToonPaintOn());
+                    if (_ToonGhibli > 0.5)
+                    {
+                        // deep Kazuo Oga coastal viridian-emerald meadow shift on harbour and eastland hillsides
+                        half lime = saturate((calm.g - calm.b) * 1.45);
+                        half3 viridian = half3(calm.r * 0.80, calm.g * 0.89, calm.b * 1.28 + calm.g * 0.11);
+                        calm = lerp(calm, viridian, green * ground * lime * 0.68);
+                    }
                     vc = lerp(painted, calm, 0.55 * green);
+                    // broad painterly rock planes on Eastland & Volcano Isle basalt/limestone slopes (no periodic zebra lines)
+                    if (_ToonGhibli > 0.5)
+                    {
+                        float cliffVar = LandNoise2(float2(p.x * 0.68 + p.z * 0.73, p.y * 0.95) / 280.0) * 0.62
+                                       + LandNoise2(float2(p.x * 0.52 - p.z * 0.85, p.y * 1.25) / 105.0) * 0.38;
+                        half3 cliffCol = vc * lerp(half3(0.80, 0.86, 1.02), half3(1.10, 1.06, 0.99), smoothstep(0.28, 0.72, cliffVar));
+                        vc = lerp(vc, cliffCol, rock * (1 - red) * ground * 0.90);
+                    }
                     // sand: the wind's ripples, long thin wavering lines across the wind, shown close to
                     float pxm = max(length(ddx(p)), length(ddy(p)));
                     float across = dot(p.xz, float2(0.8, 0.6)) + (LandNoise(p.xz / 55) - 0.5) * 34;
@@ -147,25 +163,42 @@ Shader "Ooda/ToonLandModel"
                 }
                 float up = N.y + (n - 0.5) * 0.18;
 
-                // rock: two tones in strata, warped by the noise so the lines wander like a painted cliff
+                // rock: matched to ToonTerrain's exact painterly slate-granite & warm pearl-limestone planes (zero zebra stripes)
                 float strata = frac(p.y / _Strata + n * 1.7 + LandNoise(p.xz / (_Patch * 4)) * 2.3);
-                half3 col = lerp(_RockA.rgb, _RockB.rgb, step(0.55, strata));
+                float rockBroad = LandNoise2(float2(p.x * 0.68 + p.z * 0.73, p.y * 0.95) / 360.0);
+                float rockMid   = LandNoise2(float2(p.x * 0.52 - p.z * 0.85, p.y * 1.15) / 145.0);
+                float rockFine  = LandNoise2(float2(p.x * 0.82 - p.z * 0.57, p.y * 1.35) / 58.0);
+                float rockTone  = rockBroad * 0.55 + rockMid * 0.30 + rockFine * 0.15;
+                half3 rockA = lerp(_RockA.rgb, half3(0.41, 0.45, 0.56), _ToonGhibli);
+                half3 rockMidCol = half3(0.55, 0.56, 0.60);
+                half3 rockB = lerp(_RockB.rgb, half3(0.66, 0.64, 0.61), _ToonGhibli);
+                half3 col = lerp(rockA, rockB, step(0.55, strata));
+                if (_ToonGhibli > 0.5)
+                {
+                    col = lerp(rockA, rockMidCol, smoothstep(0.28, 0.56, rockTone));
+                    col = lerp(col, rockB, smoothstep(0.56, 0.80, rockTone));
+                }
 
-                // grass on the gentle faces low down, in two tones by patch
-                half grass = smoothstep(_GrassSlope - 0.04, _GrassSlope + 0.04, up) * (1 - smoothstep(_GrassHigh - 80, _GrassHigh + 80, p.y + (n - 0.5) * 160));
-                col = lerp(col, lerp(_GrassA.rgb, _GrassB.rgb, step(0.5, n)), grass);
+                // grass on the gentle faces low down, in two calm viridian tones matching the valley meadows
+                half grass = smoothstep(_GrassSlope - 0.04, _GrassSlope + 0.04, up) * (1 - smoothstep(_GrassHigh - 100, _GrassHigh + 100, p.y + (n - 0.5) * 180));
+                half3 grassA = lerp(_GrassA.rgb, half3(0.26, 0.47, 0.31), _ToonGhibli);
+                half3 grassB = lerp(_GrassB.rgb, half3(0.33, 0.55, 0.34), _ToonGhibli);
+                col = lerp(col, lerp(grassA, grassB, step(0.5, n)), grass);
 
-                // snow on the faces that look up: only the flattest at the snow line, nearly all of them high up
-                float high = saturate((p.y + (n - 0.5) * 220 - _SnowLow) / max(_SnowHigh - _SnowLow, 1));
-                float need = lerp(1.08, 0.36, high);
-                half snow = smoothstep(need - 0.03, need + 0.03, up);
-                // and where the Hi3D model has its own snow painted (its white: only the colour's floor is read, not
-                // its painted light), so each peak keeps the artist's snowfields, drawn in the flat toon snow
+                // snow strictly above the alpine snow line: matches ToonTerrain's exact elevation curve
+                float snowAlt = p.y + (LandNoise2(p.xz / 240.0) - 0.5) * 280.0 + (rockMid - 0.5) * 140.0;
+                float high = saturate((snowAlt - _SnowLow) / max(_SnowHigh - _SnowLow, 1));
+                float need = lerp(0.86, 0.34, high);
+                half snow = smoothstep(need - 0.05, need + 0.05, up) * smoothstep(_SnowLow - 120.0, _SnowLow + 140.0, snowAlt);
+                // gate the model's baked snow texture by world altitude so snowfields only appear above the real snowline
                 half3 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
-                snow = max(snow, _TexSnow * smoothstep(0.58, 0.70, min(tex.r, min(tex.g, tex.b))));
-                col = lerp(col, _Snow.rgb, snow);
-                // the same painted dabs and tufts as the ground (ToonPaint.hlsl), so a grass hill is not a flat green cone
-                col = PaintGround(col, p, grass * (1 - snow), 0, 0, snow, 0);
+                float texSnowGate = smoothstep(_SnowLow - 120.0, _SnowLow + 220.0, snowAlt);
+                snow = max(snow, _TexSnow * texSnowGate * smoothstep(0.58, 0.70, min(tex.r, min(tex.g, tex.b))));
+                // keep sunlit snow gently below white clip so mountain ridges retain sculpted facets in direct sun
+                half3 snowCol = lerp(_Snow.rgb, half3(0.82, 0.86, 0.93), _ToonGhibli);
+                col = lerp(col, snowCol, snow);
+                // painted gouache dabs and rock planes (ToonPaint.hlsl), so peaks and ridges read like one painted backdrop
+                col = PaintGround(col, p, grass * (1 - snow), 0, (1 - grass) * (1 - snow) * _ToonGhibli, snow, 0);
 
                 half3 lit = ToonLandLight(col, p, N);
                 if (AnyIsNaN(lit) || AnyIsInf(lit)) lit = col * 0.6;

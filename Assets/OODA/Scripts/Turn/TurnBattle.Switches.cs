@@ -15,10 +15,10 @@ namespace Ooda.Turn
     {
         enum SwitchKind { Toggle, Push, Guarded }
 
-        static readonly Color SwPlate = new Color(0.11f, 0.13f, 0.12f, 0.94f), SwEdge = new Color(0.36f, 0.4f, 0.36f, 1f),
-                              SwMetal = new Color(0.8f, 0.82f, 0.84f, 1f), SwShade = new Color(0.42f, 0.44f, 0.46f, 1f),
-                              SwHole = new Color(0.03f, 0.03f, 0.03f, 1f), SwLampOff = new Color(0.2f, 0.2f, 0.17f, 1f),
-                              SwText = new Color(0.93f, 0.91f, 0.8f, 1f), SwGuard = new Color(0.78f, 0.1f, 0.08f, 1f);
+        static readonly Color SwPlate = new Color(0.10f, 0.12f, 0.08f, 0.94f), SwEdge = new Color(0.66f, 0.60f, 0.42f, 0.85f),
+                              SwMetal = new Color(0.84f, 0.82f, 0.76f, 1f), SwShade = new Color(0.42f, 0.41f, 0.36f, 1f),
+                              SwHole = new Color(0.03f, 0.04f, 0.02f, 1f), SwLampOff = new Color(0.20f, 0.20f, 0.15f, 1f),
+                              SwText = new Color(0.95f, 0.91f, 0.78f, 1f), SwGuard = new Color(0.82f, 0.16f, 0.12f, 1f);
         const float SwitchH = 58, SwitchGap = 6, SwitchMaxW = 66;
         GUIStyle swName, swKey;
 
@@ -142,12 +142,13 @@ namespace Ooda.Turn
         /// <summary>The weapon switches, in the corner past the gun MFD: flare hold and the specials (Arcade). IR, the funnel, the ring and the timeline are the MFD's buttons.</summary>
         void WeaponSwitches(float x, float y, float w)
         {
-            var row = new List<SwitchSpec>
-            {
-                Sw(battle.combat[0].chaff > 0 ? "CM HOLD" : "FLR HOLD", battle.combat[0].chaff > 0 ? $"3  ({battle.flares[0]}/{battle.chaff[0]})" : $"3  ({battle.flares[0]})",
-                   plan.holdFlares, battle.flares[0] + battle.chaff[0] > 0, LampAmber, ToggleFlares),
-            };
             var load = battle.combat[0];
+            var row = new List<SwitchSpec>();
+            if (load.flares > 0 || load.chaff > 0)
+            {
+                row.Add(Sw(load.chaff > 0 ? "CM HOLD" : "FLR HOLD", load.chaff > 0 ? $"3  ({battle.flares[0]}/{battle.chaff[0]})" : $"3  ({battle.flares[0]})",
+                           plan.holdFlares, battle.flares[0] + battle.chaff[0] > 0, LampAmber, ToggleFlares));
+            }
             // the bomb release on a bomber you are the bombardier of (TurnBattle.Bombs.cs)
             if (load.bombSticks > 0 && battle.strike != null)
                 row.Add(Sw("BOMBS", $"Ins  ({battle.strike.SticksLeft(battle, 0) * load.bombsPerStick})", plan.bomb, plan.bomb || BombardierMine, bombColor, ToggleBombs));

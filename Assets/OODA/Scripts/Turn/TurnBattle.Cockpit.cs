@@ -116,7 +116,7 @@ namespace Ooda.Turn
                 float k = 1 - Mathf.Exp(-8f * Time.unscaledDeltaTime);
                 shownKias = Mathf.Lerp(shownKias, kias, k); shownAlt = Mathf.Lerp(shownAlt, alt, k); shownG = Mathf.Lerp(shownG, g, k);
             }
-            AirspeedDial(ctl.asi, shownKias);
+            AirspeedDial(ctl.asi, shownKias, (float)m.numbers.CornerKias);
             AltimeterDial(ctl.alt, shownAlt);
             GDial(ctl.gmeter, shownG, (float)m.numbers.maxG);
             if (ctl.attitude.width > 0)
@@ -262,15 +262,23 @@ namespace Ooda.Turn
             GUI.Label(new Rect(d.x, c.y - rad * 0.36f - 6, d.width, 12), unit != null ? $"{name} {unit}" : name, dialName);
         }
 
-        static readonly Color DialWhite = new Color(0.95f, 0.95f, 0.9f), DialRed = new Color(1f, 0.25f, 0.2f), DialAmber = new Color(1f, 0.75f, 0.2f);
+        static readonly Color DialWhite = new Color(0.95f, 0.95f, 0.9f), DialRed = new Color(1f, 0.25f, 0.2f),
+                              DialAmber = new Color(1f, 0.75f, 0.2f), DialCorner = new Color(0.28f, 0.95f, 0.45f);
 
-        /// <summary>Airspeed: 0 to 500 kt once round, clockwise from the top; a tick each 25 kt, a number each 100.</summary>
-        void AirspeedDial(Rect d, float kias)
+        /// <summary>Airspeed: 0 to 500 kt once round, clockwise from the top; a tick each 25 kt, a number each 100, and a green corner-speed marker.</summary>
+        void AirspeedDial(Rect d, float kias, float cornerKias)
         {
             DialFace(d, "KT", "x10", out var c, out float r);
             float A(float kt) => Mathf.Clamp(kt, 0, 500) / 500f * 340f;
             for (int kt = 0; kt <= 500; kt += 25)
                 Spoke(c, A(kt), r * (kt % 100 == 0 ? 0.78f : 0.86f), r * 0.98f, kt % 100 == 0 ? 2f : 1f, DialWhite);
+            // Corner-speed sweet spot: a bright green arc (±20 kt) and bold tick at the fighter's exact corner speed
+            if (cornerKias > 40f && cornerKias < 490f)
+            {
+                for (float kt = Mathf.Max(0, cornerKias - 20f); kt <= Mathf.Min(500, cornerKias + 20f); kt += 5f)
+                    Spoke(c, A(kt), r * 0.90f, r * 0.98f, 2f, new Color(DialCorner.r, DialCorner.g, DialCorner.b, 0.65f));
+                Spoke(c, A(cornerKias), r * 0.72f, r * 1.00f, 3f, DialCorner);
+            }
             if (r > 34) for (int kt = 0; kt < 500; kt += 100) DialNumber(c, A(kt), r * 0.6f, (kt / 10).ToString());
             Spoke(c, A(kias), -r * 0.12f, r * 0.9f, 2.5f, DialAmber);
             Fill(new Rect(c.x - 3, c.y - 3, 6, 6), Color.black);

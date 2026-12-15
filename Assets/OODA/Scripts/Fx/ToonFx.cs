@@ -79,7 +79,7 @@ namespace Ooda.Fx
         struct Shard { public Vector3 P, V; public float T0, Life, Spin, Len, Thick, Rot0; public Color C; public bool On; }
         enum FK : byte { Blast, Hit }
         struct Flash { public Vector3 P, D; public float T0, S; public int Seed; public FK K; public bool Ground, On; }
-        struct Column { public Vector3 P; public float T0, Until, Last, S; public int Seed; public bool On; }
+        struct Column { public Vector3 P; public float T0, Until, Last, S; public int Seed; public bool Fire, On; }
 
         readonly Puff[] puffs = new Puff[MaxPuffs];
         readonly Shard[] shards = new Shard[MaxShards];
@@ -228,20 +228,20 @@ namespace Ooda.Fx
         }
 
         /// <summary>
-        /// A dark column of smoke rising from p for a while (a wreck, a bombed target), with fire at its foot while it
-        /// burns. s: its size (1 is a small wreck's; a factory's is 10 or more). seconds &lt; 0: until cleared.
+        /// A dark column of smoke rising from p for a while (a wreck, a bombed target), optionally with fire at its foot
+        /// while it burns. s: its size (1 is a small wreck's; a factory's is 10 or more). seconds &lt; 0: until cleared.
         /// </summary>
-        public void SmokeColumn(Vector3 p, float s, float seconds, float? t0 = null)
+        public void SmokeColumn(Vector3 p, float s, float seconds, float? t0 = null, bool fire = true)
         {
             float t = t0 ?? Now;
             for (int i = 0; i < MaxColumns; i++)   // (a second hit by an old one renews it)
             {
                 ref var q = ref columns[i];
-                if (q.On && (q.P - p).sqrMagnitude < 4f * s * s) { q.Until = seconds < 0 ? float.MaxValue : Mathf.Max(q.Until, t + seconds); q.S = Mathf.Max(q.S, s); return; }
+                if (q.On && (q.P - p).sqrMagnitude < 4f * s * s) { q.Until = seconds < 0 ? float.MaxValue : Mathf.Max(q.Until, t + seconds); q.S = Mathf.Max(q.S, s); q.Fire |= fire; return; }
             }
             ref var c = ref columns[nextColumn];
             nextColumn = (nextColumn + 1) % MaxColumns;
-            c = new Column { P = p, S = s, T0 = t, Until = seconds < 0 ? float.MaxValue : t + seconds, Last = t, Seed = Seed(p, t), On = true };
+            c = new Column { P = p, S = s, T0 = t, Until = seconds < 0 ? float.MaxValue : t + seconds, Last = t, Seed = Seed(p, t), Fire = fire, On = true };
         }
 
         // ---------------------------------------------------------------------------------------------------------
@@ -786,7 +786,7 @@ namespace Ooda.Fx
                 if (now > q.Until + 12f) { q.On = false; continue; }
                 float s = q.S, life = Mathf.Min(7f, 2.8f * Mathf.Sqrt(s));
                 if (now < q.T0 + 0.5f) { q.Last = now; continue; }   // (the blast's own plume first)
-                if (now <= q.Until) FootFire(q.P + Vector3.up * 0.3f * s, s, q.Seed, now);
+                if (q.Fire && now <= q.Until) FootFire(q.P + Vector3.up * 0.3f * s, s, q.Seed, now);
                 // every puff due since the last frame (a shot's first frame back-fills the column already risen)
                 float from = Mathf.Max(q.Last, q.T0 + 0.5f, now - life);
                 int k0 = Mathf.CeilToInt(from / Every), k1 = Mathf.FloorToInt(Mathf.Min(now, q.Until) / Every);

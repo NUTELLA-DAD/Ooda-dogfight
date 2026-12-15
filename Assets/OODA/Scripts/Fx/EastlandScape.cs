@@ -109,20 +109,34 @@ namespace Ooda.Fx
                 float tone = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.35f, 0.65f, (float)Eastland.Noise(x / 230 + 4.4, z / 230 + 2.9)));
                 meadow = Color.Lerp(meadow, Color.Lerp(AlpsGrassDark, AlpsGrassLight, tone), Mathf.SmoothStep(0, 1, seam));
             }
-            // off the main island: the volcano's ash and basalt over a green skirt, the islets' grass, their rock where steep
+            // off the main island: the volcano's dramatic basalt/obsidian cone, amber crater rim, emerald skirt and bright beaches
             if (Island.MainCoastM(x, z) > 500)
             {
-                Color isle = Color.Lerp(IsleGrass, meadow, 0.4f);
+                float islePatch = (float)Eastland.Noise(x / 160 + 2.7, z / 160 + 6.4);
+                Color isle = Color.Lerp(Hex(0x3b7b43), Hex(0x55964e), islePatch);
                 double vx = x - Island.VolcanoX, vz = z - Island.VolcanoZ, vr = System.Math.Sqrt(vx * vx + vz * vz);
-                if (vr < Island.VolcanoRadiusM * 1.3)
+                if (vr < Island.VolcanoRadiusM * 1.35)
                 {
-                    float up = Mathf.InverseLerp(40f, (float)Island.VolcanoTopM, h);
-                    isle = Color.Lerp(isle, Color.Lerp(Ash, Basalt, (float)Eastland.Noise(x / 90 + 3.1, z / 90 + 1.7)), Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.17f, 0.25f, up + ((float)Eastland.Noise(x / 150 + 8.3, z / 150 + 2.6) - 0.5f) * 0.16f)));   // (a wandering edge a few vertices wide, not a blur down half the cone)
-                    if (Island.InCrater(x, z)) isle = Lava;
+                    float up = Mathf.InverseLerp(32f, (float)Island.VolcanoTopM, h);
+                    float ridge = (float)Eastland.Noise(x / 85 + 3.1, z / 85 + 1.7);
+                    float slopeDark = Mathf.InverseLerp(0.95f, 0.72f, n.y);
+                    Color basaltDark = Color.Lerp(Hex(0x3a373d), Hex(0x544e52), ridge);
+                    Color ashWarm = Color.Lerp(Hex(0x635954), Hex(0x78695c), ridge);
+                    Color rock = Color.Lerp(ashWarm, basaltDark, Mathf.Clamp01(0.45f + slopeDark * 0.55f));
+                    // warm rust-amber volcanic rock near the upper caldera rim
+                    float rimBand = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.76f, 0.96f, up));
+                    rock = Color.Lerp(rock, Hex(0x7d4c36), rimBand * 0.45f);
+                    float rockEdge = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.14f, 0.24f, up + ((float)Eastland.Noise(x / 150 + 8.3, z / 150 + 2.6) - 0.5f) * 0.14f));
+                    isle = Color.Lerp(isle, rock, rockEdge);
+                    if (Island.InCrater(x, z))
+                    {
+                        float core = Mathf.Clamp01(1f - (float)(vr / (Island.CraterRadiusM * 0.8)));
+                        isle = Color.Lerp(Lava, Hex(0xffcf48), core * core * 0.75f);
+                    }
                 }
-                else if (n.y < 0.9f) isle = Color.Lerp(isle, SeaRock, Mathf.InverseLerp(0.9f, 0.75f, n.y));
-                if (h < 2.5f) isle = Color.Lerp(Shore, isle, Mathf.InverseLerp(1.2f, 2.5f, h));
-                if (h < 0.3f) isle = Color.Lerp(Shore, SeaBed * 0.8f, Mathf.InverseLerp(0.3f, -30f, h));
+                else if (n.y < 0.91f) isle = Color.Lerp(isle, SeaRock, Mathf.InverseLerp(0.91f, 0.72f, n.y));
+                if (h < 4.5f) isle = Color.Lerp(Shore, isle, Mathf.InverseLerp(1.5f, 4.5f, h));
+                if (h < 0.4f) isle = Color.Lerp(Shore, SeaBed * 0.85f, Mathf.InverseLerp(0.4f, -30f, h));
                 return Land(isle);
             }
             float dw = (float)Eastland.DesertWeight(x, z), v = (float)Eastland.ValleyWeight(x, z);

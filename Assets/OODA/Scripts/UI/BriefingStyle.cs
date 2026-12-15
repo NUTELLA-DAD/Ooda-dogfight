@@ -3,21 +3,21 @@ using UnityEngine;
 namespace Ooda.UI
 {
     /// <summary>
-    /// The one look for every screen's text: green monospaced type on dark olive panels, like a typed mission briefing,
-    /// with a stencil face for the big headings. Call <see cref="Use"/> first thing in an OnGUI and every label, button,
-    /// box and toggle drawn after it (and every GUIStyle made from GUI.skin) takes the look.
-    /// The fonts are Share Tech Mono and Stardos Stencil (SIL Open Font License, see Resources/Fonts).
+    /// Unified tactical aviation UI theme for every screen (Title, Online Lobby, Dogfight Setup, Loadouts,
+    /// Mission Select, Pause Menu, Help, and In-Battle overlays): warm obsidian-olive glass panels, brushed brass
+    /// beveled rims, crisp warm-cream typography, and aviation gold highlights matching the TurnBattle Chess HUD.
+    /// Fonts: Share Tech Mono and Stardos Stencil (SIL Open Font License, Resources/Fonts).
     /// </summary>
     public static class BriefingStyle
     {
-        /// <summary>The briefing green for ordinary text.</summary>
-        public static readonly Color Green = new Color(0.55f, 1f, 0.55f);
-        /// <summary>A brighter green, for headings and the pressed or hovered button.</summary>
-        public static readonly Color BrightGreen = new Color(0.75f, 1f, 0.7f);
-        /// <summary>A dimmer green, for the less important lines.</summary>
-        public static readonly Color DimGreen = new Color(0.4f, 0.75f, 0.4f);
-        /// <summary>The amber of a picked option.</summary>
-        public static readonly Color Amber = new Color(1f, 0.85f, 0.2f);
+        /// <summary>Primary warm-cream body text color.</summary>
+        public static readonly Color Green = new Color(0.93f, 0.90f, 0.80f);
+        /// <summary>Bright ivory-gold highlight for headings and hovered/active controls.</summary>
+        public static readonly Color BrightGreen = new Color(1.00f, 0.94f, 0.76f);
+        /// <summary>Muted olive-sage secondary text color for captions and sub-labels.</summary>
+        public static readonly Color DimGreen = new Color(0.70f, 0.73f, 0.65f);
+        /// <summary>Aviation gold for selected options, titles, and primary badges.</summary>
+        public static readonly Color Amber = new Color(0.98f, 0.78f, 0.22f);
 
         /// <summary>The text size for styles that don't set one.</summary>
         public const int DefaultSize = 13;
@@ -30,18 +30,18 @@ namespace Ooda.UI
         /// <summary>The stencil heading face.</summary>
         public static Font Stencil => stencil != null ? stencil : stencil = Resources.Load<Font>("Fonts/StardosStencil-Bold");
 
-        /// <summary>Sets GUI.skin to the briefing skin. Only call it inside OnGUI.</summary>
+        /// <summary>Sets GUI.skin to the unified tactical skin. Only call it inside OnGUI.</summary>
         public static void Use()
         {
             if (skin == null) skin = Build(GUI.skin);
             GUI.skin = skin;
         }
 
-        /// <summary>A heading style: the stencil face in bright green.</summary>
+        /// <summary>A heading style: the stencil face in bright aviation gold-ivory.</summary>
         public static GUIStyle Heading(GUIStyle from, int size)
         {
             var st = new GUIStyle(from) { font = Stencil, fontSize = size, fontStyle = FontStyle.Normal };
-            st.normal.textColor = BrightGreen;
+            st.normal.textColor = Amber;
             return st;
         }
 
@@ -52,11 +52,12 @@ namespace Ooda.UI
             s.hideFlags = HideFlags.HideAndDontSave;
             if (Mono != null) s.font = Mono;
 
-            var panel = Frame(new Color(0.03f, 0.07f, 0.03f, 0.82f), new Color(0.3f, 0.6f, 0.3f, 0.9f));
-            var off = Frame(new Color(0.06f, 0.13f, 0.06f, 0.92f), new Color(0.35f, 0.7f, 0.35f, 1f));
-            var over = Frame(new Color(0.1f, 0.22f, 0.1f, 0.95f), new Color(0.55f, 1f, 0.55f, 1f));
-            var down = Frame(new Color(0.16f, 0.32f, 0.14f, 1f), new Color(0.75f, 1f, 0.7f, 1f));
-            var border = new RectOffset(2, 2, 2, 2);
+            var panel = BevelPlate(new Color(0.09f, 0.11f, 0.08f, 0.90f), new Color(0.66f, 0.60f, 0.42f, 0.78f), new Color(0.24f, 0.27f, 0.19f, 0.45f));
+            var off   = BevelPlate(new Color(0.14f, 0.17f, 0.12f, 0.94f), new Color(0.62f, 0.56f, 0.40f, 0.85f), new Color(0.30f, 0.34f, 0.24f, 0.50f));
+            var over  = BevelPlate(new Color(0.22f, 0.25f, 0.16f, 0.97f), new Color(0.96f, 0.78f, 0.26f, 0.98f), new Color(0.45f, 0.42f, 0.25f, 0.60f));
+            var down  = BevelPlate(new Color(0.28f, 0.23f, 0.10f, 1.00f), new Color(1.00f, 0.84f, 0.32f, 1.00f), new Color(0.62f, 0.50f, 0.18f, 0.75f));
+            var field = BevelPlate(new Color(0.06f, 0.08f, 0.06f, 0.95f), new Color(0.55f, 0.50f, 0.36f, 0.85f), new Color(0.14f, 0.17f, 0.12f, 0.40f));
+            var border = new RectOffset(4, 4, 4, 4);
 
             Tint(s.label, Green);
             Tint(s.box, Green);
@@ -70,14 +71,18 @@ namespace Ooda.UI
             s.button.onNormal.background = down;
             s.button.onHover.background = s.button.onActive.background = down;
             s.button.border = border;
-            s.button.hover.textColor = s.button.active.textColor = BrightGreen;
+            s.button.hover.textColor = BrightGreen;
+            s.button.active.textColor = Amber;
+            s.button.onNormal.textColor = Amber;
 
             Tint(s.toggle, Green);
-            Tint(s.textField, Green);
+            Tint(s.textField, BrightGreen);
+            s.textField.normal.background = field;
+            s.textField.hover.background = over;
+            s.textField.focused.background = over;
+            s.textField.border = border;
             Tint(s.window, Green);
 
-            // Styles that left the size to the font: keep them at the old default's size, since the
-            // monospaced face runs a little wider and the buttons were laid out for it.
             foreach (var st in new[] { s.label, s.box, s.button, s.toggle, s.textField, s.window })
                 if (st.fontSize == 0) st.fontSize = DefaultSize;
             return s;
@@ -89,13 +94,24 @@ namespace Ooda.UI
             st.onNormal.textColor = st.onHover.textColor = st.onActive.textColor = st.onFocused.textColor = c;
         }
 
-        /// <summary>An 8 x 8 tile: a fill with a one-pixel rim, nine-sliced by the style's border.</summary>
-        static Texture2D Frame(Color fill, Color rim)
+        /// <summary>A 16x16 nine-sliced beveled plate with subtle vertical depth shading and notched corners.</summary>
+        static Texture2D BevelPlate(Color fill, Color rim, Color topBevel)
         {
-            var t = new Texture2D(8, 8, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave };
-            for (int y = 0; y < 8; y++)
-                for (int x = 0; x < 8; x++)
-                    t.SetPixel(x, y, x == 0 || y == 0 || x == 7 || y == 7 ? rim : fill);
+            const int N = 16;
+            var t = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    bool corner = (x == 0 || x == N - 1) && (y == 0 || y == N - 1);
+                    bool edge = x == 0 || x == N - 1 || y == 0 || y == N - 1;
+                    bool innerTop = y == N - 2 && x > 0 && x < N - 1;
+                    Color c;
+                    if (corner) c = Color.clear;
+                    else if (edge) c = rim;
+                    else if (innerTop) c = Color.Lerp(fill, topBevel, 0.7f);
+                    else c = Color.Lerp(fill, Color.black, 0.16f * (1f - (float)y / N));
+                    t.SetPixel(x, y, c);
+                }
             t.Apply();
             return t;
         }

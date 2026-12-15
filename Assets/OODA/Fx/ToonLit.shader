@@ -138,47 +138,55 @@ Shader "Ooda/ToonLit"
                 half shadow = sun.shadowAttenuation * sun.distanceAttenuation;
                 half ndl = dot(N, L), ndv = saturate(dot(N, V));
 
-                // two tones: lit, and a cool shade
+                // two tones: warm sunlit cel face and luminous sky-filled cobalt shadow
                 half lit = smoothstep(_BandEdge - _BandSoft, _BandEdge + _BandSoft, ndl) * smoothstep(0.35, 0.65, shadow);
                 half3 sky = clamp(SampleSH(N), 0, 8) * _Ambient;
                 // inside the lit side a half tone where the surface turns away from the sun, so a round fuselage or a cheek
                 // reads as lit, turning and shaded (the land's three tones, gentler)
                 half full = smoothstep(_BandEdge + 0.42 - _BandSoft * 2, _BandEdge + 0.42 + _BandSoft * 2, ndl);
-                half3 litCol = (sun.color + sky * 0.35) * lerp(1 - _MidBand, 1, full);
-                half3 shadeCol = _ShadeColor.rgb * (sun.color * 0.55 + sky);
+                half3 sunWarm = lerp(half3(1, 1, 1), half3(1.04, 0.99, 0.90), _ToonGhibli);
+                half3 litCol = (sun.color * sunWarm + sky * lerp(0.35, 0.42, _ToonGhibli)) * lerp(1 - _MidBand, 1, full);
+                half3 shadeTint = lerp(_ShadeColor.rgb, half3(0.52, 0.62, 0.86), _ToonGhibli);
+                // lift shadows gently with sky bounce so dark fuselages stay sculptural and never crush to flat charcoal
+                half3 shadeCol = shadeTint * (sun.color * lerp(0.55, 0.62, _ToonGhibli) + sky * lerp(1.0, 1.32, _ToonGhibli));
                 // the shade keeps its colour (a painter's shadow is richer, not greyer)
                 half3 shadeBase = saturate(lerp(dot(base.rgb, half3(0.2126, 0.7152, 0.0722)).xxx, base.rgb, _ShadeRich));
                 half3 col = (1 - metal) * lerp(shadeBase * shadeCol, base.rgb * litCol, lit);
 
-                // polished metal: the scene's reflection, and a drawn horizon over it
+                // polished metal: the scene's reflection, and a drawn Studio Ghibli sky/horizon/earth band over it
                 half3 R = reflect(-V, N);
                 half rough = 1 - smooth;
                 // the same call Lit makes: the object's own reflection probe (blended, box-projected), not the global sky cube
                 half3 env = clamp(GlossyEnvironmentReflection(R, i.positionWS, rough, 1.0h, GetNormalizedScreenSpaceUV(i.positionCS)), 0, 16);
-                half up = R.y + (rough * rough) * 0.0;
-                half w = max(0.012, rough * 0.6);
-                half3 drawn = lerp(_ChromeGround.rgb, _ChromeHorizon.rgb, smoothstep(-w, w, up));
-                drawn = lerp(drawn, _ChromeSky.rgb, smoothstep(0.02, 0.75, up));
-                drawn *= lerp(0.75, 1.0, lit) * (sun.color * 0.6 + sky * 0.8);
+                half up = R.y;
+                half w = max(0.012, rough * 0.48);
+                half3 chromeSky = lerp(_ChromeSky.rgb, half3(0.56, 0.84, 1.04), _ToonGhibli);
+                half3 chromeHor = lerp(_ChromeHorizon.rgb, half3(1.10, 1.03, 0.90), _ToonGhibli);
+                half3 chromeGnd = lerp(_ChromeGround.rgb, half3(0.30, 0.42, 0.44), _ToonGhibli);
+                half3 drawn = lerp(chromeGnd, chromeHor, smoothstep(-w, w, up));
+                drawn = lerp(drawn, chromeSky, smoothstep(0.02, 0.65, up));
+                drawn *= lerp(0.86, 1.08, lit) * (sun.color * 0.64 + sky * 0.92);
                 half3 f0 = lerp(half3(0.04, 0.04, 0.04), base.rgb, metal);
                 half fres = pow(1 - ndv, 5);
-                half3 spec = lerp(env, drawn, _ChromeToon * metal) * lerp(f0, half3(1, 1, 1), fres * smooth * 0.6);
-                col += spec * lerp(smooth * 0.35, 1.0, metal);
+                half3 spec = lerp(env, drawn, _ChromeToon * metal) * lerp(f0, half3(1, 1, 1), fres * smooth * 0.68);
+                col += spec * lerp(smooth * 0.40, 1.12, metal);
 
-                // the sun's glint, hard-edged
+                // the sun's glint, crisp and warm
                 half3 H = normalize(L + V);
                 half ndh = saturate(dot(N, H));
                 half edge = 1 - _GlintSize * 0.02 * (1.2 - smooth);
                 half glint = smoothstep(edge, edge + 0.004, ndh) * lit * smooth * smooth;
-                col += glint * _GlintStrength * sun.color * lerp(half3(0.25, 0.25, 0.25), f0 + 0.3, metal);
+                col += glint * _GlintStrength * sun.color * sunWarm * lerp(half3(0.25, 0.25, 0.25), f0 + 0.35, metal);
 
-                // a rim of light on the sunlit edge
+                // a luminous golden rim of light on the sunlit edge
                 half rim = smoothstep(_RimEdge, _RimEdge + 0.06, 1 - ndv) * saturate(ndl * 0.5 + 0.5) * lit;
-                col += rim * _RimStrength * _RimColor.rgb * sun.color * lerp(base.rgb + 0.15, half3(1, 1, 1), metal * 0.5);
+                half3 rimTint = lerp(_RimColor.rgb, half3(1.08, 0.95, 0.74), _ToonGhibli);
+                col += rim * _RimStrength * lerp(1.0, 1.30, _ToonGhibli) * rimTint * sun.color * lerp(base.rgb + 0.18, half3(1, 1, 1), metal * 0.5);
 
-                // and a thin rim of sky light round the shaded edge, so a dark flank stands off the ground behind it
-                half backRim = smoothstep(_RimEdge + 0.10, _RimEdge + 0.20, 1 - ndv) * (1 - lit) * saturate(N.y * 0.5 + 0.8);
-                col += backRim * _BackRimStrength * _BackRimColor.rgb * (sky + 0.25) * lerp(base.rgb + 0.2, half3(1, 1, 1), 0.5);
+                // and a crisp cerulean rim of sky light round the shaded edge, so a dark flank pops like a hero cel
+                half backRim = smoothstep(_RimEdge + 0.08, _RimEdge + 0.18, 1 - ndv) * (1 - lit) * saturate(N.y * 0.5 + 0.82);
+                half3 backTint = lerp(_BackRimColor.rgb, half3(0.56, 0.82, 1.05), _ToonGhibli);
+                col += backRim * _BackRimStrength * lerp(1.0, 1.38, _ToonGhibli) * backTint * (sky + 0.30) * lerp(base.rgb + 0.24, half3(1, 1, 1), 0.55);
 
                 if (AnyIsNaN(col) || AnyIsInf(col)) col = base.rgb * 0.6;
                 col += _EmissionColor.rgb * SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb;   // white when unset: as before
@@ -236,7 +244,9 @@ Shader "Ooda/ToonLit"
                 // no ink within arm's reach of the lens: from the pilot's seat the shell of his own head and shoulders
                 // would be seen from inside, as a black wall
                 clip(i.depth - _OutlineMinDepth);
-                return half4(MixFog(ToonAtmosphere(_OutlineColor.rgb, i.positionWS, _Atmo), i.fog), 1);
+                // hand-inked animation line in deep warm indigo-sepia rather than harsh pitch black
+                half3 inkCol = lerp(_OutlineColor.rgb, max(_OutlineColor.rgb, half3(0.11, 0.10, 0.18)), _ToonGhibli);
+                return half4(MixFog(ToonAtmosphere(inkCol, i.positionWS, _Atmo), i.fog), 1);
             }
             ENDHLSL
         }

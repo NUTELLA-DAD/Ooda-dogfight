@@ -149,8 +149,7 @@ void Dither(float4 positionCS, float fade)
 // (the air takes a far bank too, a little less than the land under it, so the banks step back into the distance)
 half3 Fogged(half3 c, float4 w) { c = ToonAtmosphere(c, w.xyz, _FogAmount); return lerp(c, MixFog(c, w.w), _FogAmount); }
 
-// a rain shaft: slanting dashes falling, ragged at its sides, thinning out toward the ground; and when the storm
-// flashes, a zigzag bolt down the middle
+// a rain shaft: soft slanting mist curtains falling under a storm, and a crisp bolt when it flashes
 half4 Rain(Varyings i)
 {
     float2 uv = i.c.xy;
@@ -162,6 +161,19 @@ half4 Rain(Varyings i)
         float x0 = Hash(seg + i.k.w * 91.0) - 0.5, x1 = Hash(seg + 1 + i.k.w * 91.0) - 0.5;
         float xb = lerp(x0, x1, frac(y8)) * 0.7 * W;
         if (abs(wx - xb) < max(4.0, 2.2 * px) && uv.y > -0.4) return half4(Fogged(_FlashCol.rgb, i.w), 1);
+    }
+    if (_ToonGhibli > 0.5)
+    {
+        // delicate rain veil: fine slanting curtains with soft edge fall-off instead of blocky pixel dashes
+        float spacing = max(26.0, 7.5 * px), slant = wx + wy * 0.24;
+        float col = floor(slant / spacing), f = frac(slant / spacing);
+        float dash = frac((wy + _ToonTime * 75.0) / (spacing * 9.0) + Hash(col));
+        float edgeFade = 1.0 - smoothstep(0.35, 0.92, abs(uv.x));
+        float streak = (1.0 - smoothstep(0.06, 0.20, abs(f - 0.5))) * smoothstep(0.0, 0.25, dash) * (1.0 - smoothstep(0.65, 0.95, dash));
+        float mist = streak * edgeFade * saturate((uv.y + 1.0) / 0.85) * 0.55;
+        if (mist < 0.08) discard;
+        Dither(i.positionCS, i.d.w * mist);
+        return half4(Fogged(lerp(_RainCol.rgb, unity_FogColor.rgb, 0.35), i.w), 1);
     }
     float spacing = max(12.0, 5.0 * px), slant = wx + wy * 0.28;
     float col = floor(slant / spacing), f = frac(slant / spacing);
@@ -184,13 +196,9 @@ float Noise(float2 p)
 // a pixel (far banks are painted as their mass alone, not as noise)
 float BillowShow(Varyings i) { return smoothstep(4.0, 14.0, i.e.z / max(i.k.z, 1e-3)); }
 
-// The bank's tone at p, painted in three crisp tones with a little brush wobble on their edges: warm cream where a
-// billow's top catches the sun, a light blue half tone, and a blue-grey shadow in the creases, under the billows and on
-// the bank's shaded side and base. Which side of the bank is lit and which in shade comes from the bank's own shape (an
-// upright body round its heart, domed on top, tucked under at its base) and height; each billow (bn, the way its ball
-// faces; the small billows riding the puffs most, the big puffs of the body only a little) carves that up into a lit dome
-// with a pocket of shade tucked under it, so the whole tower still reads as one mass. Far banks fade into the horizon's
-// haze.
+// The bank's tone at p, painted in four sculpted Ghibli tones with painterly brush wobble on their edges:
+// sun-kissed warm ivory crowns (with apricot silver-lining toward the sun), warm cream lit domes, painterly sky-periwinkle
+// mid-tone, and atmospheric cobalt-slate bellies lifted subtly by warm bounce light from the world below.
 half3 CloudTone(Varyings i, float3 p, float3 bn, int k)
 {
     float H = max(i.d.y - i.e.x, 1.0);
@@ -200,27 +208,61 @@ half3 CloudTone(Varyings i, float3 p, float3 bn, int k)
     float ny = clamp((h - 0.42) * 2.2, -0.95, 1.0);
     float3 bank = radial * sqrt(1.0 - ny * ny) + float3(0, ny, 0);
     float3 L = _ToonSunDir.xyz;
-    float massL = dot(normalize(bank + float3(0, 0.12, 0)), L) * 0.5 + 0.5;
+    float massL = dot(normalize(bank + float3(0, 0.14, 0)), L) * 0.5 + 0.5;
     float3 nb = dot(bn, bn) > 0.01 ? bn : bank;
     // (each billow lit as if from a little above the sun and toward the eye: a bright dome with a curved pocket of shade
     // tucked under it, never a straight cut across it)
     float3 view = normalize(p - GetCameraPositionWS());
-    float bilL = dot(nb, normalize(L + float3(0, 0.9, 0) - view * 0.6)) * 0.5 + 0.5;
-    float bw = _Billow * lerp(0.15, 1.0, i.e.y) * (dot(bn, bn) > 0.01 ? BillowShow(i) : 0.0);
+    float bilL = dot(nb, normalize(L + float3(0, 0.88, 0) - view * 0.45)) * 0.5 + 0.5;
+    // give main puffs substantial internal cauliflower sculpting in the Ghibli pass (not just flat round discs)
+    float baseBillow = lerp(0.15, 0.66, _ToonGhibli);
+    float bw = _Billow * lerp(baseBillow, 1.0, i.e.y) * (dot(bn, bn) > 0.01 ? BillowShow(i) : 0.0);
     // (and a pocket of shade where a billow's underside turns away, tucked in against the one below: blue crescents
     // between the cream domes, in sun too)
-    float pocket = saturate(1.0 - dot(nb, -view) * 1.6) * saturate(0.35 - nb.y);
-    float v = massL * 0.56 * _Mass + (bilL - 0.5) * 0.6 * bw - pocket * 0.5 * bw + 0.17 + h * 0.24 - 0.08;
-    if (k != 2) v -= (1.0 - smoothstep(0.0, 0.25, h)) * 0.2;
-    if (k == 1) v -= (1.0 - smoothstep(0.35, 0.85, h)) * 0.22;
-    float2 bp = float2(p.x + p.y * 0.6, p.z - p.y * 0.4) / max(clamp(H * 0.13, 90.0, 400.0) * 0.6, 30.0);
-    v += (Noise(bp) - 0.5) * _Brush;
+    float pocket = saturate(1.0 - dot(nb, -view) * 1.48) * saturate(0.46 - nb.y);
+
+    // multi-scale painterly cauliflower lobes sculpted inside the bank so big sunlit fronts break into rich painted domes
+    float brushScale = max(clamp(H * 0.13, 90.0, 400.0) * 0.52, 26.0);
+    float2 bp = float2(p.x + p.y * 0.55, p.z - p.y * 0.45) / brushScale;
+    float lobeBig = Noise(bp * 0.75 + i.c.w) - 0.5;
+    float lobeMed = Noise(bp * 1.85 + 7.3) - 0.5;
+    float lobeFine = Noise(bp * 3.8 - 3.1) - 0.5;
+    float sculpt = (lobeBig * 0.55 + lobeMed * 0.30 + lobeFine * 0.15);
+
+    float v = massL * 0.54 * _Mass + (bilL - 0.5) * 0.72 * bw - pocket * 0.54 * bw + 0.13 + h * 0.24 - 0.08;
+    if (k != 2) v -= (1.0 - smoothstep(0.0, 0.28, h)) * 0.20;
+    if (k == 1) v -= (1.0 - smoothstep(0.35, 0.85, h)) * 0.24;
+    v += sculpt * _Brush * lerp(1.0, 1.85, _ToonGhibli);
 
     half3 lit = _KindLit[k].rgb, shade = _KindShade[k].rgb, belly = _KindBelly[k].rgb;
     if (i.e.w > 0.5) { lit = _FlashCol.rgb; shade = lerp(shade, _FlashCol.rgb, 0.55); belly = lerp(belly, _FlashCol.rgb, 0.35); }
-    float s = _Soft;
-    half3 col = lerp(belly, shade, smoothstep(0.33 - s, 0.33 + s, v));
-    col = lerp(col, lit, smoothstep(0.53 - s, 0.53 + s, v));
+    // crisp painterly gouache tone edges (tighter than blurry airbrush gradients so each cumulus dome reads boldly)
+    float s = _Soft * lerp(1.0, 0.82, _ToonGhibli);
+
+    // 4-tone Studio Ghibli cumulus palette:
+    // keep warmBody softly under bloom threshold so sunlit fronts show sculpted peach-ivory warmth,
+    // and reserve luminous glowing ivory-gold strictly for the sun-facing crowns and silver-lining rims!
+    half3 deepBelly = lerp(belly, belly * half3(0.90, 0.96, 1.05), _ToonGhibli);
+    half3 coolMid   = lerp(shade, lerp(shade, lit, 0.12) * half3(0.95, 0.98, 1.03), _ToonGhibli);
+    half3 warmBody  = lerp(lit, lerp(lit, shade, 0.16) * half3(0.96, 0.93, 0.89), _ToonGhibli);
+    half3 crown     = lerp(lit, lit * half3(1.02, 0.99, 0.93), _ToonGhibli);
+    half3 col = lerp(deepBelly, coolMid, smoothstep(0.30 - s, 0.30 + s, v));
+    col = lerp(col, warmBody, smoothstep(0.47 - s, 0.47 + s, v));
+    col = lerp(col, crown, smoothstep(0.65 - s * 1.15, 0.65 + s * 1.15, v));
+
+    if (_ToonGhibli > 0.5 && k != 2)
+    {
+        // subtle warm sunlit earth/sea bounce along the very underside of the belly so shadows feel airy and volumetric
+        float bounce = (1.0 - smoothstep(0.0, 0.24, h)) * saturate(-nb.y * 0.5 + 0.5) * (1.0 - smoothstep(0.34, 0.52, v));
+        col = lerp(col, col * half3(1.09, 1.08, 1.00) + half3(0.035, 0.045, 0.045), bounce * 0.52);
+
+        // Miyazaki golden-apricot silver lining where a puff's rim catches backlit sun
+        float sunForward = pow(saturate(dot(view, L)), 2.8);
+        float rim = smoothstep(0.44, 0.88, 1.0 - saturate(dot(nb, -view))) * smoothstep(0.26, 0.60, v + 0.14);
+        half3 silver = half3(1.06, 0.95, 0.80);
+        col = lerp(col, max(col, silver), rim * (0.22 + 0.62 * sunForward));
+    }
+
     // far banks fade into the horizon's haze: their shade lifts and they take its blue
     float far = smoothstep(0.15, 1.0, length(p - GetCameraPositionWS()) / _Far);
     col = lerp(col, lerp(col, lerp(shade, lit, 0.5), 0.6), far * 0.5);

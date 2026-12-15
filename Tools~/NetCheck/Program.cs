@@ -54,7 +54,12 @@ static class Program
         Console.WriteLine("\nSnapshot");
         {
             var host = Fight(2, 2); var pilots = Pilots(host);
-            for (int t = 0; t < 12 && (t < 2 || host.bullets.Count == 0); t++) host.Resolve(Plan(host, pilots), TurnSec, true);   // until rounds are in the air
+            for (int t = 0; t < 12 && (t < 2 || host.bullets.Count == 0); t++)
+            {
+                var p = Plan(host, pilots);
+                if (t >= 1 && p[0].HasValue) { var p0 = p[0].Value; p0.burstStart = 2.4; p0.burstEnd = 3.0; p[0] = p0; }
+                host.Resolve(p, TurnSec, true);   // until rounds are in the air
+            }
             var snap = Wire.Encode(host);
             var client = Fight(2, 2);   // the same mission, still at the start
             var myNumbers = client.planes[0].numbers;
@@ -232,7 +237,7 @@ static class Program
             var setup = new DogfightSetup
             {
                 ours = new[] { Craft.Spitfire, Craft.Phantom, Craft.Mustang }, theirs = new[] { Craft.Bf109, Craft.Mustang },
-                randomStart = true, range = DogfightSetup.Range.Far, height = DogfightSetup.Height.High, speed = DogfightSetup.Pace.Fast, easyAimOurs = false,
+                randomStart = true, range = DogfightSetup.Range.Far, height = DogfightSetup.Height.High, speed = DogfightSetup.Pace.Fast, easyAimOurs = false, straightMissiles = true,
                 oursPilots = new[] { PilotKind.Wizard, PilotKind.Usual, PilotKind.Skeleton }, theirsPilots = new[] { PilotKind.Bear, PilotKind.Tiger },
             };
             var fixedOne = setup.Resolved(new Random(5));
@@ -272,14 +277,14 @@ static class Program
             Check(zb.ours.SequenceEqual(zeros.ours) && zb.oursPilots.SequenceEqual(zeros.oursPilots) && zb.theirsPilots[0] == PilotKind.Penguin
                   && DogfightSetup.Of(zf.planes[0].numbers) == Craft.Zero && DogfightSetup.Of(zf.planes[1].numbers) == Craft.Zero && zf.combat[1].toughness < zf.combat[2].toughness,
                   "the Zero, the koi, the lion and the penguin survive the trip to bytes; the Zero flies as a Zero on either side, and breaks easier");
-            var eagles = new DogfightSetup { ours = new[] { Craft.F15 }, theirs = new[] { Craft.Zero, Craft.F15 }, randomStart = false,
+            var eagles = new DogfightSetup { ours = new[] { Craft.F15 }, theirs = new[] { Craft.Zero, Craft.F15 }, randomStart = false, straightMissiles = true,
                                              oursPilots = new[] { PilotKind.Bear }, theirsPilots = new[] { PilotKind.Usual, PilotKind.Usual } };
             var eb = DogfightSetup.FromBytes(eagles.ToBytes());
             var ef = Scenarios.Dogfight(eb, centre, 3600, 300, 3000);
             Check(eb.ours.SequenceEqual(eagles.ours) && eb.theirs.SequenceEqual(eagles.theirs) && eb.oursPilots[0] == PilotKind.Bear
                   && DogfightSetup.Of(ef.planes[0].numbers) == Craft.F15 && DogfightSetup.Of(ef.planes[2].numbers) == Craft.F15 && ef.missiles[0] == 4 && ef.planes[0].numbers.thrustV0Kt > 1000,
                   "the F-15 survives the trip to bytes and flies as a jet with 4 missiles, on either side, with any pilot");
-            var flankers = new DogfightSetup { ours = new[] { Craft.Su27, Craft.F15 }, theirs = new[] { Craft.Su27 }, randomStart = false,
+            var flankers = new DogfightSetup { ours = new[] { Craft.Su27, Craft.F15 }, theirs = new[] { Craft.Su27 }, randomStart = false, straightMissiles = true,
                                                oursPilots = new[] { PilotKind.Usual, PilotKind.Fox }, theirsPilots = new[] { PilotKind.Tiger } };
             var fb = DogfightSetup.FromBytes(flankers.ToBytes());
             var ff = Scenarios.Dogfight(fb, centre, 3600, 300, 3000);
@@ -343,6 +348,61 @@ static class Program
             Scenarios.LiftClear(ridge, (x, y) => y > centre.y ? 5000 : 0);   // a ridge under their side only
             Check(ridge.planes[0].state.pos.z == meZ && ridge.planes[1].state.pos.z >= 5500 - 1, "a ridge under one side lifts only that side");
             Check(Scenarios.LiftClear(Scenarios.Dogfight(ho, centre, 3600, 300, 3000), (x, y) => 0) == 0, "over low ground nothing moves");
+
+            // PvP Turn Timer + Ready ping + OODA Initiative wire round-trip (Protocol v3)
+            var setupMsg = new SetupMsg { mission = 2, dogfight = fixedOne.ToBytes(), versus = true, fight = 3, turnTimerSec = 30 };
+            var setupBack = Wire.Decode<SetupMsg>(Wire.Encode(setupMsg));
+            var readyBack = Wire.Decode<ReadyMsg>(Wire.Encode(new ReadyMsg { fight = 3, turn = 4, wave = 1 }));
+            var wpBack = Wire.Decode<WavePlansMsg>(Wire.Encode(new WavePlansMsg { fight = 3, turn = 4, wave = 0, plans = new TurnPlan?[] { TurnPlan.Straight(north.planes[0]), null } }));
+            var wrBack = Wire.Decode<WaveRevealMsg>(Wire.Encode(new WaveRevealMsg { fight = 3, turn = 4, wave = 0, maneuvers = new TurnPlan?[] { OodaInitiative.ManeuverOnly(TurnPlan.Straight(north.planes[0])), null } }));
+            Check(setupBack.versus && setupBack.fight == 3 && setupBack.turnTimerSec == 30 && readyBack.wave == 1 && wpBack.wave == 0 && wpBack.plans[0].HasValue && wrBack.maneuvers[0].HasValue,
+                  $"Protocol v3 Setup/Ready/WavePlans/WaveReveal survive wire encoding (timer={setupBack.turnTimerSec}s)");
+        }
+
+        Console.WriteLine("\nOODA Initiative turn order");
+        {
+            var centre = new Vec3d(0, 0, 0);
+            // 1. Symmetric Head-On: exact equal OODA scores -> 1 simultaneous wave
+            var headOn = Scenarios.Dogfight(new DogfightSetup { randomStart = false, start = Scenarios.Start.HeadOn }, centre, 3600, 300, 3000);
+            var sHead = OodaInitiative.Build(headOn);
+            Check(sHead.scores[0].score == sHead.scores[1].score && sHead.waves.Length == 1 && sHead.waves[0].planes.Length == 2,
+                  $"symmetric Head-On ties cleanly (OODA {sHead.scores[0].score} = {sHead.scores[1].score}, {sHead.waves.Length} simultaneous wave)");
+
+            // 2. Perch / Offensive start: attacker has higher OODA -> defender locks in wave 0, attacker in wave 1
+            var perch = Scenarios.Dogfight(new DogfightSetup { randomStart = false, start = Scenarios.Start.Perch }, centre, 3600, 300, 3000);
+            var sPerch = OodaInitiative.Build(perch);
+            Check(sPerch.scores[0].score > sPerch.scores[1].score && sPerch.waves.Length == 2 && sPerch.waves[0].planes[0] == 1 && sPerch.waves[1].planes[0] == 0,
+                  $"Perch gives attacker higher OODA ({sPerch.scores[0].score} vs {sPerch.scores[1].score}): defender locks wave 0, attacker plans wave 1");
+
+            // 3. Wire-order determinism: Host and swapped Client compute bit-identical schedules
+            var clientPerch = perch.Clone();
+            var seats = new Seating(clientPerch.Count, 1);
+            clientPerch.Swap(0, 1); seats.Swapped(0, 1);
+            var sClient = OodaInitiative.Build(clientPerch, seats);
+            Check(sClient.waves.Length == sPerch.waves.Length
+                  && sClient.scores[0].score == sPerch.scores[0].score && sClient.scores[1].score == sPerch.scores[1].score
+                  && sClient.waves[0].planes[0] == sPerch.waves[0].planes[0] && sClient.waves[1].planes[0] == sPerch.waves[1].planes[0],
+                  "Host and swapped Client compute identical OODA Initiative scores and wave order");
+
+            // 4. ManeuverOnly strips offensive weapons while preserving exact flight path
+            var armed = TurnPlan.Straight(perch.planes[1]);
+            armed.throttle = 0.85; armed.wep = true; armed.burstStart = 0.5; armed.burstEnd = 2.0; armed.missile = true;
+            var stripped = OodaInitiative.ManeuverOnly(armed);
+            Check((stripped.aim - armed.aim).Length < 1e-9 && stripped.throttle == 0.85 && stripped.wep && stripped.burstStart == 0 && stripped.burstEnd == 0 && !stripped.missile,
+                  "ManeuverOnly keeps exact flight path and strips gun burst / missile triggers");
+
+            // 5. Higher-OODA AI reacts cleanly via PlanAgainst when opponent's maneuver is locked in
+            var ai0 = new EnemyAi { me = 0, role = EnemyAi.Role.Fighter, ignoreObstacles = true };
+            var counter = ai0.PlanAgainst(perch, TurnSec, new TurnPlan?[] { null, stripped });
+            Check(counter.aim.Length > 0.5, "EnemyAi.PlanAgainst plans a counter-move against a locked-in maneuver");
+
+            // 6. Consecutive same-side wave merging: 2 friendly planes with different scores below an enemy merge into 1 friendly wave
+            var b2v1 = Scenarios.Dogfight(new DogfightSetup { ours = new[] { Craft.Mustang, Craft.Mustang }, theirs = new[] { Craft.Bf109 }, randomStart = false, start = Scenarios.Start.Perch }, centre, 3600, 300, 3000);
+            b2v1.planes[0].state.pos = b2v1.planes[0].state.pos + new Vec3d(0, 0, 2500);   // plane 0 gets higher energy than wingman 2, both still above bandit 1
+            b2v1.orders[2] = Order.YouControl;
+            var sMerged = OodaInitiative.Build(b2v1);
+            Check(sMerged.waves.Length == 2 && sMerged.waves[0].planes.Length == 1 && sMerged.waves[1].planes.Length == 2,
+                  $"consecutive same-side scores merge cleanly (bandit wave 0: {sMerged.waves[0].ScoreLabel}, friendly flight wave 1: {sMerged.waves[1].ScoreLabel})");
         }
 
         Console.WriteLine(fails == 0 ? "\nAll checks pass." : $"\n{fails} check(s) failed.");

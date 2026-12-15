@@ -90,24 +90,23 @@ namespace Ooda.Turn
         {
             pedalRect = r;
             guiRects.Add(r);
-            bool steer = phase == Phase.Planning && !plan.HasMarks;
-            Fill(r, new Color(0f, 0f, 0f, 0.45f));
-            Fill(new Rect(r.center.x - 1, r.y + 2, 2, r.height - 4), new Color(1f, 1f, 1f, 0.35f));
+            bool steer = phase == Phase.Planning && !plan.HasMarks && CanPlanCurrentWave;
+            DrawChessCard(r);
+            Fill(new Rect(r.center.x - 1, r.y + 3, 2, r.height - 6), new Color(ChessPanelEdge.r, ChessPanelEdge.g, ChessPanelEdge.b, 0.55f));
             float rud = (float)plan.rudder;
             float half = r.width / 2 - 6;
             if (Mathf.Abs(rud) > 0.001f)
             {
                 float x0 = r.center.x, x1 = r.center.x + rud * half;
-                Fill(new Rect(Mathf.Min(x0, x1), r.y + 6, Mathf.Abs(x1 - x0), r.height - 12), new Color(arrowColor.r, arrowColor.g, arrowColor.b, 0.6f));
+                Fill(new Rect(Mathf.Min(x0, x1), r.y + 5, Mathf.Abs(x1 - x0), r.height - 10), new Color(ChessGold.r, ChessGold.g, ChessGold.b, 0.65f));
             }
-            Fill(new Rect(r.center.x + rud * half - 3, r.y + 1, 6, r.height - 2), steer ? Color.white : new Color(1f, 1f, 1f, 0.5f));
-            // in the bar (the stick sits right over it): the name at the left end, the setting at the right, clear of the middle
-            var st = Kept(cap, "TurnBattle.Controls:105", gs_ => { gs_.alignment = TextAnchor.MiddleLeft; });
-            st.normal.textColor = Color.white;
+            Fill(new Rect(r.center.x + rud * half - 3, r.y + 2, 6, r.height - 4), steer ? ChessGold : ChessMuted);
+            var st = Kept(cap, "TurnBattle.Controls:105", gs_ => { gs_.alignment = TextAnchor.MiddleLeft; gs_.fontStyle = FontStyle.Bold; });
+            st.normal.textColor = ChessCream;
             Rect inner = new Rect(r.x + 8, r.y, r.width - 16, r.height);
-            GUI.Label(inner, "Rudder", st);
+            GUI.Label(inner, "RUDDER", st);
             st.alignment = TextAnchor.MiddleRight;
-            string txt = Mathf.Abs(rud) < 0.01f ? (steer ? "Z / C" : "") : $"{(rud < 0 ? "left" : "right")} {Mathf.Abs(rud) * 100:F0}%";
+            string txt = Mathf.Abs(rud) < 0.01f ? (steer ? "Z / C" : "") : $"{(rud < 0 ? "L" : "R")} {Mathf.Abs(rud) * 100:F0}%";
             GUI.Label(inner, txt, st);
         }
 
@@ -155,7 +154,7 @@ namespace Ooda.Turn
         void ToggleRocket()
         {
             var m = battle.planes[0];
-            if (!plan.rocket && m.numbers.rocketG <= 0) { Notice(Burner ? "A jet has no rocket: Space lights the afterburner." : "No rocket: it isn't in this plane's loadout."); return; }
+            if (!plan.rocket && m.numbers.rocketG <= 0) { Notice(Burner ? "A jet has no rocket: Space lights the afterburner." : Dogfighting && !dogSetup.arcade ? "Rockets are in Arcade mode (G on Squadron Briefing)." : "No rocket: it isn't in this plane's loadout."); return; }
             if (!plan.rocket && !m.RocketReady)
             {
                 Notice(m.RocketBurning ? "The rocket is still burning." : $"The rocket is recharging: ready in {RocketTurns(m)} turn{(RocketTurns(m) == 1 ? "" : "s")}.");
@@ -292,11 +291,25 @@ namespace Ooda.Turn
             Fill(plate, SwEdge);
             Fill(new Rect(plate.x + 1, plate.y + 1, plate.width - 2, plate.height - 2), SwPlate);
             string thrText = plan.HasMarks ? $"Start {plan.throttle * 100:F0}%" : $"Throttle {plan.throttle * 100:F0}%";
-            if (!Jet && plan.throttle >= 0.995) thrText += "  WEP";
+            bool wepOn = !Jet && plan.throttle >= 0.995;
+            if (wepOn) thrText += "  WEP";
             Shadow(new Rect(x, y, w, 22), thrText, Kept(label, "TurnBattle.Controls:294", gs_ => { gs_.fontStyle = FontStyle.Bold; }));
             y += QuadRow;
-            float thr = GUI.HorizontalSlider(new Rect(x, y + 6, w, 20), (float)plan.throttle, 0f, 1f);
-            if (!controlsLocked && Math.Abs(thr - plan.throttle) > 1e-4) { plan.throttle = thr; dirty = true; }
+            if (ctl.pictures)
+            {
+                // Clean visual power gauge beside the tactile 3D throttle lever (no redundant IMGUI slider)
+                Rect bar = new Rect(x, y + 6, w, 14);
+                Fill(bar, new Color(0.05f, 0.06f, 0.05f, 0.85f));
+                Color fillCol = wepOn ? new Color(1f, 0.55f, 0.15f) : new Color(0.42f, 0.88f, 0.42f);
+                Fill(new Rect(bar.x + 1, bar.y + 1, (bar.width - 2) * Mathf.Clamp01((float)plan.throttle), bar.height - 2), fillCol);
+                Fill(new Rect(bar.x, bar.y, bar.width, 1), SwEdge);
+                Fill(new Rect(bar.x, bar.yMax - 1, bar.width, 1), SwEdge);
+            }
+            else
+            {
+                float thr = GUI.HorizontalSlider(new Rect(x, y + 6, w, 20), (float)plan.throttle, 0f, 1f);
+                if (!controlsLocked && Math.Abs(thr - plan.throttle) > 1e-4) { plan.throttle = thr; dirty = true; }
+            }
             y += QuadRow;
             EngineSwitches(x, y, w);
         }

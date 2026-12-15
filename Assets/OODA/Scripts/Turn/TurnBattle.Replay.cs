@@ -38,6 +38,7 @@ namespace Ooda.Turn
         {
             public TurnResult result;     // frames, traces and hits, by tape index
             public Systems[] sysBefore;    // by tape index
+            public bool[] crashedBefore;   // by tape index: already wrecked before this turn started
             public bool[] crashedAfter;    // by tape index
             public int[] missilesAfter;    // by tape index: missiles left after the turn (TurnBattle.Racks)
             public float Sec => (float)((result.FrameCount - 1) * result.dt);
@@ -77,11 +78,12 @@ namespace Ooda.Turn
             for (int i = 0; i < n; i++) map[i] = TapeIndex(i);
             int m = tapePlanes.Count;
             var r = new TurnResult { startTime = last.startTime, dt = last.dt, frames = new AircraftFrame[m][] };
-            var t = new TapeTurn { result = r, sysBefore = new Systems[m], crashedAfter = new bool[m], missilesAfter = new int[m] };
+            var t = new TapeTurn { result = r, sysBefore = new Systems[m], crashedBefore = new bool[m], crashedAfter = new bool[m], missilesAfter = new int[m] };
             for (int i = 0; i < n && i < last.frames.Length; i++) r.frames[map[i]] = last.frames[i];
             for (int i = 0; i < n; i++)
             {
                 t.sysBefore[map[i]] = i < systemsBefore.Length ? systemsBefore[i] : battle.SystemsOf(i);
+                t.crashedBefore[map[i]] = i < crashedBefore.Length && crashedBefore[i];
                 t.crashedAfter[map[i]] = battle.crashed[i];
                 t.missilesAfter[map[i]] = battle.missiles[i];
             }
@@ -129,7 +131,7 @@ namespace Ooda.Turn
             rTurn = 0; rT = rPrevT = 0;
             rSpeed = 2;
             Ooda.Fx.ToonFx.ClearAll();
-            for (int s = 0; s < tapeViews.Count; s++) if (tapeViews[s] != null) tapeViews[s].SetSmoke(0);
+            for (int s = 0; s < tapeViews.Count; s++) if (tapeViews[s] != null) { tapeViews[s].ResetWreck(); tapeViews[s].SetSmoke(0); }
             Follow(FirstFollow());
             if (view != null) view.BehindPlayer();
             DirectorStart();
@@ -166,7 +168,9 @@ namespace Ooda.Turn
                     var fr = s < r.result.frames.Length ? r.result.frames[s] : null;
                     if (tapeViews[s] == null || fr == null) continue;
                     int e = fr.Length - 1;
-                    tapeViews[s].ShowFrame(fr[Mathf.Max(0, e - 1)], fr[e], 1, 0, fr[e].down && r.crashedAfter[s]);
+                    bool crashed = fr[e].down && r.crashedAfter[s];
+                    tapeViews[s].SetCrashedSilent(crashed);
+                    tapeViews[s].ShowFrame(fr[Mathf.Max(0, e - 1)], fr[e], 1, 0, crashed);
                 }
             }
             RacksLive();
@@ -303,8 +307,11 @@ namespace Ooda.Turn
                 var fr = s < r.frames.Length ? r.frames[s] : null;
                 if (tapeViews[s] == null) continue;
                 if (fr == null || fr.Length < 2) continue;
-                bool crashedNow = fr[now].down && t.crashedAfter[s] && now == n;
-                tapeViews[s].ShowFrame(fr[i], fr[i + 1], u, effects ? Time.deltaTime : 0, crashedNow);
+                bool alreadyCrashed = t.crashedBefore != null && s < t.crashedBefore.Length && t.crashedBefore[s];
+                bool crashedNow = !alreadyCrashed && fr[now].down && t.crashedAfter[s] && now == n;
+                bool crashed = alreadyCrashed || crashedNow;
+                if (!effects) tapeViews[s].SetCrashedSilent(crashed);
+                tapeViews[s].ShowFrame(fr[i], fr[i + 1], u, effects ? Time.deltaTime : 0, crashed);
                 down[s] = fr[now].down;
             }
             RacksReplay(t, now);
@@ -336,11 +343,16 @@ namespace Ooda.Turn
                 if (ht > rPrevT && ht <= rT)
                 {
                     Flash(UnityFrame.Pos(h.pos), h.downed);
-                    if (on) TapeReact(h, sys[h.target].Lost);
+                    if (h.downed && h.target >= 0 && h.target < tapeViews.Count && tapeViews[h.target] != null && h.target < r.frames.Length && r.frames[h.target] != null)
+                    {
+                        Vector3 velMps = UnityFrame.Pos(r.frames[h.target][now].vel);
+                        tapeViews[h.target].OnKilled(h, velMps, h.target * 1009 + h.shooter * 37);
+                    }
+                    if (on) TapeReact(h, h.downed);
                 }
             }
             for (int s = 0; s < tapeViews.Count; s++)
-                if (tapeViews[s] != null) tapeViews[s].SetSmoke(down[s] ? 2 : s < sys.Length && sys[s].AnyDamaged ? 1 : 0);
+                if (tapeViews[s] != null) tapeViews[s].SetSmoke(tapeViews[s].Crashed ? 0 : down[s] ? 2 : s < sys.Length && sys[s].AnyDamaged ? 1 : 0);
             if (rT > rPrevT) { StrikePlayback(t0 + rPrevT, t0 + rT); BombPlayback(r, t0 + rPrevT, t0 + rT, false); RicochetSparks(r, t0 + rPrevT, t0 + rT); }
         }
 
@@ -565,30 +577,38 @@ namespace Ooda.Turn
 
         void MenuGUI(float sw, float sh)
         {
-            GUI.color = new Color(0, 0, 0, 0.55f);
+            EnsureChessStyles();
+            GUI.color = new Color(0, 0, 0, 0.62f);
             GUI.DrawTexture(new Rect(0, 0, sw, sh), Texture2D.whiteTexture);
             GUI.color = Color.white;
-            float w = 380, h = (replaying ? 372 : 316) + Ooda.UI.SettingsPanel.Height + 8;
+
+            float w = 740, h = Mathf.Max(460, 260 + Ooda.UI.SettingsPanel.Height + (replaying ? 54 : 0));
             Rect panel = new Rect((sw - w) / 2, (sh - h) / 2, w, h);
-            GUI.Box(panel, GUIContent.none);
-            var heading = Ooda.UI.BriefingStyle.Heading(GUI.skin.label, 40);
+            DrawChessCard(panel);
+            var heading = Ooda.UI.BriefingStyle.Heading(GUI.skin.label, 38);
             heading.alignment = TextAnchor.MiddleCenter;
-            GUI.Label(new Rect(panel.x, panel.y + 12, w, 50), "PAUSED", heading);
-            float x = panel.x + 30, y = panel.y + 80, bw = w - 60;
-            if (GUI.Button(new Rect(x, y, bw, 44), "Resume  (Esc)")) OpenMenu(false);
-            y += 56;
-            Ooda.UI.SettingsPanel.Draw(x, y, bw, label);   // (the pilots' skill takes hold at the next fight or restart)
-            y += Ooda.UI.SettingsPanel.Height + 8;
+            GUI.Label(new Rect(panel.x, panel.y + 12, w, 46), "TACTICAL MENU", heading);
+            Fill(new Rect(panel.x + 28, panel.y + 62, w - 56, 1), new Color(ChessPanelEdge.r, ChessPanelEdge.g, ChessPanelEdge.b, 0.55f));
+
+            // Left column: Match actions & Settings
+            float lx = panel.x + 28, cw = (w - 80) / 2, ly = panel.y + 78;
+            if (GUI.Button(new Rect(lx, ly, cw, 44), "RESUME  (ESC)", chessFlyBtn)) OpenMenu(false);
+            ly += 56;
             if (replaying)
             {
-                if (GUI.Button(new Rect(x, y, bw, 44), "Leave replay")) { OpenMenu(false); StopReplay(); }
-                y += 56;
+                if (GUI.Button(new Rect(lx, ly, cw, 40), "Leave replay", chessPillBtn)) { OpenMenu(false); StopReplay(); }
+                ly += 50;
             }
-            if (GUI.Button(new Rect(x, y, bw, 44), "Restart mission")) { OpenMenu(false); Restart(); }
-            y += 56;
-            if (GUI.Button(new Rect(x, y, bw, 44), "Main menu")) GoToMainMenu();
-            y += 56;
-            if (GUI.Button(new Rect(x, y, bw, 44), "Quit game"))
+            bool canRestart = net == null || net.IsHost;
+            bool wasEn = GUI.enabled;
+            GUI.enabled = canRestart;
+            if (GUI.Button(new Rect(lx, ly, cw, 40), "Restart fight  (Backspace)", chessPillBtn)) { OpenMenu(false); Restart(); }
+            GUI.enabled = wasEn;
+            ly += 50;
+            Ooda.UI.SettingsPanel.Draw(lx, ly, cw, label);   // (the pilots' skill takes hold at the next fight or restart)
+            ly += Ooda.UI.SettingsPanel.Height + 14;
+            if (GUI.Button(new Rect(lx, panel.yMax - 58, (cw - 10) / 2, 40), "Main menu", chessPillBtn)) GoToMainMenu();
+            if (GUI.Button(new Rect(lx + (cw + 10) / 2, panel.yMax - 58, (cw - 10) / 2, 40), "Quit game", chessPillBtn))
             {
                 Time.timeScale = 1;
                 Application.Quit();
@@ -596,6 +616,30 @@ namespace Ooda.Turn
                 UnityEditor.EditorApplication.isPlaying = false;
 #endif
             }
+
+            // Right column: Tactical HUD & Camera utilities moved off the main battle screen
+            float rx = lx + cw + 24, ry = panel.y + 78;
+            GUI.Label(new Rect(rx, ry, cw, 22), "BATTLE CONTROLS & VIEW", chessCardTitle);
+            ry += 30;
+            GUI.enabled = last != null && phase != Phase.Playing;
+            if (GUI.Button(new Rect(rx, ry, cw, 38), "Replay last turn  (R)", chessPillBtn)) { OpenMenu(false); Replay(); }
+            GUI.enabled = wasEn;
+            ry += 46;
+            string projLabel = !showProjection ? "Enemy projection: OFF  (P)" : PredictorOn ? "Enemy projection: ON  (P)" : "Enemy projection: NO PREDICTOR";
+            if (GUI.Button(new Rect(rx, ry, cw, 38), projLabel, chessPillBtn)) showProjection = !showProjection;
+            ry += 46;
+            if (GUI.Button(new Rect(rx, ry, cw, 38), ooda ? $"Turn length: {turnSec:0.#} s OODA  (O)" : "Turn length: 3 s standard  (O)", chessPillBtn)) SwitchOoda();
+            ry += 46;
+            if (view != null)
+            {
+                if (GUI.Button(new Rect(rx, ry, (cw - 10) / 2, 38), "Recenter (Home)", chessPillBtn)) { RecenterView(); OpenMenu(false); }
+                if (GUI.Button(new Rect(rx + (cw + 10) / 2, ry, (cw - 10) / 2, 38), view.followHeading ? "Follow: ON" : "Follow: OFF", chessPillBtn)) ToggleFollow();
+                ry += 46;
+            }
+            if (GUI.Button(new Rect(rx, ry, cw, 38), $"Switch mode: {MissionName}  (M)", chessPillBtn)) { OpenMenu(false); SwitchMission(); }
+            ry += 46;
+            if (GUI.Button(new Rect(rx, ry, cw, 38), showHelp ? "Hide controls help  (H)" : "Show controls help  (H)", chessPillBtn))
+            { showHelp = !showHelp; if (!tutorial) Ooda.App.Progress.HelpOpen = showHelp; OpenMenu(false); }
         }
 
         /// <summary>Out of the replay without putting the aircraft back (a restart lays everything out again).</summary>

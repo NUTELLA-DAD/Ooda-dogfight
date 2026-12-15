@@ -16,9 +16,10 @@ namespace Ooda.UI
     /// </summary>
     public class MissionSelectScreen
     {
-        public enum Result { None, Back, Launch }
+        public enum Result { None, Back, Pick, Launch }
 
         public bool open;
+        /// <summary>Picked campaign mission index (0..Campaign.Count-1), or -1 for Random Arena.</summary>
         public int picked;
 
         BriefingStage stage;
@@ -34,14 +35,14 @@ namespace Ooda.UI
         static readonly Vector2 CloudPx = WorldPx(26800f, -11300f);
         static Texture2D map;
 
-        /// <summary>Open on the stage the squadron briefing stands on: the table goes up, the pick starts on the setup's arena.</summary>
+        /// <summary>Open on the stage the squadron briefing stands on: the table goes up, the pick starts on the setup's arena (or -1 for random).</summary>
         public void Open(BriefingStage on)
         {
             stage = on;
             open = true;
             var s = DogfightSetupScreen.Chosen;
-            int m = s.randomArena ? -1 : Campaign.OfArena(s.arena);
-            picked = m >= 0 ? m : 0;
+            picked = s.randomArena ? -1 : Campaign.OfArena(s.arena);
+            if (!s.randomArena && picked < 0) picked = 0;
             if (map == null) map = Paint();
             var uv = new Vector2[Campaign.Count];
             for (int i = 0; i < uv.Length; i++) uv[i] = MissionUv(i);
@@ -54,16 +55,22 @@ namespace Ooda.UI
             if (stage != null) stage.HideTable();
         }
 
-        /// <summary>Fix the picked mission's arena in the setup (and keep it for next time).</summary>
+        /// <summary>Fix the picked arena (or Random Arena when picked == -1) in the setup and keep it for next time.</summary>
         public void Commit()
         {
             var s = DogfightSetupScreen.Chosen;
-            s.randomArena = false;
-            s.arena = Campaign.Get(picked).arena;
+            if (picked < 0) s.randomArena = true;
+            else { s.randomArena = false; s.arena = Campaign.Get(picked).arena; }
             DogfightSetupScreen.Save();
         }
 
-        void Pick(int i) => picked = (i % Campaign.Count + Campaign.Count) % Campaign.Count;
+        void Pick(int i)
+        {
+            // -1 is Random Arena, 0..Campaign.Count-1 are the named arenas
+            int total = Campaign.Count + 1;
+            int idx = ((i + 1) % total + total) % total;
+            picked = idx - 1;
+        }
 
         /// <summary>Keys and the pad, from Update while open.</summary>
         public Result Keys()
@@ -77,8 +84,11 @@ namespace Ooda.UI
             if (Kb(k => k.upArrowKey) || Kb(k => k.wKey) || Kb(k => k.leftArrowKey) || Kb(k => k.aKey) || Pad(p => p.dpad.up) || Pad(p => p.dpad.left)) Pick(picked - 1);
             if (Kb(k => k.downArrowKey) || Kb(k => k.sKey) || Kb(k => k.rightArrowKey) || Kb(k => k.dKey) || Pad(p => p.dpad.down) || Pad(p => p.dpad.right)) Pick(picked + 1);
             if (kb != null)
+            {
+                if (kb[Key.Digit0].wasPressedThisFrame || kb[Key.Numpad0].wasPressedThisFrame) picked = -1;
                 for (int i = 0; i < Campaign.Count && i < 9; i++)
-                    if (kb[Key.Digit1 + i].wasPressedThisFrame || kb[Key.Numpad1 + i].wasPressedThisFrame) Pick(i);
+                    if (kb[Key.Digit1 + i].wasPressedThisFrame || kb[Key.Numpad1 + i].wasPressedThisFrame) picked = i;
+            }
             return Result.None;
         }
 
@@ -139,7 +149,7 @@ namespace Ooda.UI
             discOn = Disc(Brick, Gold);
         }
 
-        /// <summary>Draw it (inside OnGUI, after BriefingStyle.Use). Returns Back or Launch when one is pressed.</summary>
+        /// <summary>Draw it (inside OnGUI, after BriefingStyle.Use). Returns Back, Pick or Launch when one is pressed.</summary>
         public Result Draw(float sw, float sh)
         {
             Styles();
@@ -149,7 +159,8 @@ namespace Ooda.UI
             GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)) * keep;
             float w = sw / k, h = sh / k;
             var s = DogfightSetupScreen.Chosen;
-            var m = Campaign.Get(picked);
+            bool random = picked < 0;
+            var m = random ? default : Campaign.Get(picked);
 
             // a dark wash down the left behind the heading and the list
             for (int i = 0; i < 24; i++) Fill(new Rect(i * 16, 0, 16, h), new Color(0.05f, 0.04f, 0.02f, 0.5f * (1f - i / 24f)));
@@ -157,16 +168,18 @@ namespace Ooda.UI
             for (int i = 0; i < 14; i++) Fill(new Rect(0, i * 8, 560, 8), new Color(0.05f, 0.04f, 0.02f, 0.7f * (1f - i / 16f)));
 
             // the heading
-            Shadow(new Rect(28, 14, 600, 64), "MISSION BRIEFING", title);
+            Shadow(new Rect(28, 14, 600, 64), "SELECT ARENA", title);
             Fill(new Rect(36, 86, 50, 3), Cream);
             Shadow(new Rect(96, 72, 240, 30), Campaign.Name.ToUpperInvariant(), campaign);
             Fill(new Rect(346, 86, 50, 3), Cream);
 
-            // the list
+            // the list: 00 Random Arena followed by the nine named arenas
+            float rowStep = 49f, rowH = 42f;
+            if (GUI.Button(new Rect(28 + (random ? 6 : 0), 110, 330, rowH), "00   RANDOM ARENA", random ? itemOn : item)) picked = -1;
             for (int i = 0; i < Campaign.Count; i++)
             {
-                var r = new Rect(28 + (i == picked ? 6 : 0), 116 + i * 54, 330, 46);
-                if (GUI.Button(r, $"{i + 1:00}   {Campaign.Get(i).title}", i == picked ? itemOn : item)) Pick(i);
+                var r = new Rect(28 + (i == picked ? 6 : 0), 110 + (i + 1) * rowStep, 330, rowH);
+                if (GUI.Button(r, $"{i + 1:00}   {Campaign.Get(i).title}", i == picked ? itemOn : item)) picked = i;
             }
 
             // a numbered badge over each pin, where the camera sees it; a click on one picks it. Where pins stand close
@@ -196,36 +209,38 @@ namespace Ooda.UI
                             if (d.sqrMagnitude < 1f) d = new Vector2(-1, -1);
                             badgeAt[i] = badgeAt[j] + d.normalized * need;
                         }
+                int startOrder = picked >= 0 ? picked + 1 : 0;
                 for (int order = 0; order < n; order++)
                 {
-                    int i = (picked + 1 + order) % n;   // the picked one last, on top
+                    int i = (startOrder + order) % n;   // the picked one last, on top
                     if (!seen[i]) continue;
                     bool on = i == picked;
                     float r = on ? 21 : 15;
                     var at = new Rect(badgeAt[i].x - r, badgeAt[i].y - r, 2 * r, 2 * r);
                     Rule(pinAt[i], badgeAt[i], 2.5f, on ? Gold : Brown);
                     GUI.DrawTexture(at, on ? discOn : disc);
-                    if (GUI.Button(at, $"{i + 1:00}", on ? badgeOn : badge)) Pick(i);
+                    if (GUI.Button(at, $"{i + 1:00}", on ? badgeOn : badge)) picked = i;
                 }
             }
 
-            // the picked mission
+            // the picked arena summary card
             var pr = new Rect(w - 300, 160, 284, 256);   // narrow and high, clear of the city and its pin
             GUI.DrawTexture(pr, panel);
-            Shadow(new Rect(pr.x, pr.y + 12, pr.width, 42), m.title, panelTitle);
+            Shadow(new Rect(pr.x, pr.y + 12, pr.width, 42), random ? "RANDOM ARENA" : m.title, panelTitle);
             Fill(new Rect(pr.x + 24, pr.y + 58, pr.width - 48, 2), new Color(0.85f, 0.80f, 0.62f, 0.7f));
-            GUI.Label(new Rect(pr.x + 14, pr.y + 64, pr.width - 28, 46), m.objective, panelText);
-            Shadow(new Rect(pr.x, pr.y + 112, pr.width, 24), "OVER " + Arenas.Get(m.arena).name.ToUpperInvariant(), overLine);
+            GUI.Label(new Rect(pr.x + 14, pr.y + 64, pr.width - 28, 46), random ? "Picks a fresh arena at random every time you launch or restart." : m.objective, panelText);
+            Shadow(new Rect(pr.x, pr.y + 112, pr.width, 24), random ? "ALL 9 ARENAS" : "OVER " + Arenas.Get(m.arena).name.ToUpperInvariant(), overLine);
             float ry = pr.y + 142;
             Row(new Rect(pr.x + 18, ry, pr.width - 36, 32), "WINGMEN", (s.Ours - 1).ToString()); ry += 37;
             Row(new Rect(pr.x + 18, ry, pr.width - 36, 32), "BANDITS", s.Theirs.ToString()); ry += 37;
-            Row(new Rect(pr.x + 18, ry, pr.width - 36, 32), "DIFFICULTY", Campaign.Difficulty(m.difficulty));
+            Row(new Rect(pr.x + 18, ry, pr.width - 36, 32), "DIFFICULTY", random ? "VARIES" : Campaign.Difficulty(m.difficulty));
 
-            // back and launch
-            if (GUI.Button(new Rect(28, h - 92, 200, 64), "< BACK", back)) result = Result.Back;
-            if (GUI.Button(new Rect(w - 420, h - 104, 392, 84), "LAUNCH MISSION", launch)) result = Result.Launch;
-            GUI.DrawTexture(new Rect(w / 2 - 260, h - 30, 520, 24), shade);
-            GUI.Label(new Rect(w / 2 - 260, h - 30, 520, 24), "↑ ↓ or a pin to pick  ·  Enter launch  ·  Esc back", hint);
+            // back, select arena (keep on briefing), and launch now
+            if (GUI.Button(new Rect(28, h - 86, 170, 58), "< BACK", back)) result = Result.Back;
+            if (GUI.Button(new Rect(w - 640, h - 92, 236, 66), "USE ARENA", back)) result = Result.Pick;
+            if (GUI.Button(new Rect(w - 388, h - 98, 360, 78), "LAUNCH FIGHT", launch)) result = Result.Launch;
+            GUI.DrawTexture(new Rect(w / 2 - 260, h - 26, 520, 22), shade);
+            GUI.Label(new Rect(w / 2 - 260, h - 26, 520, 22), "0 random  ·  ↑ ↓ or pin to pick  ·  Enter launch  ·  Esc back", hint);
 
             GUI.matrix = keep;
             return result;

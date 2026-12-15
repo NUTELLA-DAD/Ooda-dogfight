@@ -31,6 +31,7 @@ Shader "Ooda/ToonSky"
                 float _SunSize;
             CBUFFER_END
             float4 _ToonSunDir;
+            float _ToonGhibli;
 
             struct Attributes { float4 positionOS : POSITION; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 dir : TEXCOORD0; };
@@ -56,6 +57,14 @@ Shader "Ooda/ToonSky"
                 f = f * f * (3 - 2 * f);
                 return lerp(SkyHash(i, n), SkyHash(i + 1, n), f);
             }
+            float SkyHash2(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+            float SkyNoise2(float2 p)
+            {
+                float2 c = floor(p), f = frac(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return lerp(lerp(SkyHash2(c), SkyHash2(c + float2(1, 0)), f.x),
+                            lerp(SkyHash2(c + float2(0, 1)), SkyHash2(c + float2(1, 1)), f.x), f.y);
+            }
             float SkyHeads(float az, float n, float shift)
             {
                 float x = az * n + shift, i = floor(x), f = frac(x) * 2 - 1;
@@ -65,14 +74,14 @@ Shader "Ooda/ToonSky"
             float2 FarClouds(float3 d)
             {
                 float az = atan2(d.z, d.x) / 6.2831853 + 0.5;
-                float bank = smoothstep(0.50, 0.74, SkyWave(az, 7) * 0.7 + SkyWave(az, 19) * 0.3);
-                float heads = max(SkyHeads(az, 96, 0), SkyHeads(az, 64, 0.5) * 0.8);
-                heads = max(heads, SkyHeads(az, 150, 0.25) * 0.55);
+                float bank = smoothstep(0.46, 0.72, SkyWave(az, 7) * 0.68 + SkyWave(az, 17) * 0.32);
+                float heads = max(SkyHeads(az, 96, 0), SkyHeads(az, 64, 0.5) * 0.82);
+                heads = max(heads, SkyHeads(az, 150, 0.25) * 0.58);
                 // (a bank tapers to nothing at its ends: no step, so no cut edge)
-                float top = (0.003 + 0.021 * heads) * bank;
+                float top = (0.004 + 0.028 * heads) * bank;
                 float aa = max(fwidth(d.y), 1e-5);
                 float inside = saturate((top - d.y) / aa + 0.5) * smoothstep(0.0, 0.004, top);
-                float lit = saturate((d.y - top * 0.40) / aa + 0.5);
+                float lit = saturate((d.y - top * 0.36) / aa + 0.5);
                 return float2(inside, lit);
             }
 
@@ -83,28 +92,50 @@ Shader "Ooda/ToonSky"
                 float h = d.y;
                 float upness = saturate(h);
                 // (two overlapping, smooth ramps: no seam where one hands over to the other)
-                half3 c = lerp(_Horizon.rgb, _High.rgb, 1 - exp(-upness * 7.0));
-                c = lerp(c, _Zenith.rgb, smoothstep(0.08, 1.0, upness));
+                half3 c = lerp(_Horizon.rgb, _High.rgb, 1 - exp(-upness * 6.5));
+                c = lerp(c, _Zenith.rgb, smoothstep(0.06, 0.92, upness));
                 // (below the horizon it stays the horizon's colour, which is the fog's: the fogged sea out at the far clip
                 // meets it with no seam)
-                // the warm glow along the horizon on the sun's side
+                // the warm sunlit air along the horizon on the sun's side: lifted cleanly toward golden cream instead of
+                // desaturating through grey where orange meets deep blue
                 float2 dx = d.xz / max(length(d.xz), 1e-4), sx = sun.xz / max(length(sun.xz), 1e-4);
                 float toward = saturate(dot(dx, sx) * 0.5 + 0.5);
-                // (it fades in over the first few degrees above the horizon: at the horizon itself the sky is exactly the fog's
-                // colour, so the fogged ground and sea out at the far clip meet it with no step and no hard edge)
-                float glow = toward * toward * toward * smoothstep(0.0, 0.12, h) * (1 - smoothstep(0.12, 0.38, h));
-                c = lerp(c, _Glow.rgb, glow * 0.75);
-                // the far cloud line, pale in the distance's air
+                float glow = toward * toward * toward * smoothstep(0.0, 0.10, h) * (1 - smoothstep(0.10, 0.42, h));
+                half3 warmSky = max(c, _Glow.rgb * lerp(0.92, 1.05, _ToonGhibli));
+                c = lerp(c, lerp(_Glow.rgb, warmSky, 0.65 * _ToonGhibli), glow * lerp(0.75, 0.62, _ToonGhibli));
+
+                // delicate painted high-altitude cirrus wisps brushed organically across the upper dome
+                if (_ToonGhibli > 0.5 && h > 0.08)
+                {
+                    float2 skyUV = d.xz / (h + 0.30);
+                    float2 wUV = float2(skyUV.x * 0.80 + skyUV.y * 0.60, -skyUV.x * 0.60 + skyUV.y * 0.80);
+                    // domain-warped clusters so wisps drift naturally in feathery patches rather than straight lines
+                    float2 warp = float2(SkyNoise2(wUV * 1.15 + 2.3), SkyNoise2(wUV * 1.15 + 9.7)) - 0.5;
+                    float2 pUV = wUV + warp * 1.35;
+                    float patchMask = smoothstep(0.46, 0.76, SkyNoise2(pUV * 0.72 + 4.1));
+                    float wisp = SkyNoise2(float2(pUV.x * 1.1, pUV.y * 3.1 + warp.x * 1.6)) * 0.65
+                               + SkyNoise2(float2(pUV.x * 2.7, pUV.y * 6.4 - warp.y * 1.4)) * 0.35;
+                    float veil = smoothstep(0.58, 0.84, wisp) * patchMask;
+                    veil *= smoothstep(0.08, 0.28, h) * (1.0 - smoothstep(0.52, 0.88, h));
+                    half3 cirrusCol = lerp(half3(0.95, 0.98, 1.0), half3(1.0, 0.97, 0.90), pow(toward, 2.0));
+                    c = lerp(c, cirrusCol, veil * 0.17);
+                }
+
+                // the far cloud line, pale in the distance's air with warm sunlit crowns
                 float2 fc = FarClouds(d);
-                half3 farCol = lerp(half3(0.74, 0.80, 1.0), half3(1.0, 0.99, 0.97), fc.y);
-                farCol = lerp(farCol, _Glow.rgb, glow * 0.5 + toward * toward * 0.12);   // (warm on the sun's side)
-                farCol = lerp(farCol, _Horizon.rgb, lerp(0.45, 1.0, 1 - smoothstep(-0.035, 0.0, h)));
+                half3 farShade = lerp(half3(0.74, 0.80, 1.0), half3(0.70, 0.82, 0.98), _ToonGhibli);
+                half3 farLit = lerp(half3(1.0, 0.99, 0.97), half3(1.0, 0.98, 0.92), _ToonGhibli);
+                half3 farCol = lerp(farShade, farLit, fc.y);
+                farCol = lerp(farCol, _Glow.rgb, glow * 0.42 + toward * toward * 0.16);
+                farCol = lerp(farCol, _Horizon.rgb, lerp(0.38, 1.0, 1 - smoothstep(-0.035, 0.0, h)));
                 c = lerp(c, farCol, fc.x);
-                // the sun: a soft bloom, two flat rings and a hard disc
+
+                // the sun: a luminous atmospheric bloom, two soft golden rings, and a bright warm disc
                 float cosA = dot(d, sun), ang = acos(clamp(cosA, -1, 1));
-                c += _SunRing.rgb * pow(saturate(cosA), 80) * 0.22;
-                c = lerp(c, _SunRing.rgb, 0.22 * Inside(ang, _SunSize * 2.8));
-                c = lerp(c, _SunRing.rgb, 0.42 * Inside(ang, _SunSize * 1.75));
+                c += _Glow.rgb * pow(saturate(cosA), 7.0) * (0.14 * _ToonGhibli);
+                c += _SunRing.rgb * pow(saturate(cosA), 48.0) * lerp(0.22, 0.34, _ToonGhibli);
+                c = lerp(c, _SunRing.rgb, 0.24 * Inside(ang, _SunSize * 2.9));
+                c = lerp(c, _SunRing.rgb, 0.46 * Inside(ang, _SunSize * 1.75));
                 c = lerp(c, _Sun.rgb, Inside(ang, _SunSize));
                 return half4(c, 1);
             }

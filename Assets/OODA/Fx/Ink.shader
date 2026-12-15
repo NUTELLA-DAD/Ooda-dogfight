@@ -68,8 +68,13 @@ Shader "Ooda/Ink"
                 raw = lerp(UNITY_NEAR_CLIP_VALUE, 1, raw);
             #endif
                 float3 ws = ComputeWorldSpacePosition(uv, raw, UNITY_MATRIX_I_VP);
-                half3 col = lerp(unity_FogColor.rgb, ToonAtmosphere(_InkColor.rgb, ws, 1), fog);
-                return half4(col, ink * _InkColor.a * (1 - 0.6 * ToonAtmoAmount(ws)));
+                half3 inkTint = lerp(_InkColor.rgb, half3(0.24, 0.34, 0.52), _ToonGhibli);
+                half3 col = lerp(unity_FogColor.rgb, ToonAtmosphere(inkTint, ws, 1), fog);
+                // Studio Ghibli painted backgrounds avoid thick black comic lines on mountains; keep only a delicate
+                // atmospheric ridge-edge contour that melts quickly into valley mist while planes retain crisp ink.
+                half ghibliAlpha = lerp(1.0, 0.28, _ToonGhibli);
+                half farFade = lerp(1.0, 1.0 - smoothstep(2200.0, 9000.0, eye), _ToonGhibli);
+                return half4(col, ink * _InkColor.a * ghibliAlpha * farFade * (1 - 0.72 * ToonAtmoAmount(ws)));
             }
             ENDHLSL
         }

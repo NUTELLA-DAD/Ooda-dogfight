@@ -81,11 +81,12 @@ Shader "Ooda/ToonCloud"
                 // the outline's coverage of this pixel: 1 inside, 0 outside, a pixel-wide ramp across the edge (it becomes
                 // the MSAA sample mask, AlphaToMask)
                 float cover = saturate((1.0 - rr) / max(fwidth(rr), 1e-4) + 0.5);
-                // the base: level, but drawn by hand (a slow wave along it that the puffs of one bank share)
+                // the base: gently billowed like a hand-painted cumulus underside rather than a straight ruler cut
                 float H = max(i.d.y - i.d.x, 1.0);
-                float wave = (sin(i.w.x * 7.0 / H + i.k.w * 40.0) + sin(i.w.z * 9.0 / H + i.k.w * 17.0)) * 0.025 * H;
-                float above = i.w.y - (i.d.x + wave);
-                cover *= saturate(above / max(fwidth(above), 1e-4) + 0.5);
+                float wave1 = (sin(i.w.x * 6.5 / H + i.k.w * 40.0) + sin(i.w.z * 8.5 / H + i.k.w * 17.0)) * 0.046 * H;
+                float wave2 = (sin(i.w.x * 16.0 / H - i.w.z * 11.0 / H + i.c.w * 3.0) + cos(i.w.x * 23.0 / H + i.w.z * 19.0 / H)) * 0.020 * H * _ToonGhibli;
+                float above = i.w.y - (i.d.x + wave1 + wave2);
+                cover *= saturate(above / max(fwidth(above) * lerp(1.0, 2.8, _ToonGhibli), 1e-4) + 0.5);
                 if (cover <= 0.001) discard;
                 Dither(i.positionCS, i.d.w);
                 rr = min(rr, 1.0);

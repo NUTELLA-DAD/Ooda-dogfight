@@ -21,6 +21,8 @@ namespace Ooda.Net
         /// <summary>Side against side (the host the P-51s, the friend the Bf 109s); false, both of you on the P-51s against the AI.</summary>
         public bool versus;
         public int fight;              // counts up with each new fight, so a late message from the last one is ignored
+        /// <summary>Optional planning turn timer in seconds (0 = unlimited, or 20/30/45 s for snappy PvP chess pacing).</summary>
+        public int turnTimerSec;
     }
 
     /// <summary>
@@ -52,6 +54,31 @@ namespace Ooda.Net
         public byte[] data;
     }
 
+    /// <summary>Lightweight ready ping sent the moment a player locks in their current initiative wave.</summary>
+    public class ReadyMsg
+    {
+        public int fight, turn, wave;
+    }
+
+    /// <summary>One player's locked-in plans for a single OODA Initiative wave (wire-indexed, non-null only for their wave planes).</summary>
+    public class WavePlansMsg
+    {
+        public int fight, turn, wave;
+        public TurnPlan?[] plans;
+        public Order[] orders;
+        public Formation[] shapes;
+    }
+
+    /// <summary>
+    /// Host broadcast once every aircraft in an intermediate OODA wave has locked in: carries ONLY their flight maneuvers
+    /// (guns/missiles stripped) so higher-OODA pilots can plan next seeing the lower-OODA planes' exact locked paths.
+    /// </summary>
+    public class WaveRevealMsg
+    {
+        public int fight, turn, wave;
+        public TurnPlan?[] maneuvers;
+    }
+
     /// <summary>
     /// The game with a friend over the network, from the lobby to the end: the link, who is host, the fight being played
     /// and who flies what in it. It outlives the scene change from the title screen to the battle (Current).
@@ -59,7 +86,7 @@ namespace Ooda.Net
     public class NetSession
     {
         /// <summary>Bumped whenever the messages change, so two different builds refuse each other.</summary>
-        public const int Protocol = 1;
+        public const int Protocol = 3;
 
         /// <summary>The game being played over the network, or null playing alone.</summary>
         public static NetSession Current;

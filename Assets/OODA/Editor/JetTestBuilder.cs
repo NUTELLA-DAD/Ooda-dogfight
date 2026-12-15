@@ -56,6 +56,7 @@ namespace Ooda.EditorTools
             mi.importNormals = ModelImporterNormals.Import;
             mi.importTangents = ModelImporterTangents.CalculateMikk;
             mi.indexFormat = ModelImporterIndexFormat.Auto;
+            mi.isReadable = true;
             mi.preserveHierarchy = true;   // the body stays a node of its own, its moving surfaces under it
             mi.SaveAndReimport();
 

@@ -23,6 +23,7 @@ namespace Ooda.Turn
         bool netWaiting;
         bool netOnLead, netStarted, netRestartFromHost;
         PlansMsg netMine, netFriend;
+        int friendReadyTurn = -1;
         /// <summary>Co-op: what the friend is planning for their planes right now, by wire id (their ghosts fly it).</summary>
         TurnPlan?[] friendDraft;
         int friendDraftTurn = -1;
@@ -125,6 +126,7 @@ namespace Ooda.Turn
             netOnLead = onLead;
             netWaiting = true;
             phase = Phase.Thinking;
+            net.Send(Msg.Ready, new ReadyMsg { fight = net.setup.fight, turn = battle.turn });
             var part = Lockstep.Mine(battle, net.seating, localPlans, net.IsHost, net.setup.fight);
             if (net.IsHost) { netMine = part; NetTryFly(); }
             else net.Send(Msg.Plans, part);
@@ -136,6 +138,7 @@ namespace Ooda.Turn
             if (!net.IsHost || !netWaiting || netMine == null || netFriend == null || netFriend.turn != battle.turn) return;
             var t = Lockstep.Merge(battle, net.seating, netMine, netFriend, 1, turnSec);
             netMine = netFriend = null;
+            friendReadyTurn = -1;
             netWaiting = false;
             Lockstep.Apply(battle, net.seating, t);
             FlyTurn(net.seating.PlansToLocal(t.plans), netOnLead);
@@ -148,11 +151,16 @@ namespace Ooda.Turn
         /// <summary>On the friend: the host's word on the turn. Fly it, and ask for the host's battle if we came out different.</summary>
         void NetTakeTurn(TurnMsg t)
         {
-            if (!netWaiting || t.turn != battle.turn) return;
+            bool waiting = netWaiting || (InitiativeOn && (oodaWaitingWave || oodaWaveSent));
+            if (!waiting || t.turn != battle.turn) return;
             netWaiting = false;
+            oodaWaitingWave = false;
+            oodaWaveSent = false;
+            friendReadyTurn = -1;
+            friendReadyWave = -1;
             turnSec = (float)t.turnSec;
             Lockstep.Apply(battle, net.seating, t);
-            FlyTurn(net.seating.PlansToLocal(t.plans), netOnLead);
+            FlyTurn(net.seating.PlansToLocal(t.plans), InitiativeOn ? oodaPendingOnLead : netOnLead);
             netTurnsFlown++;
             ulong mine = net.seating.Hash(battle);
             NetLog($"fight {t.fight} turn {t.turn + 1} flown, hash {mine:x16} {(mine == t.hash ? "same as the host's" : $"DIFFERENT from the host's {t.hash:x16}")}");
@@ -184,10 +192,12 @@ namespace Ooda.Turn
             net.Pump();
             while (net.TryNext(out var type, out var data)) netInbox.Add((type, data));
             bool busy = replaying || menuOpen || briefing;
+            bool playingTurn = phase == Phase.Playing;
             for (int k = 0; k < netInbox.Count && net != null; k++)
             {
                 var (type, data) = netInbox[k];
-                if (busy && type != Msg.Draft && type != Msg.Plans && type != Msg.Resync) continue;   // the turn waits for the replay or the menu
+                if (busy && type != Msg.Draft && type != Msg.Plans && type != Msg.WavePlans && type != Msg.Resync && type != Msg.Ready) continue;   // the turn waits for the replay or the menu
+                if (playingTurn && (type == Msg.WavePlans || type == Msg.WaveReveal || type == Msg.Turn)) continue;   // let playback finish so InitiativeBeginTurn builds the next turn's schedule first
                 netInbox.RemoveAt(k--);
                 try { NetHandle(type, data); }
                 catch (System.Exception e) { Debug.LogException(e); }
@@ -195,7 +205,7 @@ namespace Ooda.Turn
             if (net == null) return;
             if (!net.Online) { NetLost(); return; }   // after what came before the goodbye
             // nothing of yours still flying (co-op, your planes down): your turns go by themselves
-            if (phase == Phase.Planning && !netWaiting && !busy && unplannedAsk == null && !Enumerable.Range(0, battle.Count).Any(i => NetMine(i) && !battle.Out(i))) Commit();
+            if (!InitiativeOn && phase == Phase.Planning && !netWaiting && !busy && unplannedAsk == null && !Enumerable.Range(0, battle.Count).Any(i => NetMine(i) && !battle.Out(i))) Commit();
             NetDraftOut();
         }
 
@@ -206,6 +216,8 @@ namespace Ooda.Turn
                 case Msg.Setup when !net.IsHost:
                     net.setup = NetSession.Read<SetupMsg>(data);
                     dogSetup = DogfightSetup.FromBytes(net.setup.dogfight);
+                    friendReadyTurn = -1;
+                    friendReadyWave = -1;
                     netRestartFromHost = true;
                     try { Restart(); } finally { netRestartFromHost = false; }
                     break;
@@ -214,7 +226,30 @@ namespace Ooda.Turn
                     var p = NetSession.Read<PlansMsg>(data);
                     if (p.fight != net.setup.fight) break;
                     netFriend = p;
+                    friendReadyTurn = p.turn;
                     NetTryFly();
+                    break;
+                }
+                case Msg.WavePlans when net.IsHost:
+                {
+                    var wp = NetSession.Read<WavePlansMsg>(data);
+                    if (wp.fight != net.setup.fight || wp.turn != battle.turn) break;
+                    oodaFriendWavePlans = wp;
+                    friendReadyTurn = wp.turn;
+                    friendReadyWave = wp.wave;
+                    NetTryAdvanceWave();
+                    break;
+                }
+                case Msg.WaveReveal when !net.IsHost:
+                {
+                    var wr = NetSession.Read<WaveRevealMsg>(data);
+                    if (wr.fight == net.setup.fight) NetTakeWaveReveal(wr);
+                    break;
+                }
+                case Msg.Ready:
+                {
+                    var r = NetSession.Read<ReadyMsg>(data);
+                    if (r.fight == net.setup.fight && r.turn >= battle.turn) { friendReadyTurn = r.turn; friendReadyWave = r.wave; }
                     break;
                 }
                 case Msg.Turn when !net.IsHost:
@@ -249,7 +284,7 @@ namespace Ooda.Turn
         /// <summary>Co-op: a few times a second while planning, send what you are planning if it changed, for your wingman's ghosts.</summary>
         void NetDraftOut()
         {
-            if (net.setup.versus || phase != Phase.Planning || netWaiting || Time.unscaledTime < draftAt) return;
+            if (net.setup.versus || phase != Phase.Planning || !CanPlanCurrentWave || netWaiting || Time.unscaledTime < draftAt) return;
             draftAt = Time.unscaledTime + 0.2f;
             var p = new TurnPlan?[battle.Count];
             if (!battle.Out(0) && battle.orders[0] != Order.AutoFight) p[0] = plan;
@@ -283,6 +318,7 @@ namespace Ooda.Turn
             netInbox.Clear();
             ListFlight();
             if (netWaiting) { netWaiting = false; phase = Phase.Planning; }
+            InitiativeOnNetLost();
             NetNotice($"{why} The AI flies {who}'s planes now; press Fly turn to carry on.");
         }
 
@@ -317,14 +353,28 @@ namespace Ooda.Turn
             return (net.setup.versus ? $"{Friend} wins: your side is down." : "Your whole flight is down.") + tally;
         }
 
-        /// <summary>A line at the top while online: who with, and on the host whether the friend has sent their turn.</summary>
+        /// <summary>A clean top pill while online: mode, opponent callsign, and live LOCKED IN / PLANNING indicator on both Host and Client.</summary>
         void NetGUI(float sw, GUIStyle label)
         {
             if (net == null) return;
-            string what = net.setup.versus ? $"Online against {Friend}" : $"Online with {Friend} (co-op)";
-            string state = netWaiting ? (net.IsHost ? $"waiting for {Friend}'s turn" : $"waiting for {Friend}'s game")
-                : net.IsHost && netFriend != null ? $"{Friend} is ready" : phase == Phase.Planning ? $"{Friend} is planning" : "";
-            GUI.Label(new Rect(sw / 2 - 300, 6, 600, 24), state.Length > 0 ? $"{what}  ·  {state}" : what, Kept(label, "TurnBattle.Net:327", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; }));
+            bool foeLocked = (friendReadyTurn == battle.turn && (!InitiativeOn || friendReadyWave == oodaWave))
+                || (net.IsHost && netFriend != null && netFriend.turn == battle.turn);
+            bool iAmWaiting = netWaiting || oodaWaitingWave || oodaWaveSent;
+            string what = net.setup.versus ? $"PvP vs {Friend}" : $"Co-op with {Friend}";
+            string state = iAmWaiting ? (oodaWaveSent && WaveHasMyPlane(oodaWave) ? $"LOCKED IN · waiting for {Friend}" : $"waiting for {Friend} to lock wave...")
+                : foeLocked ? $"{Friend} LOCKED IN!"
+                : phase == Phase.Planning ? $"{Friend} planning..." : "";
+            string text = state.Length > 0 ? $"{what}  ·  {state}" : what;
+            Rect pill = new Rect(sw / 2 - 220, 6, 440, 24);
+            DrawChessCard(pill);
+            if (foeLocked && !iAmWaiting)
+            {
+                Fill(new Rect(pill.x + 1, pill.y + 1, pill.width - 2, pill.height - 2), new Color(0.11f, 0.28f, 0.14f, 0.92f));
+                Fill(new Rect(pill.x, pill.y, pill.width, 2), ChessGreen);
+            }
+            var st = Kept(label, "TurnBattle.Net:327", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; gs_.fontStyle = FontStyle.Bold; gs_.fontSize = 12; gs_.wordWrap = false; });
+            st.normal.textColor = foeLocked && !iAmWaiting ? ChessGreen : ChessCream;
+            GUI.Label(pill, text, st);
         }
         // ---------- the online self-test: -netbot N flies N turns by itself on each machine, logs and quits ----------
 
@@ -346,17 +396,17 @@ namespace Ooda.Turn
             if (netBotTurns < 0) return;
             if (net == null) { NetBotDone("the connection went"); return; }
             if (phase == Phase.Over) { NetBotDone(outcome ?? "over"); return; }
-            if (phase != Phase.Planning || netWaiting || read == null || reading != null || Time.unscaledTime < netBotAt) return;
+            if (phase != Phase.Planning || !CanPlanCurrentWave || read == null || reading != null || Time.unscaledTime < netBotAt) return;
             if (battle.turn >= netBotTurns) { NetBotDone("turn limit"); return; }
             if (!battle.Out(0))
             {
                 botPilot.Forget();
-                var p = botPilot.Plan(battle, turnSec);
+                var p = botPilot.PlanAgainst(battle, turnSec, KnownManeuversLocal());
                 SetAim(p.aim); plan.throttle = p.throttle; plan.wep = p.wep;
                 plan.burstStart = p.burstStart; plan.burstEnd = p.burstEnd;
                 dirty = true;
             }
-            netBotAt = Time.unscaledTime + 0.3f;
+            netBotAt = Time.unscaledTime + 0.25f;
             Commit();
             if (unplannedAsk != null) Commit();   // fly the others on their AI pilots
         }

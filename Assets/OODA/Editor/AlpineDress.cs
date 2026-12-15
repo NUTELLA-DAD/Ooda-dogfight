@@ -23,15 +23,15 @@ namespace Ooda.EditorTools
             float y = SampleArr(h, x, z);
             float slope = Slope(h, x, z);
             float s = SouthOf(x, z), n = NorthOf(x, z);
-            float jitter = 120f * (Mathf.PerlinNoise(x * 0.003f + 1, z * 0.003f + 4) - 0.5f);
-            float snowLine = Mathf.Lerp(2250f, 1950f, n) + jitter;
-            float snowW = Step(snowLine - 100, snowLine, y) * (1 - Step(72, 80, slope));
-            float rockW = Mathf.Max(Step(RockSlope, RockSlope + 6, slope), Step(snowLine - 200, snowLine - 50, y)) * (1 - snowW);
+            float jitter = 185f * (Mathf.PerlinNoise(x * 0.0021f + 1, z * 0.0021f + 4) - 0.5f);
+            float snowLine = Mathf.Lerp(2120f, 1820f, n) + jitter;
+            float snowW = Step(snowLine - 150, snowLine + 90, y) * (1 - Step(55, 68, slope));
+            float rockW = Mathf.Max(Step(RockSlope - 3, RockSlope + 8, slope), Step(snowLine - 320, snowLine - 60, y)) * (1 - snowW);
             float forestW = ForestShare(x, z, y, slope, s, jitter) * (1 - rockW) * (1 - snowW);
-            // the farmland's patchwork: fields of wheat and pasture on the gentle low ground of the south
-            float farmW = Step(0.35f, 0.7f, s) * (1 - Step(8, 13, slope)) * (1 - Step(420, 500, y)) * (1 - forestW) * (1 - rockW) * (1 - snowW);
+            // the farmland's patchwork eases gently up low-elevation valleys and fades softly into alpine meadow
+            float farmW = Step(0.22f, 0.72f, s) * (1 - Step(7, 13, slope)) * (1 - Step(320, 480, y)) * (1 - forestW) * (1 - rockW) * (1 - snowW);
             if (RiverNear(x, z)) farmW = 0;
-            farmW *= 1 - Step(7600f, 8400f, x);   // no fields cut off by the east lands' edge: meadow where the Alps meet them
+            farmW *= 1 - Step(7600f, 8400f, x);
             int patch = FieldPatch(x, z, out _);
             float meadowW = Mathf.Max(0, 1 - snowW - rockW - forestW - farmW);
             for (int k = 0; k < CoverLayers; k++) w[k] = 0;
@@ -43,20 +43,19 @@ namespace Ooda.EditorTools
             w[7] = patch == 4 ? farmW : 0;
         }
 
-        /// <summary>The slope where bare rock starts (it is all rock 6 degrees steeper); the forest climbs to just under it.</summary>
-        const float RockSlope = 42f;
+        /// <summary>The slope where bare rock starts (it is all rock 7 degrees steeper); lets pine blankets hug valley shoulders while sheer cliffs stay bare rock.</summary>
+        const float RockSlope = 40f;
 
         /// <summary>
-        /// How much of a point is pine forest, before rock and snow take their share: the high-mountain look, the valley sides
-        /// filled with forest from just above the floor up to the tree line (1650 to 1750 m), up slopes to 40-46 degrees, with
-        /// only a few meadow clearings in the middle and the north; in the south the woods are clumps among the fields.
+        /// How much of a point is pine forest, before rock and snow take their share: contour-hugging forest belts
+        /// climbing up valley shoulders to the alpine tree line (~1550 to 1700 m), with open meadow clearings.
         /// </summary>
         static float ForestShare(float x, float z, float y, float slope, float s, float jitter, bool hill = false)
         {
-            float clumpLo = Mathf.Lerp(0.28f, 0.60f, s);
-            float forestLo = hill ? 30f : Mathf.Lerp(200f, 60f, s);   // a grass hill is wooded from its foot
-            return Step(forestLo, forestLo + 60, y) * (1 - Step(1650 + jitter, 1750 + jitter, y)) * (1 - Step(RockSlope - 2, RockSlope + 4, slope))
-                   * Step(clumpLo, clumpLo + 0.08f, Mathf.PerlinNoise(x * 0.0012f + 7, z * 0.0012f + 3));
+            float clumpLo = Mathf.Lerp(0.28f, 0.58f, s);
+            float forestLo = hill ? 45f : Mathf.Lerp(185f, 55f, s);
+            return Step(forestLo, forestLo + 75, y) * (1 - Step(1550 + jitter, 1700 + jitter, y)) * (1 - Step(RockSlope - 3, RockSlope + 3, slope))
+                   * Step(clumpLo, clumpLo + 0.10f, Mathf.PerlinNoise(x * 0.0010f + 7, z * 0.0010f + 3));
         }
 
         /// <summary>Which field a point of the farmland is in: 0 meadow, 1 ripe wheat, 2 pasture, 3 ripe wheat with its rows
@@ -156,15 +155,24 @@ namespace Ooda.EditorTools
                 }
             int forest = trees.Count;
 
-            for (int tries = 0, more = 0; tries < 260000 && more < 9000; tries++)
+            for (int tries = 0, more = 0; tries < 360000 && more < 15000; tries++)
             {
                 float x = ((float)rnd.NextDouble() - 0.5f) * Size * 0.92f, z = ((float)rnd.NextDouble() - 0.5f) * Size * 0.92f;
                 float y = SampleArr(h, x, z);
                 float s = SouthOf(x, z), n = NorthOf(x, z);
-                if (y < 25 || y > Mathf.Lerp(2100f, 1900f, n) || Slope(h, x, z) > RockSlope) continue;
-                float clump = Mathf.PerlinNoise(x * 0.0012f + 7, z * 0.0012f + 3);
+                if (y < 14 || y > Mathf.Lerp(2050f, 1850f, n) || Slope(h, x, z) > RockSlope) continue;
+                float clump = Mathf.PerlinNoise(x * 0.0014f + 7, z * 0.0014f + 3);
+                // Keep Harbour Town's central houses clear, while framing its outer garden ring with lush coastal groves
+                float hDist = Vector2.Distance(V(x, z), V(-7600f, -2550f));
+                if (hDist < 480f) continue;
+                bool harbourRing = hDist < 1280f && y > 10f && y < 140f && clump > 0.42f;
+                bool lakeGrove = Mathf.Abs(x) < 1100f && z > -3100f && z < 100f && y > 165f && y < 260f && clump > 0.48f;
                 bool farm = s > 0.6f && y < 450f;
-                if (farm)
+                if (harbourRing || lakeGrove)
+                {
+                    if (rnd.NextDouble() < 0.35) continue;
+                }
+                else if (farm)
                 {
                     FieldPatch(x, z, out float edge);
                     bool hedge = edge < 9f && rnd.NextDouble() < 0.55;
@@ -173,16 +181,18 @@ namespace Ooda.EditorTools
                 }
                 else
                 {
-                    if (y < Mathf.Lerp(220f, 60f, s)) continue;
+                    if (y < Mathf.Lerp(175f, 55f, s)) continue;
                     GroundCover(h, x, z, w);
                     if (w[1] > 0.3f) continue;   // the forest has its own
-                    if (w[0] < 0.5f && y < 1600f) continue;   // the meadows and clearings, and the high ground past the tree line
-                    if (rnd.NextDouble() < 0.5) continue;
+                    if (w[0] < 0.5f && y < 1550f) continue;   // the meadows and clearings, and the high ground past the tree line
+                    if (rnd.NextDouble() < 0.45) continue;
                 }
                 if (NearRail(rail, x, z, 25f) || InTown(x, z) || UnderMountain(x, z) || InLake(x, z) || RiverNear(x, z) || InVillage(x, z)) continue;
-                float sc = 0.75f + (float)rnd.NextDouble() * 0.7f;
-                // the hedgerows leafy; in the mountains' meadows pines, a few round ones low down
-                int kind = farm ? (rnd.NextDouble() < 0.8 ? 0 : 1) : rnd.NextDouble() < 0.3f * (1 - Mathf.InverseLerp(300f, 600f, y)) ? 0 : 2;
+                float sc = 0.78f + (float)rnd.NextDouble() * 0.72f;
+                // coastal & lake groves mix lush leafy trees with tall cypress/pines; mountains keep alpine pines
+                int kind = (farm || harbourRing) ? (rnd.NextDouble() < 0.72 ? 0 : 1)
+                         : lakeGrove ? (rnd.NextDouble() < 0.45 ? 0 : 2)
+                         : rnd.NextDouble() < 0.3f * (1 - Mathf.InverseLerp(300f, 600f, y)) ? 0 : 2;
                 if (kind == 2) sc *= 1.3f;
                 trees.Add(new TreeSpot { x = x, y = y, z = z, scale = sc, tall = sc * (0.9f + (float)rnd.NextDouble() * 0.3f), yaw = (float)rnd.NextDouble() * Mathf.PI * 2, kind = kind });
                 more++;

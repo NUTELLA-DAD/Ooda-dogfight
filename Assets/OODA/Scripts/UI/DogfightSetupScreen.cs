@@ -17,7 +17,8 @@ namespace Ooda.UI
     /// </summary>
     public class DogfightSetupScreen
     {
-        const string PrefsKey = "OODA.DogfightSetup";
+        const string LegacyPrefsKey = "OODA.DogfightSetup";
+        const string PrefsKey = "OODA.DogfightSetup.V2";
         static DogfightSetup chosen;
 
         /// <summary>The setup the next dogfight flies: the last one picked here, kept between runs.</summary>
@@ -30,23 +31,55 @@ namespace Ooda.UI
                 try
                 {
                     string saved = PlayerPrefs.GetString(PrefsKey, "");
-                    if (saved.Length > 0) chosen = DogfightSetup.FromBytes(Convert.FromBase64String(saved));
+                    if (saved.Length > 0)
+                    {
+                        chosen = DogfightSetup.FromBytes(Convert.FromBase64String(saved));
+                    }
+                    else
+                    {
+                        // One-time migration from pre-v2 saves: keep aircraft/pilots/arena, but move rockets & missiles into Arcade.
+                        string legacy = PlayerPrefs.GetString(LegacyPrefsKey, "");
+                        if (legacy.Length > 0)
+                        {
+                            chosen = DogfightSetup.FromBytes(Convert.FromBase64String(legacy));
+                            chosen.arcade = false;
+                            chosen.straightMissiles = false;
+                            chosen.straightRocket = false;
+                            chosen.straightFlares = false;
+                            chosen.straightPredictor = true;
+                        }
+                    }
                 }
                 catch (Exception e) { Debug.LogWarning($"OODA: the saved dogfight setup could not be read ({e.Message}); starting from the usual one."); }
+                EnforceModeRules(chosen);
                 chosen.FitLoadouts();   // every plane brings a loadout from the briefing on (an older one kept from before them gets the default)
                 return chosen;
             }
-            set => chosen = value;
+            set
+            {
+                chosen = value;
+                if (chosen != null) EnforceModeRules(chosen);
+            }
+        }
+
+        /// <summary>Rockets, missiles and flares belong strictly to Arcade mode; Tactical Dogfight is pure guns + energy + speed brake.</summary>
+        public static void EnforceModeRules(DogfightSetup s)
+        {
+            if (s == null || s.arcade) return;
+            s.straightMissiles = false;
+            s.straightRocket = false;
+            s.straightFlares = false;
         }
 
         /// <summary>Keep the setup for the next run of the game.</summary>
         public static void Save()
         {
+            EnforceModeRules(Chosen);
             PlayerPrefs.SetString(PrefsKey, Convert.ToBase64String(Chosen.ToBytes()));
             PlayerPrefs.Save();
         }
 
-        public enum Result { None, Back, Fly }
+        public enum Result { None, Back, Fly, Map }
 
         public bool open;
 
@@ -55,12 +88,21 @@ namespace Ooda.UI
 
         /// <summary>Every type a plane can fly, in the order Change Aircraft steps through them (new ones join the end of Craft).</summary>
         static readonly Craft[] Types = (Craft[])Enum.GetValues(typeof(Craft));
+        /// <summary>WW2 piston fighters and the Me 262, shown together in the Aircraft Picker.</summary>
+        static readonly Craft[] Ww2Types =
+        {
+            Craft.Mustang, Craft.Spitfire, Craft.Bf109, Craft.P38, Craft.Zero, Craft.Fw190,
+            Craft.Hurricane, Craft.Corsair, Craft.P47, Craft.Hellcat, Craft.Yak3, Craft.Me262,
+        };
+        /// <summary>Afterburning radar jets, shown in their own row in the Aircraft Picker.</summary>
+        static readonly Craft[] JetTypes = { Craft.Phantom, Craft.F15, Craft.Su27 };
         static readonly Color Blue = new Color(0.4f, 0.75f, 1f), Red = new Color(1f, 0.4f, 0.35f);
 
         // the picked place: your planes first (0 your lead), then theirs
         int sel;
-        bool mission;   // the mission panel (the start, range, height, speed and the map) is up
-        bool loadout;   // the loadout panel (the picked pilot's two capabilities) is up
+        bool mission;      // the start-position modal (start, range, height, speed and the map) is up
+        bool loadout;      // the rules/loadout modal is up
+        bool craftPicker;  // the visual aircraft picker modal is up
 
         GUIStyle heading, head, label, dim, button, picked, small, smallPicked, bigFly;
         GUIStyle barButtonOn, tile, tileOn, tileText;
@@ -78,8 +120,8 @@ namespace Ooda.UI
         int SelIndex => SelOurs ? sel : sel - Chosen.Ours;
 
         /// <summary>Keys and the pad, called from Update while open: ← → (the d-pad) pick a pilot, P (pad X) changes his pilot, C (pad Y)
-        /// his aircraft, + and − (the bumpers) add or send home a plane on his side, M (pad Select) the mission panel, Enter (pad A)
-        /// flies, Esc (pad B) closes the mission panel or goes back.</summary>
+        /// opens the aircraft picker (Shift+C quick-steps), + and − (the bumpers) add or send home a plane on his side, M (pad Select)
+        /// the start panel, R/V map table, Enter (pad A) launches, Esc (pad B) closes any open panel or goes back.</summary>
         public Result Keys()
         {
             var kb = Keyboard.current;
@@ -91,23 +133,28 @@ namespace Ooda.UI
             {
                 if (mission) { mission = false; return Result.None; }
                 if (loadout) { loadout = false; return Result.None; }
+                if (craftPicker) { craftPicker = false; return Result.None; }
                 return Result.Back;
             }
             if (Kb(k => k.enterKey) || Kb(k => k.numpadEnterKey) || Pad(p => p.buttonSouth) || Pad(p => p.startButton)) return Result.Fly;
-            if (Kb(k => k.mKey) || Pad(p => p.selectButton)) { mission = !mission; loadout = false; }
-            if (Kb(k => k.lKey) || Pad(p => p.rightStickButton)) { loadout = !loadout; mission = false; }
-            if (Kb(k => k.gKey) || Pad(p => p.leftStickButton)) Chosen.arcade = !Chosen.arcade;
+            if (Kb(k => k.mKey) || Pad(p => p.selectButton)) { mission = !mission; loadout = false; craftPicker = false; }
+            if (Kb(k => k.lKey) || Pad(p => p.rightStickButton)) { loadout = !loadout; mission = false; craftPicker = false; }
+            if (Kb(k => k.gKey) || Pad(p => p.leftStickButton)) { Chosen.arcade = !Chosen.arcade; EnforceModeRules(Chosen); }
+            if (Kb(k => k.nKey)) { mission = loadout = craftPicker = false; return Result.Map; }
             if (mission) return Result.None;
             if (Kb(k => k.leftArrowKey) || Kb(k => k.aKey) || Pad(p => p.dpad.left)) MoveSel(-1);
             if (Kb(k => k.rightArrowKey) || Kb(k => k.dKey) || Pad(p => p.dpad.right)) MoveSel(1);
             if (Kb(k => k.pKey) || Pad(p => p.buttonWest)) ChangePilot(shift ? -1 : 1);
-            if (Kb(k => k.cKey) || Pad(p => p.buttonNorth)) ChangeAircraft(shift ? -1 : 1);
+            if (Kb(k => k.cKey) || Pad(p => p.buttonNorth))
+            {
+                if (shift) ChangeAircraft(-1);
+                else { craftPicker = !craftPicker; mission = false; loadout = false; }
+            }
             if (Kb(k => k.equalsKey) || Kb(k => k.numpadPlusKey) || Pad(p => p.rightShoulder)) AddPlane(SelOurs);
             if (Kb(k => k.minusKey) || Kb(k => k.numpadMinusKey) || Pad(p => p.leftShoulder)) RemovePlane(SelOurs);
-            if (loadout && kb != null && !Chosen.arcade)   // a straight dogfight: 1 to 4 switch its extras
+            if (loadout && kb != null && !Chosen.arcade)   // tactical dogfight: only enemy predictor toggles (rockets & missiles live in Arcade)
             {
-                for (int i = 0; i < 4; i++)
-                    if (kb[UnityEngine.InputSystem.Key.Digit1 + i].wasPressedThisFrame) ToggleStraight(Chosen, i);
+                if (kb[UnityEngine.InputSystem.Key.Digit1].wasPressedThisFrame) Chosen.straightPredictor = !Chosen.straightPredictor;
             }
             else if (loadout && kb != null)
                 for (int i = 0; i < Loadout.All.Length && i < 10; i++)
@@ -148,11 +195,13 @@ namespace Ooda.UI
         /// <summary>Who really sits in a plane: the usual pilot named.</summary>
         static string PilotName(PilotKind p, Craft c) => c == Craft.Phantom ? "Tiger & Wolf" : DogfightSetup.Name(p == PilotKind.Usual ? BriefingStage.UsualOf(c) : p);
 
-        void ChangeAircraft(int by)
+        void ChangeAircraft(int by) => SetAircraft(Step(SelCraft, by));
+
+        void SetAircraft(Craft c)
         {
             var s = Chosen;
-            if (SelOurs) s.ours[SelIndex] = Step(s.ours[SelIndex], by);
-            else s.theirs[SelIndex] = Step(s.theirs[SelIndex], by);
+            if (SelOurs) s.ours[SelIndex] = c;
+            else s.theirs[SelIndex] = c;
             s.FitLoadouts();   // a jet can't keep the rocket
         }
 
@@ -192,7 +241,7 @@ namespace Ooda.UI
         /// closes, parks the setup's planes, moves the ring to the picked pilot, and holds the camera on it all.</summary>
         public void Tick(Camera cam, float dt)
         {
-            if (!open) { if (stage.Built) stage.Close(); mission = false; loadout = false; return; }
+            if (!open) { if (stage.Built) stage.Close(); mission = false; loadout = false; craftPicker = false; return; }
             if (!stage.Built) { stage.Open(cam); sel = 0; }
             if (stage.TableUp) { stage.Tick(dt); stage.PlaceTableCamera(); return; }   // the mission briefing's map table has the stage
             var s = Chosen;
@@ -349,12 +398,24 @@ namespace Ooda.UI
             Counter(new Rect(w * 0.25f - 90, bannerY + 60, 180, 30), true);
             Counter(new Rect(w * 0.75f - 90, bannerY + 60, 180, 30), false);
 
-            // VS between them, and the Arcade switch under it
-            Badge(new Vector2(w / 2, TopH + 96));
+            // VS between them, the Dogfight/Arcade mode switch, and the Arena picker pill under it
+            Badge(new Vector2(w / 2, TopH + 92));
+            EnforceModeRules(s);
             var arc = new GUIStyle(s.arcade ? tagPicked : tag) { fontSize = 15 };
-            if (GUI.Button(new Rect(w / 2 - 95, TopH + 162, 190, 32), s.arcade ? "ARCADE: ON (G)" : "ARCADE: OFF (G)", arc)) s.arcade = !s.arcade;
-            GUI.DrawTexture(new Rect(w / 2 - 150, TopH + 196, 300, 22), shade);
-            GUI.Label(new Rect(w / 2 - 150, TopH + 197, 300, 20), s.arcade ? "EACH PILOT BRINGS TWO: L LOADOUT" : $"STRAIGHT: {s.DescribeStraight()}  (L)", tagSub);
+            if (GUI.Button(new Rect(w / 2 - 122, TopH + 154, 244, 30), s.arcade ? "MODE: ARCADE (G)" : "MODE: DOGFIGHT (G)", arc))
+            {
+                s.arcade = !s.arcade;
+                EnforceModeRules(s);
+            }
+            string arenaLabel = s.randomArena ? "ARENA: RANDOM (N)" : $"ARENA: {Arenas.Get(s.arena).name.ToUpperInvariant()} (N)";
+            var mapStyle = new GUIStyle(tag) { fontSize = 14 };
+            if (GUI.Button(new Rect(w / 2 - 140, TopH + 188, 280, 28), arenaLabel, mapStyle))
+            {
+                mission = loadout = craftPicker = false;
+                result = Result.Map;
+            }
+            GUI.DrawTexture(new Rect(w / 2 - 168, TopH + 220, 336, 20), shade);
+            GUI.Label(new Rect(w / 2 - 168, TopH + 220, 336, 20), s.arcade ? "ROCKETS · MISSILES · SPECIALS (L)" : $"DOGFIGHT: {s.DescribeStraight()}  (L)", tagSub);
 
             // the name plates: a row above the foot bar in the order they stand, lead nearest the middle (under each
             // pilot's feet they crowd together as the wingmen step back)
@@ -377,48 +438,68 @@ namespace Ooda.UI
                     var sub = new Rect(x - 68, y + 32, 136, showLoad ? 58 : 40);
                     GUI.DrawTexture(sub, shade);
                     GUI.Label(new Rect(sub.x, sub.y + 1, sub.width, 20), PilotName(pk, craft).ToUpperInvariant(), on ? tagSubOn : tagSub);
-                    GUI.Label(new Rect(sub.x, sub.y + 19, sub.width, 20), DogfightSetup.Short(craft).ToUpperInvariant(), on ? tagSubOn : tagSub);
+                    if (GUI.Button(new Rect(sub.x, sub.y + 19, sub.width, 20), DogfightSetup.Short(craft).ToUpperInvariant(), on ? tagSubOn : tagSub))
+                    {
+                        sel = side == 0 ? i : s.Ours + i;
+                        craftPicker = true; loadout = false; mission = false;
+                    }
                     if (showLoad && GUI.Button(new Rect(sub.x, sub.y + 37, sub.width, 20), load.Value.Describe(), on ? tagSubOn : tagSub))
                     {
                         sel = side == 0 ? i : s.Ours + i;
-                        loadout = true; mission = false;
+                        loadout = true; mission = false; craftPicker = false;
                     }
                 }
             }
 
-            // the bar along the foot: back, change pilot, change aircraft, the mission, ready
+            // the bar along the foot: back, pilot, aircraft picker, rules/loadout, start setup, and direct launch
             float by = h - BotH;
             GUI.DrawTexture(new Rect(-4, by, w + 8, BotH + 4), bar);
             float bh = 54, bty = by + (BotH - bh) / 2;
-            if (GUI.Button(new Rect(24, bty, 128, bh), "< BACK", barButton)) { if (mission) mission = false; else if (loadout) loadout = false; else result = Result.Back; }
-            Divider(162, by);
+            if (GUI.Button(new Rect(20, bty, 122, bh), "< BACK", barButton))
+            {
+                if (mission) mission = false;
+                else if (loadout) loadout = false;
+                else if (craftPicker) craftPicker = false;
+                else result = Result.Back;
+            }
+            Divider(152, by);
             bool f4 = SelCraft == Craft.Phantom;
             var keepCol = GUI.color;
             if (f4) GUI.color = new Color(1, 1, 1, 0.5f);
-            if (GUI.Button(new Rect(176, bty, 210, bh), "CHANGE PILOT", barButton)) ChangePilot(Event.current.button == 1 ? -1 : 1);
+            if (GUI.Button(new Rect(164, bty, 150, bh), "PILOT (P)", barButton)) ChangePilot(Event.current.button == 1 ? -1 : 1);
             GUI.color = keepCol;
-            Divider(396, by);
-            if (GUI.Button(new Rect(410, bty, 248, bh), "CHANGE AIRCRAFT", barButton)) ChangeAircraft(Event.current.button == 1 ? -1 : 1);
-            Divider(668, by);
-            if (GUI.Button(new Rect(682, bty, 152, bh), "LOADOUT", loadout ? barButtonOn : barButton))
-            { loadout = !loadout; mission = false; }
-            Divider(844, by);
-            if (GUI.Button(new Rect(858, bty, Mathf.Max(140, w - 858 - 290), bh), mission ? "CLOSE" : "MISSION", barButton)) { mission = !mission; loadout = false; }
-            if (GUI.Button(new Rect(w - 268, by + 8, 240, BotH - 16), "READY", ready)) result = Result.Fly;
+            Divider(324, by);
+            if (GUI.Button(new Rect(336, bty, 210, bh), "AIRCRAFT (C)", craftPicker ? barButtonOn : barButton))
+            {
+                if (Event.current.button == 1) ChangeAircraft(-1);
+                else { craftPicker = !craftPicker; loadout = false; mission = false; }
+            }
+            Divider(556, by);
+            if (GUI.Button(new Rect(568, bty, 178, bh), s.arcade ? "LOADOUT (L)" : "RULES (L)", loadout ? barButtonOn : barButton))
+            { loadout = !loadout; mission = false; craftPicker = false; }
+            Divider(756, by);
+            if (GUI.Button(new Rect(768, bty, Mathf.Max(150, w - 768 - 284), bh), mission ? "CLOSE" : "START (M)", mission ? barButtonOn : barButton))
+            { mission = !mission; loadout = false; craftPicker = false; }
+            if (GUI.Button(new Rect(w - 266, by + 8, 244, BotH - 16), "LAUNCH", ready)) result = Result.Fly;
             GUI.DrawTexture(new Rect(0, by - 26, w, 26), shade);
-            Shadow(new Rect(0, by - 25, w, 24), mission ? "Esc closes the mission panel  ·  Enter flies"
-                : loadout && !s.arcade ? "1 – 4 switch an extra on or off for both sides  ·  G arcade  ·  L or Esc closes  ·  Enter ready"
-                : loadout ? "← → pick a pilot  ·  1 – 0 add a capability (it replaces the older pick)  ·  L or Esc closes  ·  Enter ready"
-                : "← → pick a pilot  ·  P pilot  ·  C aircraft  ·  L loadout  ·  + − planes on that side  ·  M mission  ·  G arcade  ·  Enter ready", hint);
+            Shadow(new Rect(0, by - 25, w, 24), mission ? "Pick start, range, height & speed  ·  Esc closes  ·  Enter launches"
+                : craftPicker ? "Click any aircraft to equip  ·  ← → switch slot  ·  C or Esc closes  ·  Enter launches"
+                : loadout && !s.arcade ? "1 toggle predictor  ·  G Arcade mode (rockets & missiles)  ·  L or Esc closes  ·  Enter launches"
+                : loadout ? "← → pick a pilot  ·  1 – 0 add a special  ·  L or Esc closes  ·  Enter launches"
+                : "← → select plane  ·  C aircraft  ·  P pilot  ·  + − flight size  ·  N arena  ·  M start  ·  Enter launch", hint);
 
             var panel = new Rect(w / 2 - 530, TopH + 10, 1060, 384 + (KitRows > 2 ? 90 : 0));   // a third row of picks makes it taller
-            if (mission) MissionPanel(new Rect(w / 2 - 560, TopH + 20, 1120, by - TopH - 56), s);
+            var craftPanel = new Rect(w / 2 - 530, TopH + 12, 1060, by - TopH - 46);
+            if (mission) MissionPanel(new Rect(w / 2 - 560, TopH + 20, 1120, by - TopH - 56), s, ref result);
+            else if (craftPicker) AircraftPickerPanel(craftPanel, s);
             else if (loadout) LoadoutPanel(panel, s);
+            else SelectedCraftCard(new Rect(w / 2 - 182, TopH + 244, 364, 174), SelCraft, SelOurs);
             if (!mission && Event.current.type == EventType.MouseDown && Event.current.button == 0)
             {
                 // a click on a plane or a pilot picks it
                 Vector2 m = Event.current.mousePosition;
-                if (m.y > TopH && m.y < by && !(loadout && panel.Contains(m)))
+                bool overModal = (loadout && panel.Contains(m)) || (craftPicker && craftPanel.Contains(m));
+                if (m.y > TopH && m.y < by && !overModal)
                 {
                     float best = float.MaxValue;
                     int pick = -1;
@@ -505,25 +586,6 @@ namespace Ooda.UI
         /// does; a click (or its number key) adds it in place of the older pick. Guns, flares and the speed brake always come.
         /// With Arcade off it says so: a straight dogfight carries the same for everyone.
         /// </summary>
-        // ---------- the straight dogfight's switches (Arcade off): 0 missiles, 1 rocket, 2 flares, 3 predictor ----------
-
-        static bool StraightOn(DogfightSetup s, int i) => i == 0 ? s.straightMissiles : i == 1 ? s.straightRocket : i == 2 ? s.straightFlares : s.straightPredictor;
-
-        static void ToggleStraight(DogfightSetup s, int i)
-        {
-            if (i == 0) s.straightMissiles = !s.straightMissiles;
-            else if (i == 1) s.straightRocket = !s.straightRocket;
-            else if (i == 2) s.straightFlares = !s.straightFlares;
-            else s.straightPredictor = !s.straightPredictor;
-        }
-
-        static string StraightName(int i) => i == 0 ? "Missiles" : i == 1 ? "Rocket" : i == 2 ? "Flares" : "Predictor";
-
-        static string StraightBlurb(int i) => i == 0 ? "Heat-seekers for everyone, and a jet's radar missiles. Off: guns only."
-                                            : i == 1 ? "The rocket's 60 kt shove on every piston fighter (a jet keeps its afterburner)."
-                                            : i == 2 ? "Flares against heat-seekers, and a jet's chaff against radar missiles."
-                                            : "The enemies' predicted paths, ghosts, likely moves and tracers while you plan.";
-
         static int KitRows => Loadout.All.Length > 12 ? 3 : 2;
 
         void LoadoutPanel(Rect r, DogfightSetup s)
@@ -533,7 +595,7 @@ namespace Ooda.UI
             var craft = SelCraft;
             string who = SelOurs ? (SelIndex == 0 ? "LEAD" : $"WINGMAN {SelIndex}") : (SelIndex == 0 ? "BANDIT LEAD" : $"BANDIT {SelIndex + 1}");
             var pk = SelOurs ? s.oursPilots[SelIndex] : s.theirsPilots[SelIndex];
-            GUI.Label(new Rect(r.x, r.y + 4, r.width, 40), "LOADOUT", heading);
+            GUI.Label(new Rect(r.x, r.y + 4, r.width, 40), s.arcade ? "ARCADE LOADOUT" : "DOGFIGHT RULES", heading);
             var whoStyle = new GUIStyle(head) { alignment = TextAnchor.MiddleCenter };
             whoStyle.normal.textColor = SelOurs ? Blue : Red;
             if (GUI.Button(new Rect(r.x + 150, r.y + 46, 44, 32), "<", small)) MoveSel(-1);
@@ -543,24 +605,33 @@ namespace Ooda.UI
             var note = new GUIStyle(dim) { wordWrap = true, alignment = TextAnchor.MiddleCenter };
             if (!s.arcade)
             {
-                GUI.Label(new Rect(r.x + 40, r.y + 84, r.width - 80, 40),
-                          "Arcade is off: a straight dogfight, no specials. Everyone carries guns and the speed brake; switch the extras below on or off for both sides.", note);
-                float sw = (r.width - 40 - 3 * 12) / 4, sy = r.y + 132, sh = 150;
-                for (int i = 0; i < 4; i++)
-                {
-                    var at = new Rect(r.x + 20 + i * (sw + 12), sy, sw, sh);
-                    bool on = StraightOn(s, i);
-                    if (GUI.Button(at, "", on ? smallPicked : small)) ToggleStraight(s, i);
-                    var nameStyle = new GUIStyle(head) { alignment = TextAnchor.UpperCenter };
-                    GUI.Label(new Rect(at.x + 8, at.y + 8, at.width - 16, 28), $"{i + 1}  {StraightName(i).ToUpperInvariant()}: {(on ? "ON" : "OFF")}", nameStyle);
-                    GUI.Label(new Rect(at.x + 10, at.y + 40, at.width - 20, at.height - 48), StraightBlurb(i), note);
-                }
-                if (GUI.Button(new Rect(r.center.x - 130, sy + sh + 24, 260, 44), "TURN ARCADE ON", smallPicked)) s.arcade = true;
+                EnforceModeRules(s);
+                GUI.Label(new Rect(r.x + 40, r.y + 84, r.width - 80, 42),
+                          "Pure guns & energy dogfighting chess. Rockets, heat-seekers, radar missiles, flares and specials belong to Arcade Mode.", note);
+                float cardW = (r.width - 64) * 0.5f, sy = r.y + 138, sh = 148;
+                // Left card: Guns & Speed Brake only (read-only rule clarity)
+                var gunsBox = new Rect(r.x + 24, sy, cardW, sh);
+                Fill(gunsBox, new Color(0.10f, 0.12f, 0.08f, 0.85f));
+                Fill(new Rect(gunsBox.x, gunsBox.y, gunsBox.width, 2), new Color(0.85f, 0.80f, 0.62f, 0.55f));
+                var nameStyle = new GUIStyle(head) { alignment = TextAnchor.UpperCenter };
+                GUI.Label(new Rect(gunsBox.x + 12, gunsBox.y + 14, gunsBox.width - 24, 28), "WEAPONS: GUNS ONLY", nameStyle);
+                GUI.Label(new Rect(gunsBox.x + 16, gunsBox.y + 48, gunsBox.width - 32, gunsBox.height - 58),
+                          "Cannon / machine guns and speed brake only.\nNo rockets, missiles, flares or arcade powers — win with angles, turn rate and energy.", note);
+
+                // Right card: Enemy Predictor toggle (only tactical assist switch)
+                var predBox = new Rect(gunsBox.xMax + 16, sy, cardW, sh);
+                bool predOn = s.straightPredictor;
+                if (GUI.Button(predBox, "", predOn ? smallPicked : small)) s.straightPredictor = !s.straightPredictor;
+                GUI.Label(new Rect(predBox.x + 12, predBox.y + 14, predBox.width - 24, 28), $"1  ENEMY PREDICTOR: {(predOn ? "ON" : "OFF")}", nameStyle);
+                GUI.Label(new Rect(predBox.x + 16, predBox.y + 48, predBox.width - 32, predBox.height - 58),
+                          "Show enemy predicted flight paths, ghost projections, likely moves and lead cues while planning.\nTurn OFF for pure blind dogfighting.", note);
+
+                if (GUI.Button(new Rect(r.center.x - 190, sy + sh + 24, 380, 44), "SWITCH TO ARCADE MODE: ROCKETS & MISSILES (G)", smallPicked)) s.arcade = true;
                 return;
             }
 
             var load = SelLoadout;
-            GUI.Label(new Rect(r.x + 20, r.y + 82, r.width - 40, 24), $"Pick two to bring: {load}. Guns, flares and the speed brake always come.", note);
+            GUI.Label(new Rect(r.x + 20, r.y + 82, r.width - 40, 24), $"Pick two Arcade weapons or specials: {load}. Guns, flares and the speed brake always come.", note);
             int Rows = KitRows, Cols = (Loadout.All.Length + Rows - 1) / Rows;   // two rows, three once there are more than twelve picks
             float gap = Rows > 2 ? 10 : 12, x0 = r.x + 20, y0 = r.y + 114, tw = (r.width - 40 - gap * (Cols - 1)) / Cols, th = Rows > 2 ? 96 : 100;
             for (int i = 0; i < Loadout.All.Length; i++)
@@ -580,24 +651,211 @@ namespace Ooda.UI
                     Fill(new Rect(at.x - 3, at.y, 3, at.height), Gold); Fill(new Rect(at.xMax, at.y, 3, at.height), Gold);
                 }
             }
-            // the same two for the whole flight
+            // copy to whole flight, or switch cleanly back to Dogfight (guns only)
             float fy = y0 + Rows * (th + gap) + 2;
-            if (GUI.Button(new Rect(r.center.x - 160, fy, 320, 34), SelOurs ? "SAME FOR YOUR WHOLE FLIGHT" : "SAME FOR ALL THE BANDITS", small))
+            if (GUI.Button(new Rect(r.center.x - 320, fy, 310, 34), SelOurs ? "SAME FOR YOUR WHOLE FLIGHT" : "SAME FOR ALL THE BANDITS", small))
             {
                 var list = SelOurs ? s.oursLoadouts : s.theirsLoadouts;
                 for (int j = 0; j < list.Length; j++) list[j] = load;
                 s.FitLoadouts();
             }
+            if (GUI.Button(new Rect(r.center.x + 10, fy, 310, 34), "SWITCH TO DOGFIGHT: GUNS ONLY (G)", smallPicked)) { s.arcade = false; EnforceModeRules(s); }
         }
 
-        /// <summary>The mission panel: how the two flights start, how far apart, how high and fast, and the map of where everyone starts.</summary>
-        void MissionPanel(Rect r, DogfightSetup s)
+        /// <summary>Visual aircraft picker grouped into WW2 Fighters and Modern Jets, with honest corner/turn/gun stats per type.</summary>
+        void AircraftPickerPanel(Rect r, DogfightSetup s)
         {
             GUI.Box(r, "");
             GUI.Box(r, "");
-            GUI.Label(new Rect(r.x, r.y + 6, r.width, 44), "MISSION", heading);
+            var current = SelCraft;
+            string who = SelOurs ? (SelIndex == 0 ? "LEAD" : $"WINGMAN {SelIndex}") : (SelIndex == 0 ? "BANDIT LEAD" : $"BANDIT {SelIndex + 1}");
+            var pk = SelOurs ? s.oursPilots[SelIndex] : s.theirsPilots[SelIndex];
+            GUI.Label(new Rect(r.x, r.y + 4, r.width, 40), "SELECT AIRCRAFT", heading);
+            var whoStyle = new GUIStyle(head) { alignment = TextAnchor.MiddleCenter };
+            whoStyle.normal.textColor = SelOurs ? Blue : Red;
+            if (GUI.Button(new Rect(r.x + 150, r.y + 44, 44, 30), "<", small)) MoveSel(-1);
+            GUI.Label(new Rect(r.x + 200, r.y + 44, r.width - 400, 30), $"{who}  ·  {PilotName(pk, current).ToUpperInvariant()}  ·  {DogfightSetup.Name(current).ToUpperInvariant()}", whoStyle);
+            if (GUI.Button(new Rect(r.xMax - 194, r.y + 44, 44, 30), ">", small)) MoveSel(1);
+
+            float x0 = r.x + 20, y = r.y + 80, innerW = r.width - 40;
+            GUI.Label(new Rect(x0, y, 400, 22), "WW2 FIGHTERS", head);
+            y += 26;
+            const int cols = 4;
+            float gap = 10, tw = (innerW - gap * (cols - 1)) / cols, th = 72;
+            for (int i = 0; i < Ww2Types.Length; i++)
+            {
+                var c = Ww2Types[i];
+                var at = new Rect(x0 + (i % cols) * (tw + gap), y + (i / cols) * (th + gap), tw, th);
+                DrawCraftTile(at, c, c == current);
+            }
+            y += 3 * (th + gap) + 6;
+            GUI.Label(new Rect(x0, y, 400, 22), "MODERN RADAR JETS", head);
+            y += 26;
+            float jw = (innerW - gap * 2) / 3f;
+            for (int i = 0; i < JetTypes.Length; i++)
+            {
+                var c = JetTypes[i];
+                var at = new Rect(x0 + i * (jw + gap), y, jw, th);
+                DrawCraftTile(at, c, c == current);
+            }
+            float fy = r.yMax - 42;
+            if (GUI.Button(new Rect(r.center.x - 160, fy, 320, 32), SelOurs ? "SAME AIRCRAFT FOR YOUR FLIGHT" : "SAME AIRCRAFT FOR BANDITS", small))
+            {
+                var list = SelOurs ? s.ours : s.theirs;
+                for (int j = 0; j < list.Length; j++) list[j] = current;
+                s.FitLoadouts();
+            }
+        }
+
+        struct CraftProfile
+        {
+            public string role;
+            public bool isJet;
+            public double topKt, sustainDps, circleSec, radiusFt, climbFpm, cornerKt, damage, ammoSec;
+            public float speedBar, rateBar, radiusBar, climbBar, gunBar;
+            public string gunDesc;
+        }
+
+        static readonly System.Collections.Generic.Dictionary<Craft, CraftProfile> Profiles = new System.Collections.Generic.Dictionary<Craft, CraftProfile>();
+
+        static CraftProfile ProfileOf(Craft c)
+        {
+            if (Profiles.TryGetValue(c, out var p)) return p;
+            var n = DogfightSetup.Numbers(c);
+            var g = DogfightSetup.Guns(c, false);
+            bool jet = n.thrustV0Kt > 1000;
+            bool wep = n.wepFactor > 1.01;
+            // Level top speed (KTAS at 5,000 ft with WEP/burner): search where ExcessPerWeight crosses 0
+            double lo = n.stallKias, hi = Math.Max(n.vneKias * 1.4, jet ? 950 : 520);
+            for (int iter = 0; iter < 18; iter++)
+            {
+                double mid = (lo + hi) * 0.5;
+                if (n.ExcessPerWeight(mid, 5000, 1, wep) >= 0) lo = mid; else hi = mid;
+            }
+            double topKt = lo;
+            double dps = Math.Max(1.0, n.SustainedTurnDps(0, wep));
+            double radFt = n.MinTurnRadiusFt(5000);
+            double climb = Math.Max(0, n.ClimbFpm(5000, wep));
+            double punch = g.damage * (g.spreadMil <= 2.2 ? 1.12 : 1.0);
+
+            float Norm(double v, double a, double b) => Mathf.Clamp01((float)((v - a) / Math.Max(1e-6, b - a)));
+            // Normalize against class peers (WW2 vs Modern Jets) so each plane's strengths jump right off the card
+            p = new CraftProfile
+            {
+                role = RoleLine(c),
+                isJet = jet,
+                topKt = topKt,
+                sustainDps = dps,
+                circleSec = 360.0 / dps,
+                radiusFt = radFt,
+                climbFpm = climb,
+                cornerKt = n.CornerKias,
+                damage = g.damage,
+                ammoSec = g.ammoSec,
+                speedBar = jet ? Norm(topKt, 560, 820) : Norm(topKt, 250, 470),
+                rateBar = jet ? Norm(dps, 12, 22) : Norm(dps, 12.5, 23.0),
+                radiusBar = jet ? 1f - Norm(radFt, 1050, 2200) : 1f - Norm(radFt, 450, 1450),
+                climbBar = jet ? Norm(climb, 28000, 62000) : Norm(climb, 2200, 5200),
+                gunBar = Norm(punch, 1.3, 3.6),
+                gunDesc = g.damage >= 2.8 ? "Brutal cannon" : g.damage >= 2.3 ? "Heavy punch" : g.damage >= 1.9 ? "Strong guns" : "Steady .50s",
+            };
+            Profiles[c] = p;
+            return p;
+        }
+
+        static string RoleLine(Craft c) => c switch
+        {
+            Craft.Mustang => "Fast energy fighter · deep ammo",
+            Craft.Spitfire => "Agile turner · strong climb",
+            Craft.Bf109 => "Light climber · vertical fighter",
+            Craft.P38 => "Hard nose guns · fast high-alt twin",
+            Craft.Zero => "Tightest turner · slow & fragile",
+            Craft.Fw190 => "Fast roller · boom & zoom · wide turn",
+            Craft.Hurricane => "Tight low turner · four 20mm cannon",
+            Craft.Corsair => "Fast low-down brawler · heavy .50s",
+            Craft.P47 => "Tough heavy diver · 8x .50s · wide turn",
+            Craft.Hellcat => "Balanced dogfighter · tough & steady",
+            Craft.Yak3 => "Light climber · fierce low turner",
+            Craft.Me262 => "Fastest WW2 jet · 4x 30mm · wide turn",
+            Craft.Phantom => "Supersonic missile bus · wide turn",
+            Craft.F15 => "High-G air superiority · huge climb",
+            Craft.Su27 => "Best jet turn rate · deadly 30mm",
+            _ => "Balanced dogfighter",
+        };
+
+        /// <summary>Compact visual stats card on the Squadron Briefing showing the selected plane's strengths at a glance.</summary>
+        void SelectedCraftCard(Rect r, Craft c, bool ours)
+        {
+            var p = ProfileOf(c);
+            Fill(r, new Color(0.10f, 0.12f, 0.08f, 0.88f));
+            Color edge = ours ? new Color(0.45f, 0.78f, 1f, 0.85f) : new Color(1f, 0.42f, 0.35f, 0.85f);
+            Fill(new Rect(r.x, r.y, r.width, 3), edge);
+            Fill(new Rect(r.x, r.yMax - 1, r.width, 1), new Color(0.75f, 0.70f, 0.52f, 0.5f));
+            Fill(new Rect(r.x, r.y, 1, r.height), new Color(0.75f, 0.70f, 0.52f, 0.4f));
+            Fill(new Rect(r.xMax - 1, r.y, 1, r.height), new Color(0.75f, 0.70f, 0.52f, 0.4f));
+
+            var titleSt = new GUIStyle(tagSubOn) { fontSize = 18, alignment = TextAnchor.MiddleLeft };
+            var classSt = new GUIStyle(tagSub) { fontSize = 12, alignment = TextAnchor.MiddleRight };
+            classSt.normal.textColor = p.isJet ? Gold : new Color(0.78f, 0.84f, 0.74f);
+            GUI.Label(new Rect(r.x + 12, r.y + 6, r.width - 104, 22), DogfightSetup.Name(c).ToUpperInvariant(), titleSt);
+            GUI.Label(new Rect(r.xMax - 100, r.y + 8, 88, 18), p.isJet ? "JET CLASS" : "WW2 CLASS", classSt);
+
+            var roleSt = new GUIStyle(dim) { fontSize = 13, alignment = TextAnchor.MiddleLeft, wordWrap = false };
+            roleSt.normal.textColor = Cream;
+            GUI.Label(new Rect(r.x + 12, r.y + 27, r.width - 24, 18), p.role, roleSt);
+
+            float y = r.y + 50, rowH = 20;
+            StatBar(new Rect(r.x + 12, y, r.width - 24, 14), "SPEED", p.speedBar, $"{p.topKt:F0} kt"); y += rowH;
+            StatBar(new Rect(r.x + 12, y, r.width - 24, 14), "TURN RATE", p.rateBar, $"{p.sustainDps:F1}°/s ({p.circleSec:F0}s)"); y += rowH;
+            StatBar(new Rect(r.x + 12, y, r.width - 24, 14), "TIGHTNESS", p.radiusBar, $"{p.radiusFt:F0} ft rad"); y += rowH;
+            StatBar(new Rect(r.x + 12, y, r.width - 24, 14), "CLIMB", p.climbBar, p.climbFpm >= 10000 ? $"{p.climbFpm / 1000:F0}k fpm" : $"{p.climbFpm:N0} fpm"); y += rowH;
+            StatBar(new Rect(r.x + 12, y, r.width - 24, 14), "GUN PUNCH", p.gunBar, $"{p.gunDesc} ({p.ammoSec:F0}s)"); y += rowH + 2;
+
+            var foot = new GUIStyle(dim) { fontSize = 12, alignment = TextAnchor.MiddleCenter, wordWrap = false };
+            foot.normal.textColor = Gold;
+            GUI.Label(new Rect(r.x + 8, y, r.width - 16, 16), $"Corner {p.cornerKt:F0} kt  ·  Click C to compare all 15 aircraft", foot);
+        }
+
+        void StatBar(Rect r, string name, float t, string val)
+        {
+            var lbl = new GUIStyle(dim) { fontSize = 12, alignment = TextAnchor.MiddleLeft, wordWrap = false };
+            lbl.normal.textColor = new Color(0.84f, 0.86f, 0.78f);
+            GUI.Label(new Rect(r.x, r.y - 1, 78, 16), name, lbl);
+            float bx = r.x + 80, bw = r.width - 188;
+            Fill(new Rect(bx, r.y + 2, bw, 10), new Color(0.05f, 0.06f, 0.04f, 0.9f));
+            Color c = t >= 0.72f ? new Color(0.38f, 0.94f, 0.45f) : t >= 0.42f ? Gold : new Color(0.95f, 0.48f, 0.28f);
+            Fill(new Rect(bx + 1, r.y + 3, Mathf.Max(4f, (bw - 2) * Mathf.Clamp01(t)), 8), c);
+            var vst = new GUIStyle(lbl) { alignment = TextAnchor.MiddleRight };
+            vst.normal.textColor = Cream;
+            GUI.Label(new Rect(bx + bw + 6, r.y - 1, 102, 16), val, vst);
+        }
+
+        void DrawCraftTile(Rect at, Craft c, bool on)
+        {
+            var p = ProfileOf(c);
+            string stats = $"{p.topKt:F0} kt  ·  {p.circleSec:F0}s turn  ·  {p.gunDesc}";
+            if (GUI.Button(at, DogfightSetup.Name(c).ToUpperInvariant(), on ? tileOn : tile))
+            {
+                SetAircraft(c);
+                craftPicker = false;
+            }
+            GUI.Label(new Rect(at.x + 12, at.y + 29, at.width - 20, 18), p.role, tileText);
+            GUI.Label(new Rect(at.x + 12, at.y + 47, at.width - 20, 18), stats, tileText);
+            if (on)
+            {
+                Fill(new Rect(at.x - 3, at.y - 3, at.width + 6, 3), Gold); Fill(new Rect(at.x - 3, at.yMax, at.width + 6, 3), Gold);
+                Fill(new Rect(at.x - 3, at.y, 3, at.height), Gold); Fill(new Rect(at.xMax, at.y, 3, at.height), Gold);
+            }
+        }
+
+        /// <summary>The start-setup panel: how the two flights start, how far apart, how high and fast, and the map of where everyone starts.</summary>
+        void MissionPanel(Rect r, DogfightSetup s, ref Result result)
+        {
+            GUI.Box(r, "");
+            GUI.Box(r, "");
+            GUI.Label(new Rect(r.x, r.y + 6, r.width, 44), "START POSITION", heading);
             float x = r.x + 20, y = r.y + 58, colW = 600;
-            GUI.Label(new Rect(x, y, 400, 30), "THE START", head);
+            GUI.Label(new Rect(x, y, 400, 30), "ENGAGEMENT GEOMETRY", head);
             y += 36;
             float bw = (colW - 3 * 8) / 4;
             for (int i = 0; i < 8; i++)
@@ -618,8 +876,12 @@ namespace Ooda.UI
             Choice(new Rect(x, y, colW, 42), "HEIGHT", new[] { "Low", "Medium", "High" }, ref hgt); y += 52;
             Choice(new Rect(x, y, colW, 42), "SPEED", new[] { "220 kt", "300 kt", "380 kt" }, ref sp); y += 52;
             s.range = (DogfightSetup.Range)rg; s.height = (DogfightSetup.Height)hgt; s.speed = (DogfightSetup.Pace)sp;
-            // where on the island is picked next, on the mission briefing's map (Ready opens it)
-            GUI.Label(new Rect(x, y, colW, 46), "WHERE: pick the mission on the briefing map after Ready.", new GUIStyle(dim) { wordWrap = true, alignment = TextAnchor.UpperLeft });
+            string arenaText = s.randomArena ? "ARENA: RANDOM  (CHANGE ON MAP TABLE)" : $"ARENA: {Arenas.Get(s.arena).name.ToUpperInvariant()}  (CHANGE ON MAP TABLE)";
+            if (GUI.Button(new Rect(x, y, colW, 42), arenaText, smallPicked))
+            {
+                mission = false;
+                result = Result.Map;
+            }
             float mx = x + colW + 24;
             Map(new Rect(mx, r.y + 58, r.xMax - 20 - mx, r.height - 78), s);
         }

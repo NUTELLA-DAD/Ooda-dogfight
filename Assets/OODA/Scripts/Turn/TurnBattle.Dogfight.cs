@@ -80,6 +80,13 @@ namespace Ooda.Turn
         Battle DogfightBattle()
         {
             var s = dogSetup.Copy();
+            if (!s.arcade)
+            {
+                // Rockets, missiles and flares live strictly in Arcade mode; Tactical Dogfight is pure guns & energy.
+                s.straightMissiles = false;
+                s.straightRocket = false;
+                s.straightFlares = false;
+            }
             if (botStart != null) { s.randomStart = false; s.start = botStart.Value; }
             if (botArena != null) { s.randomArena = false; s.arena = botArena.Value; }
             s = s.Resolved(startDice);
@@ -128,8 +135,24 @@ namespace Ooda.Turn
         {
             read = null;
             var b = battle; var pilots = ais; double ts = turnSec; int target = focus; var mine = plan; var e = env; int most = Mathf.Max(1, spreadCount);
+            int n = b.Count;
+            var fixedOrWhatIf = new bool[n];
+            var overrides = new TurnPlan?[n];
+            for (int i = 1; i < n; i++)
+            {
+                if (IsRevealedLocked(i))
+                {
+                    fixedOrWhatIf[i] = true;
+                    overrides[i] = RevealedManeuverFor(i);
+                }
+                else if (IsHumanEnemy(i))
+                {
+                    fixedOrWhatIf[i] = true;
+                    overrides[i] = WhatIfPlanFor(i);
+                }
+            }
             readingFor = b;
-            reading = Task.Run(() => Read(b, pilots, ts, target, mine, e, most));
+            reading = Task.Run(() => Read(b, pilots, ts, target, mine, e, most, fixedOrWhatIf, overrides));
         }
 
         void FinishReading()
@@ -138,15 +161,18 @@ namespace Ooda.Turn
             if (readingFor != battle) return;   // restarted meanwhile
             if (task.IsFaulted) { Debug.LogException(task.Exception); return; }
             read = task.Result;
-            dirty = true;   // the preview flies them on their likeliest plans now
+            dirty = true;   // the preview flies them on their likeliest (or What-If) plans now
         }
 
-        static Reading Read(Battle b, EnemyAi[] pilots, double ts, int target, TurnPlan mine, Envelope e, int most)
+        static Reading Read(Battle b, EnemyAi[] pilots, double ts, int target, TurnPlan mine, Envelope e, int most, bool[] humanEnemy, TurnPlan?[] whatIfPlans)
         {
             int n = b.Count;
             var r = new Reading { pred = new Prediction[n] };
-            Parallel.For(1, n, i => { if (PlansItself(b, pilots, i)) r.pred[i] = pilots[i].Predict(b, ts, most); });
-            if (target < 1 || target >= n || r.pred[target] == null) return r;
+            // Never run EnemyAi.Predict on a human-controlled PvP opponent (zero mind-reading)
+            Parallel.For(1, n, i => { if (!humanEnemy[i] && PlansItself(b, pilots, i)) r.pred[i] = pilots[i].Predict(b, ts, most); });
+            if (target < 1 || target >= n) return r;
+            bool humanTarget = humanEnemy[target];
+            if (!humanTarget && r.pred[target] == null) return r;
             r.target = target;
 
             Battle Sim()
@@ -157,17 +183,24 @@ namespace Ooda.Turn
                 return s;
             }
             var others = new TurnPlan?[n];
-            for (int i = 1; i < n; i++) if (r.pred[i] != null) others[i] = r.pred[i].plans[0];
-
-            // the target's path on each of its likely plans, and on the old guess
-            var pt = r.pred[target];
-            r.spread = new AircraftFrame[pt.plans.Length][];
-            Parallel.For(0, pt.plans.Length, k =>
+            for (int i = 1; i < n; i++)
             {
-                var plans = (TurnPlan?[])others.Clone();
-                plans[target] = pt.plans[k];
-                r.spread[k] = Sim().Resolve(plans, ts, true).frames[target];
-            });
+                if (humanEnemy[i]) others[i] = whatIfPlans[i];
+                else if (r.pred[i] != null) others[i] = r.pred[i].plans[0];
+            }
+
+            if (!humanTarget)
+            {
+                // AI target: path on each of its likely plans, and on the old hold guess
+                var pt = r.pred[target];
+                r.spread = new AircraftFrame[pt.plans.Length][];
+                Parallel.For(0, pt.plans.Length, k =>
+                {
+                    var plans = (TurnPlan?[])others.Clone();
+                    plans[target] = pt.plans[k];
+                    r.spread[k] = Sim().Resolve(plans, ts, true).frames[target];
+                });
+            }
             {
                 var plans = (TurnPlan?[])others.Clone();
                 plans[target] = null;
@@ -175,7 +208,7 @@ namespace Ooda.Turn
                 r.holdEnd = f[f.Length - 1];
             }
 
-            // the lead: try arrows across the reach shell, firing all turn at the bright ghost, then look closer round the best
+            // the lead: try arrows across the reach shell, firing all turn at the bright ghost (AI prediction or PvP What-If hypothesis)
             if (b.ammo[0] <= 0 || b.Out(0)) return r;
             double Score(double phi, double frac, out Vec3d aim, out int hits, out double miss, out Vec3d point, out double fire)
             {
@@ -185,7 +218,7 @@ namespace Ooda.Turn
                 p.aim = aim; p.overpull = 0; p.marks = null; p.burstStart = 0; p.burstEnd = ts; p.missile = false;
                 var s = Sim();
                 for (int j = 0; j < s.Count; j++) if (s.side[j] != s.side[0]) s.Spare(j);
-                s.bullets.RemoveAll(b => !(b is Tether));   // rounds in the air are not this burst's; a grapple's line still swings it
+                s.bullets.RemoveAll(bl => !(bl is Tether));   // rounds in the air are not this burst's; a grapple's line still swings it
                 var plans = (TurnPlan?[])others.Clone();
                 plans[0] = p;
                 var res = s.Resolve(plans, ts, true);
@@ -230,17 +263,29 @@ namespace Ooda.Turn
         }
 
         /// <summary>
-        /// Everyone's plans for a preview: the player's, and each AI pilot on its likeliest plan once they are read. Without
-        /// a working predictor in your flight the enemies aren't read: the preview has them hold their course.
+        /// Everyone's plans for a preview: the player's, revealed locked-in maneuvers from earlier OODA waves,
+        /// What-If hypotheses for unrevealed opponents, or AI predictions outside Initiative mode.
         /// </summary>
         TurnPlan?[] WithLikeliest(TurnPlan mine)
         {
             var p = new TurnPlan?[battle.Count];
             p[0] = mine;
             bool predicts = PredictorOn;
-            if (read != null)
-                for (int i = 1; i < p.Length && i < read.pred.Length; i++)
-                    if (read.pred[i] != null && (predicts || battle.side[i] == battle.side[0])) p[i] = read.pred[i].plans[0];
+            for (int i = 1; i < p.Length; i++)
+            {
+                if (IsRevealedLocked(i))
+                {
+                    p[i] = RevealedManeuverFor(i);
+                    continue;
+                }
+                if (IsHumanEnemy(i))
+                {
+                    p[i] = WhatIfPlanFor(i);
+                    continue;
+                }
+                if (read != null && i < read.pred.Length && read.pred[i] != null && (predicts || battle.side[i] == battle.side[0]))
+                    p[i] = read.pred[i].plans[0];
+            }
             ApplyManual(p);   // the planes of yours you have planned fly your plans
             NetDrafts(p);     // online: your wingman's fly what they are planning
             return p;
@@ -262,7 +307,7 @@ namespace Ooda.Turn
             HideSpread();
             if (read == null) return;
             int j = read.target;
-            if (read.spread != null && ProjectionOn && j >= 0 && j < battle.Count && !battle.Out(j) && !HiddenFromMe(j))
+            if (read.spread != null && !InitiativeOn && !IsHumanEnemy(j) && ProjectionOn && j >= 0 && j < battle.Count && !battle.Out(j) && !HiddenFromMe(j))
             {
                 var pr = read.pred[j];
                 for (int k = 1; k < read.spread.Length && k - 1 < spreadHolos.Length; k++)
@@ -276,7 +321,7 @@ namespace Ooda.Turn
                     ShowHolo(spreadHolos[k - 1], fr[end], true, hc);
                 }
             }
-            if (!LeadShown || !showLeadRing || phase != Phase.Planning || !PredictorOn) return;   // the lead rides its predicted path: the predictor's
+            if (!LeadShown || !showLeadRing || phase != Phase.Planning || (!PredictorOn && !IsHumanEnemy(j) && !IsRevealedLocked(j))) return;
             // the reticle: a ring and four ticks where on its path the rounds can meet it, facing the camera
             Vector3 p = UnityFrame.Pos(read.leadPoint);
             Vector3 right = view != null ? view.Cam.transform.right : Vector3.right, up = view != null ? view.Cam.transform.up : Vector3.up;
@@ -335,9 +380,15 @@ namespace Ooda.Turn
                     if (g != null) Shadow(new Rect(g.Value.x + 22, g.Value.y + 4, 240, 20), text, tag);
                 }
             }
-            // last turn's ghost miss, just above the stick (and the timeline, when it is open)
+            // last turn's ghost miss, just above the stick (and the timeline, when it is open) with a subtle dark pill for cloud legibility
             if (ghostReport != null && phase == Phase.Planning)
-                Shadow(new Rect(0, ctl.stickTop - (showMoves || plan.HasMarks ? 214 : 0) - 26, sw, 22), ghostReport, Kept(label, "TurnBattle.Dogfight:354", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; }));
+            {
+                var gs = Kept(label, "TurnBattle.Dogfight:354", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; gs_.wordWrap = false; gs_.fontSize = 14; });
+                float gw = Mathf.Min(sw - 40f, gs.CalcSize(new GUIContent(ghostReport)).x + 28f);
+                float gy = ctl.stickTop - (showMoves || plan.HasMarks ? 214 : 0) - 28f;
+                Fill(new Rect((sw - gw) / 2f, gy, gw, 24f), new Color(0.06f, 0.08f, 0.05f, 0.78f));
+                Shadow(new Rect((sw - gw) / 2f, gy + 1f, gw, 22f), ghostReport, gs);
+            }
         }
 
         /// <summary>A label with a dark shadow under it, so it reads over snow and grass alike.</summary>

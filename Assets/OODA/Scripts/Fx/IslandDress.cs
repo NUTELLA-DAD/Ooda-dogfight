@@ -36,6 +36,7 @@ namespace Ooda.Fx
             if (made == this) made = null;
             foreach (var m in meshes) if (m != null) Destroy(m);
             if (ownWater && water != null) Destroy(water);
+            if (plumeMat != null) Destroy(plumeMat);
         }
 
         static Color32 C(int rgb) => EastlandScape.Plain(EastlandScape.Hex(rgb));
@@ -69,10 +70,12 @@ namespace Ooda.Fx
             Town("Crossroads", Island.Pads[Island.Crossroads], land, 1);
             Town("Oasis Town", Island.Pads[Island.OasisTown], land, 2);
 
+            HarbourWaterfront(land);
+            VolcanoAndStacks(land);
             Reservoir();
             IslandSights.Ensure(transform, land);
             Carrier();
-            Debug.Log($"OODA: the island's dressing made in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms: {Island.Roads.Length} roads, {Island.Runways.Length} airfields, 3 towns, the reservoir{(CarrierAt != null ? ", the carrier" : "")}.");
+            Debug.Log($"OODA: the island's dressing made in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms: {Island.Roads.Length} roads, {Island.Runways.Length} airfields, 3 towns, harbour marina, volcano groves & sea stacks, the reservoir{(CarrierAt != null ? ", the carrier" : "")}.");
         }
 
         GameObject Add(string name, EastlandScape.Part part, Material mat, bool shadows)
@@ -226,17 +229,6 @@ namespace Ooda.Fx
             EastlandScape.Tower(p, tw, 4.2f, 3.4f, -1f, 19f, 8, C(st.tower));
             EastlandScape.Tower(p, tw, 4.6f, 4.6f, 19f, 20f, 8, C(st.towerCap));
             EastlandScape.Tower(p, tw, 3.2f, 0.2f, 20f, 26f, 8, C(st.towerCap));
-            if (style == 0)
-            {
-                // the harbour: a quay along the water and two jetties out into the bay (west of the town)
-                Vector3 west = Vector3.left;
-                for (int k = -1; k <= 1; k += 2)
-                {
-                    Vector3 root = c + west * (rad + 40f) + Vector3.forward * (k * 120f);
-                    float gy = Mathf.Max(1.8f, y * 0.25f);
-                    p.Quad(root + new Vector3(0, gy - y, -5), root + new Vector3(0, gy - y, 5), root + new Vector3(-260, gy - y, 5), root + new Vector3(-260, gy - y, -5), Vector3.up, C(0x8a7a62));
-                }
-            }
             Add(name, p, land, true);
         }
 

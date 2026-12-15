@@ -47,12 +47,14 @@ namespace Ooda.Turn
 
         void ToggleIr()
         {
+            if (!irView && battle != null && battle.combat[0].missiles <= 0 && battle.combat[0].radarMissiles <= 0) return;
             irView = !irView;
             Notice(irView ? "IR view: the heat the seeker sees. Throttle back to fade. I to leave." : "IR view off.");
         }
 
         void ToggleFlares()
         {
+            if (battle != null && battle.combat[0].flares <= 0 && battle.combat[0].chaff <= 0) return;
             plan.holdFlares = !plan.holdFlares;
             if (battle.flares[0] <= 0) Notice("No flares left.");
             else Notice(plan.holdFlares ? "Flares held this turn: none go, even with a missile on you." : "Flares on auto: a pair goes at each missile that closes in.");

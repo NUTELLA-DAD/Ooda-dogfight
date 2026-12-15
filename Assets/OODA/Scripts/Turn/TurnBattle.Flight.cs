@@ -93,6 +93,7 @@ namespace Ooda.Turn
             reading = null; readingFor = null; read = null;
             battle.Swap(a, b);
             net?.seating?.Swapped(a, b);
+            oodaSoloSeating?.Swapped(a, b);
             void S<T>(T[] arr) { if (arr != null && a < arr.Length && b < arr.Length) { var t = arr[a]; arr[a] = arr[b]; arr[b] = t; } }
             S(views); S(ais); S(holos); S(systemsBefore); S(shownSys);
             for (int i = 0; i < ais.Length; i++) if (ais[i] != null) { ais[i].me = i; ais[i].Forget(); }
@@ -194,12 +195,16 @@ namespace Ooda.Turn
             if (view != null) view.BehindPlayer();
         }
 
-        /// <summary>Tab: the next of your planes still flying.</summary>
+        /// <summary>Tab: the next of your planes still flying (in the active OODA wave when Initiative mode is on).</summary>
         void NextPlane(int dir = 1)
         {
-            if (phase != Phase.Planning) return;
+            if (phase != Phase.Planning || InitiativeWaiting) return;
             var mine = new List<int>();
-            foreach (var m in flight) { int i = System.Array.IndexOf(battle.planes, m); if (i >= 0 && (i == 0 || CanFly(i))) mine.Add(i); }
+            foreach (var m in flight)
+            {
+                int i = System.Array.IndexOf(battle.planes, m);
+                if (i >= 0 && (i == 0 || CanFly(i)) && (!InitiativeOn || MyPlaneEditableNow(i))) mine.Add(i);
+            }
             if (mine.Count < 2) return;
             int at = mine.IndexOf(0);
             int next = mine[((at + dir) % mine.Count + mine.Count) % mine.Count];
@@ -345,14 +350,16 @@ namespace Ooda.Turn
         void UnplannedGUI(float sw, float sh)
         {
             if (unplannedAsk == null || phase != Phase.Planning) return;
+            EnsureChessStyles();
             var names = string.Join(", ", unplannedAsk.Where(i => i < battle.Count).Select(CallSign));
-            var r = new Rect(sw / 2 - 230, sh * 0.32f, 460, 120);
+            var r = new Rect(sw / 2 - 240, sh * 0.32f, 480, 128);
             guiRects.Add(r);
-            GUI.Box(r, GUIContent.none);
-            GUI.Box(r, GUIContent.none);   // twice: darker, over the busy sky
-            GUI.Label(new Rect(r.x + 14, r.y + 10, r.width - 28, 50), $"No plan this turn for {names}.", NoPlanStyle());
-            if (GUI.Button(new Rect(r.x + 20, r.y + 70, 200, 36), "Auto Fly Them  (Space)")) Commit();
-            if (GUI.Button(new Rect(r.x + 240, r.y + 70, 200, 36), "Plan Them"))
+            DrawChessCard(r);
+            var msgSt = Kept(label, "unplannedMsg", g => { g.wordWrap = true; g.alignment = TextAnchor.MiddleCenter; g.fontSize = 14; g.fontStyle = FontStyle.Bold; });
+            msgSt.normal.textColor = ChessCream;
+            GUI.Label(new Rect(r.x + 18, r.y + 12, r.width - 36, 48), $"NO PLAN SET FOR {names.ToUpperInvariant()}", msgSt);
+            if (GUI.Button(new Rect(r.x + 20, r.y + 72, 212, 40), "AUTO FLY THEM (SPACE)", chessFlyBtn)) Commit();
+            if (GUI.Button(new Rect(r.x + 248, r.y + 72, 212, 40), "PLAN THEM", chessPillBtn))
             {
                 int first = unplannedAsk.Count > 0 ? unplannedAsk[0] : -1;
                 unplannedAsk = null;
@@ -364,57 +371,65 @@ namespace Ooda.Turn
         float ordersBottom;   // where the orders bar (and what is folded out of it) ends this frame, 0 when not shown
 
         /// <summary>
-        /// Under the roster: one bar for the flight you're in, with a little picture of its formation, its order and its
-        /// shape. Click it to fold out the orders (Rejoin, Auto Fight, You Control) and, when you lead it, the formations,
-        /// each a tile with a picture of the shape seen from above.
+        /// Under the roster: one sleek tactical bar for the flight you're in, with its formation icon, current order
+        /// and shape. Click to expand Rejoin / Auto Fight / You Control and formation shape tiles.
         /// </summary>
         void OrdersGUI(float sw)
         {
             ordersBottom = 0;
             if (phase != Phase.Planning || flight.Count < 2 || battle.Out(0)) return;
+            EnsureChessStyles();
             int f = battle.flightOf[0];
             bool hasFlight = f >= 0 && f < battle.flights.Count;
             bool leads = hasFlight && battle.Leader(f) == 0;
             int inFlight = 0;
             for (int i = 0; i < battle.Count; i++) if (hasFlight && battle.flightOf[i] == f && !battle.Out(i)) inFlight++;
             bool shapes = leads && inFlight >= 2;
-            var amber = new Color(1f, 0.85f, 0.2f);
 
-            // the folded bar
-            var bs = Kept(small, "TurnBattle.Flight:383", gs_ => { gs_.alignment = TextAnchor.MiddleLeft; gs_.fontStyle = FontStyle.Bold; });
-            bs.normal.textColor = Color.white;
-            string name = hasFlight ? $"{battle.flights[f].name} flight" : CallSign(0);
-            string what = Formations.Name(battle.orders[0]) + (hasFlight ? $"  \u00B7  {Formations.Name(battle.flights[f].shape)}" : "");
+            var bs = Kept(small, "TurnBattle.Flight:383b", gs_ => { gs_.alignment = TextAnchor.MiddleLeft; gs_.fontStyle = FontStyle.Bold; gs_.fontSize = 12; gs_.wordWrap = false; });
+            bs.normal.textColor = ChessCream;
+            string name = hasFlight ? $"{battle.flights[f].name.ToUpperInvariant()} FLIGHT" : CallSign(0).ToUpperInvariant();
+            string what = Formations.Name(battle.orders[0]).ToUpperInvariant() + (hasFlight ? $"  ·  {Formations.Name(battle.flights[f].shape).ToUpperInvariant()}" : "");
             string barText = $"{name}:  {what}";
             int planes = Mathf.Clamp(inFlight, 2, 4);
-            float y = 74, barW = Mathf.Max(280, bs.CalcSize(new GUIContent(barText)).x + (hasFlight ? 42 : 10) + 30);
-            Rect bar = new Rect((sw - barW) / 2, y, barW, 30);
+            float y = Online ? 82 : 58, barW = Mathf.Max(290, bs.CalcSize(new GUIContent(barText)).x + (hasFlight ? 44 : 14) + 30);
+            Rect bar = new Rect((sw - barW) / 2, y, barW, 28);
             guiRects.Add(bar);
-            if (GUI.Button(bar, GUIContent.none)) ordersOpen = !ordersOpen;
-            float tx = bar.x + 10;
+            DrawChessCard(bar);
+            if (GUI.Button(bar, GUIContent.none, GUIStyle.none)) ordersOpen = !ordersOpen;
+            float tx = bar.x + 12;
             if (hasFlight)
             {
-                FormationPic(new Rect(bar.x + 6, bar.y + 3, 30, 24), battle.flights[f].shape, planes, amber, Color.white);
+                FormationPic(new Rect(bar.x + 8, bar.y + 3, 28, 22), battle.flights[f].shape, planes, ChessGold, ChessCream);
                 tx = bar.x + 42;
             }
             GUI.Label(new Rect(tx, bar.y, bar.xMax - tx - 24, bar.height), barText, bs);
-            GUI.Label(new Rect(bar.xMax - 22, bar.y, 18, bar.height), ordersOpen ? "\u25BE" : "\u25B8", bs);
+            var chev = Kept(small, "ordersChev", g => { g.alignment = TextAnchor.MiddleCenter; g.fontSize = 12; g.fontStyle = FontStyle.Bold; });
+            chev.normal.textColor = ChessGold;
+            GUI.Label(new Rect(bar.xMax - 22, bar.y, 18, bar.height), ordersOpen ? "\u25BE" : "\u25B8", chev);
             ordersBottom = bar.yMax;
             if (!ordersOpen) return;
 
-            // folded out: the orders
+            // Folded out: orders row styled with ChessHud cards
             var orders = new[] { Order.Rejoin, Order.AutoFight, Order.YouControl };
-            float bw = 104, gap = 4;
-            y += 36;
+            float bw = 112, gap = 6;
+            y += 34;
             float total = orders.Length * bw + (orders.Length - 1) * gap;
             float x = (sw - total) / 2;
             guiRects.Add(new Rect(x - 6, y - 4, total + 12, 38));
-            var on = Kept(GUI.skin.button, "TurnBattle.Flight:411", gs_ => { gs_.fontSize = 12; gs_.fontStyle = FontStyle.Bold; });
-            on.normal.textColor = on.hover.textColor = amber;
-            var off = Kept(GUI.skin.button, "TurnBattle.Flight:413", gs_ => { gs_.fontSize = 12; });
+            var ordLbl = Kept(small, "ordersBtnLbl", g => { g.alignment = TextAnchor.MiddleCenter; g.fontSize = 12; g.fontStyle = FontStyle.Bold; g.wordWrap = false; });
             foreach (var o in orders)
             {
-                if (GUI.Button(new Rect(x, y, bw, 30), Formations.Name(o), battle.orders[0] == o ? on : off) && battle.orders[0] != o)
+                bool active = battle.orders[0] == o;
+                Rect r = new Rect(x, y, bw, 30);
+                DrawChessCard(r);
+                if (active)
+                {
+                    Fill(new Rect(r.x + 1, r.y + 1, r.width - 2, r.height - 2), new Color(0.28f, 0.23f, 0.10f, 0.94f));
+                    Fill(new Rect(r.x, r.y, r.width, 2), ChessGold);
+                }
+                ordLbl.normal.textColor = active ? ChessGold : ChessCream;
+                if (GUI.Button(r, Formations.Name(o).ToUpperInvariant(), ordLbl) && !active)
                 {
                     SetOrder(o);
                     Notice($"{CallSign(0)}: {Formations.Name(o)}.");
@@ -424,23 +439,28 @@ namespace Ooda.Turn
             ordersBottom = y + 30;
             if (!shapes) return;
 
-            // and the formations, the flight you lead: a tile each, the shape from above (the lead in amber) over its name
+            // Formation diagram tiles
             y += 36;
-            float tw = 66, th = 54;
+            float tw = 70, th = 54;
             total = Formations.All.Length * tw + (Formations.All.Length - 1) * gap;
             x = (sw - total) / 2;
             guiRects.Add(new Rect(x - 6, y - 4, total + 12, th + 8));
             ordersBottom = y + th;
-            var ns = Kept(small, "TurnBattle.Flight:433", gs_ => { gs_.fontSize = 10; gs_.alignment = TextAnchor.MiddleCenter; gs_.clipping = TextClipping.Clip; });
+            var ns = Kept(small, "TurnBattle.Flight:433b", gs_ => { gs_.fontSize = 10; gs_.alignment = TextAnchor.MiddleCenter; gs_.clipping = TextClipping.Clip; gs_.fontStyle = FontStyle.Bold; });
             foreach (var shape in Formations.All)
             {
                 bool now = battle.flights[f].shape == shape;
                 Rect t = new Rect(x, y, tw, th);
-                if (GUI.Button(t, GUIContent.none, now ? on : off)) SetFormation(shape);
-                if (now) { Fill(new Rect(t.x, t.y, t.width, 2), amber); Fill(new Rect(t.x, t.yMax - 2, t.width, 2), amber); }
-                FormationPic(new Rect(t.x + 8, t.y + 4, t.width - 16, th - 22), shape, planes, amber, now ? Color.white : new Color(0.8f, 0.85f, 0.8f));
-                ns.normal.textColor = now ? amber : Color.white;
-                GUI.Label(new Rect(t.x, t.yMax - 18, t.width, 16), Formations.Name(shape), ns);
+                DrawChessCard(t);
+                if (now)
+                {
+                    Fill(new Rect(t.x + 1, t.y + 1, t.width - 2, t.height - 2), new Color(0.26f, 0.21f, 0.09f, 0.94f));
+                    Fill(new Rect(t.x, t.y, t.width, 2), ChessGold);
+                }
+                if (GUI.Button(t, GUIContent.none, GUIStyle.none)) SetFormation(shape);
+                FormationPic(new Rect(t.x + 8, t.y + 5, t.width - 16, th - 23), shape, planes, ChessGold, now ? ChessCream : ChessMuted);
+                ns.normal.textColor = now ? ChessGold : ChessCream;
+                GUI.Label(new Rect(t.x, t.yMax - 17, t.width, 15), Formations.Name(shape).ToUpperInvariant(), ns);
                 x += tw + gap;
             }
         }
@@ -477,15 +497,25 @@ namespace Ooda.Turn
         /// <summary>A plane's state for the roster.</summary>
         string RosterState(int i)
         {
-            if (i < 0 || battle.Out(i)) return "down";
-            string on = i == 0 ? "> " : "";   // short: the roster's buttons are narrow
-            if (battle.orders[i] == Order.YouControl) return i == 0 ? "> yours" : manual.ContainsKey(battle.planes[i]) ? "planned" : "no plan";
-            if (battle.orders[i] == Order.AutoFight) return on + (battle.routes[i] != null ? "route" : "auto fight");
+            if (i < 0 || battle.Out(i)) return "DOWN";
+            if (InitiativeOn)
+            {
+                var sc = OodaScoreOfLocal(i);
+                string oodaTag = sc.HasValue ? $"O{sc.Value.score} · " : "";
+                if (IsRevealedLocked(i)) return oodaTag + "LOCKED";
+                if (!InCurrentWave(i)) return oodaTag + "NEXT";
+                if (i == 0) return oodaTag + "ACTIVE";
+                if (battle.InFormation(i)) return oodaTag + "FORM";
+                if (battle.orders[i] == Order.YouControl) return oodaTag + (manual.ContainsKey(battle.planes[i]) ? "READY" : "PLAN");
+                return oodaTag + "AUTO";
+            }
+            if (battle.orders[i] == Order.YouControl) return i == 0 ? "ACTIVE" : manual.ContainsKey(battle.planes[i]) ? "READY" : "PLAN";
+            if (battle.orders[i] == Order.AutoFight) return battle.routes[i] != null ? "ROUTE" : "AUTO";
             var slot = battle.FormationSlot(i);
-            if (slot == null) return on + (battle.routes[i] != null ? "route" : "auto fight");
+            if (slot == null) return battle.routes[i] != null ? "ROUTE" : "AUTO";
             var l = battle.planes[slot.leader];
             bool far = (slot.Where(l.state.pos, l.state.vel) - battle.planes[i].state.pos).Length > Slot.RejoinFt;
-            return on + (far ? "rejoining" : "formation");
+            return far ? "REJOIN" : "FORM";
         }
 
         // ---------- the roster ----------
@@ -494,14 +524,13 @@ namespace Ooda.Turn
         int rosterLastFlight = -3;
 
         /// <summary>
-        /// A row along the top: a button for each of your flights (Blue, Red, Bombers), and the planes of one of them
-        /// folded out after it: yours, unless you click another flight's button to look at its planes. Click a plane to
-        /// fly it. Each shows which you are flying, which you have planned, which are down.
+        /// Top-center tactical flight roster styled to match the Chess HUD: crisp brass-rimmed cards for each aircraft
+        /// showing callsign, OODA score, and live wave/formation status. Click any plane in your active wave to fly it.
         /// </summary>
         void RosterGUI(float sw)
         {
             if (flight.Count < 2) return;
-            // the flights, in the order their planes come in the roster
+            EnsureChessStyles();
             var groups = new List<(int f, List<int> planes)>();
             foreach (var m in flight)
             {
@@ -512,19 +541,25 @@ namespace Ooda.Turn
                 groups[g].planes.Add(i);
             }
             int mine = battle.flightOf[0];
-            if (mine != rosterLastFlight) { rosterOpen = -2; rosterLastFlight = mine; }   // you moved to another flight: show it
+            if (mine != rosterLastFlight) { rosterOpen = -2; rosterLastFlight = mine; }
             int open = rosterOpen == -2 ? mine : rosterOpen;
-            bool one = groups.Count == 1;   // a single flight: its planes always show
+            bool one = groups.Count == 1;
 
-            // between the panels in the top corners (yours on the left, the buttons on the right)
-            float left = 320, right = sw - 200, gap = 4, hw = groups.Count > 5 ? 86 : 104, bw = 96;   // (All-Out War has seven flights: narrower buttons)
+            float left = 432f, right = sw - 404f, gap = 6f, hw = groups.Count > 5 ? 86f : 104f, bw = 104f;
             int shown = 0;
             foreach (var g in groups) if (one || g.f == open) shown += g.planes.Count;
             float total = (one ? 0 : groups.Count * (hw + gap)) + shown * (bw + gap) - gap;
-            if (total > right - left) { bw = Mathf.Max(70, (right - left - (one ? 0 : groups.Count * (hw + gap)) - shown * gap) / Mathf.Max(1, shown)); total = (one ? 0 : groups.Count * (hw + gap)) + shown * (bw + gap) - gap; }
-            float x = Mathf.Max(left, (left + right - total) / 2), y = 10;
-            guiRects.Add(new Rect(x - 6, y - 4, total + 12, 52));
-            var amber = new Color(1f, 0.85f, 0.2f);
+            if (total > right - left)
+            {
+                bw = Mathf.Max(76f, (right - left - (one ? 0 : groups.Count * (hw + gap)) - shown * gap) / Mathf.Max(1, shown));
+                total = (one ? 0 : groups.Count * (hw + gap)) + shown * (bw + gap) - gap;
+            }
+            float x = Mathf.Max(left, (left + right - total) / 2f), y = Online ? 34f : 10f;
+            guiRects.Add(new Rect(x - 6, y - 4, total + 12, 50));
+
+            var callSt = Kept(small, "rosterCall", gs => { gs.fontSize = 12; gs.fontStyle = FontStyle.Bold; gs.alignment = TextAnchor.MiddleCenter; gs.wordWrap = false; });
+            var subSt = Kept(small, "rosterSub", gs => { gs.fontSize = 10; gs.fontStyle = FontStyle.Bold; gs.alignment = TextAnchor.MiddleCenter; gs.wordWrap = false; });
+
             foreach (var g in groups)
             {
                 bool isOpen = one || g.f == open;
@@ -532,26 +567,58 @@ namespace Ooda.Turn
                 {
                     bool yours = g.f == mine;
                     int up = g.planes.Count(i => i >= 0 && !battle.Out(i));
-                    string fname = g.f >= 0 && g.f < battle.flights.Count ? battle.flights[g.f].name : "Planes";
-                    var hs = Kept(GUI.skin.button, "TurnBattle.Flight:535", gs_ => { gs_.fontSize = 12; gs_.fontStyle = FontStyle.Bold; });
-                    hs.normal.textColor = yours ? amber : GUI.skin.button.normal.textColor; hs.hover.textColor = yours ? amber : GUI.skin.button.hover.textColor;   // (a kept style: set both ways)
-                    if (GUI.Button(new Rect(x, y, hw, 40), $"{fname} {(isOpen ? "\u25BE" : "\u25B8")}\n{up} of {g.planes.Count} up", hs))
-                        rosterOpen = isOpen && !yours ? mine : g.f;   // click again to fold it back to yours
+                    string fname = g.f >= 0 && g.f < battle.flights.Count ? battle.flights[g.f].name.ToUpperInvariant() : "FLIGHT";
+                    Rect hr = new Rect(x, y, hw, 42f);
+                    DrawChessCard(hr);
+                    if (yours) Fill(new Rect(hr.x, hr.y, hr.width, 2f), ChessGold);
+                    callSt.normal.textColor = yours ? ChessGold : ChessCream;
+                    subSt.normal.textColor = ChessMuted;
+                    GUI.Label(new Rect(hr.x, hr.y + 4, hr.width, 18), $"{fname} {(isOpen ? "\u25BE" : "\u25B8")}", callSt);
+                    GUI.Label(new Rect(hr.x, hr.y + 22, hr.width, 16), $"{up}/{g.planes.Count} UP", subSt);
+                    if (GUI.Button(hr, GUIContent.none, GUIStyle.none))
+                        rosterOpen = isOpen && !yours ? mine : g.f;
                     x += hw + gap;
                 }
                 if (!isOpen) continue;
                 foreach (int i in g.planes)
                 {
                     bool down = i < 0 || battle.Out(i);
-                    var st = Kept(GUI.skin.button, "TurnBattle.Flight:545", gs_ => { gs_.fontSize = bw < 90 ? 11 : 12; gs_.fontStyle = i == 0 ? FontStyle.Bold : FontStyle.Normal; });
-                    st.normal.textColor = i == 0 ? amber : GUI.skin.button.normal.textColor; st.hover.textColor = i == 0 ? amber : GUI.skin.button.hover.textColor;
-                    GUI.enabled = !down && i != 0 && phase == Phase.Planning;
-                    if (GUI.Button(new Rect(x, y, bw, 40), $"{(i >= 0 ? CallSign(i) : "")}\n{RosterState(i)}", st))
+                    bool active = i == 0 && !down;
+                    bool locked = !down && IsRevealedLocked(i);
+                    bool canClick = !down && i != 0 && phase == Phase.Planning && !InitiativeWaiting && (!InitiativeOn || MyPlaneEditableNow(i));
+                    bool ready = !down && !active && battle.orders[i] == Order.YouControl && manual.ContainsKey(battle.planes[i]);
+
+                    Rect r = new Rect(x, y, bw, 42f);
+                    DrawChessCard(r);
+                    Color fillTint = down ? new Color(0.14f, 0.08f, 0.08f, 0.72f)
+                        : active ? new Color(0.28f, 0.23f, 0.10f, 0.94f)
+                        : locked ? new Color(0.10f, 0.22f, 0.13f, 0.90f)
+                        : ready ? new Color(0.14f, 0.22f, 0.14f, 0.90f)
+                        : new Color(0.11f, 0.13f, 0.09f, canClick ? 0.90f : 0.65f);
+                    Fill(new Rect(r.x + 1, r.y + 1, r.width - 2, r.height - 2), fillTint);
+                    Color topCol = down ? new Color(0.65f, 0.24f, 0.22f, 0.7f)
+                        : active ? ChessGold
+                        : locked || ready ? ChessGreen
+                        : canClick ? ChessPanelEdge
+                        : new Color(0.45f, 0.45f, 0.40f, 0.4f);
+                    Fill(new Rect(r.x, r.y, r.width, 2f), topCol);
+
+                    callSt.normal.textColor = down ? new Color(0.75f, 0.45f, 0.42f, 0.85f)
+                        : active ? ChessGold
+                        : canClick ? ChessCream : ChessMuted;
+                    subSt.normal.textColor = down ? new Color(0.80f, 0.38f, 0.35f, 0.85f)
+                        : active ? ChessCream
+                        : locked || ready ? ChessGreen
+                        : ChessMuted;
+
+                    GUI.Label(new Rect(r.x + 2, r.y + 4, r.width - 4, 18), i >= 0 ? CallSign(i).ToUpperInvariant() : "", callSt);
+                    GUI.Label(new Rect(r.x + 2, r.y + 22, r.width - 4, 16), RosterState(i), subSt);
+
+                    if (canClick && GUI.Button(r, GUIContent.none, GUIStyle.none))
                     {
                         TakeControl(i);
                         Notice($"Flying {FlightName(0)}.");
                     }
-                    GUI.enabled = true;
                     x += bw + gap;
                 }
             }

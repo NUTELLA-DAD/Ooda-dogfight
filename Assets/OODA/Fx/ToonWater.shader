@@ -116,27 +116,45 @@ Shader "Ooda/ToonWater"
                 float run = q.x - t * _FlowSpeed * max(speed, 0.15);
 
                 // depth bands, their edges wobbling with the water's surface
-                float wob = (LandNoise(p.xz / 9 + float2(run * 0.02, 0)) - 0.5) * 0.12;
+                float wob = (LandNoise(p.xz / 9 + float2(run * 0.02, 0)) - 0.5) * 0.14;
                 float d = depth / _DeepDepth + wob;
-                half3 col = _Shallow.rgb;
-                col = lerp(col, _Mid.rgb, smoothstep(0.16, 0.2, d));
-                col = lerp(col, _Deep.rgb, smoothstep(0.55, 0.6, d));
+                // Porco Rosso Adriatic / Alpine lake palette: luminous aquamarine shallows, vivid cerulean mid, rich sapphire-teal deep
+                bool isSea = _FlowOn < 0.5;
+                half3 shallowCol = lerp(_Shallow.rgb, isSea ? half3(0.42, 0.89, 0.86) : half3(0.48, 0.90, 0.84), _ToonGhibli);
+                half3 midCol     = lerp(_Mid.rgb,     isSea ? half3(0.13, 0.66, 0.78) : half3(0.16, 0.71, 0.80), _ToonGhibli);
+                half3 deepCol    = lerp(_Deep.rgb,    isSea ? half3(0.08, 0.36, 0.64) : half3(0.11, 0.51, 0.70), _ToonGhibli);
+                half3 col = shallowCol;
+                col = lerp(col, midCol, smoothstep(0.14, 0.24, d));
+                col = lerp(col, deepCol, smoothstep(0.50, 0.68, d));
                 half alpha = lerp(_ShallowAlpha, 1, smoothstep(0.0, 0.3, d));
 
-                // the open sea (the still water that is deep): painted like the land, so it is not one flat blue. Broad
-                // patches a tone lighter or darker that drift with the wind, long pale swell lines far off, white crests near
+                // the open sea & alpine lakes: painterly drifting light/dark swells (soft brushed ribbons instead of repetitive boomerangs)
                 float pxm = max(length(ddx(p.xz)), length(ddy(p.xz)));   // metres a pixel covers
-                half sea = (1 - step(0.5, _FlowOn)) * smoothstep(0.62, 1.1, depth / _DeepDepth) * _ToonPaintOn();
+                half sea = (1 - step(0.5, _FlowOn)) * smoothstep(0.58, 1.05, depth / _DeepDepth) * _ToonPaintOn();
+                half lake = step(0.5, _FlowOn) * (1 - smoothstep(0.05, 0.35, speed)) * smoothstep(0.25, 0.75, depth / _DeepDepth) * _ToonPaintOn();
                 half crest = 0;
                 {
                     float2 drift = float2(0.8, 0.6) * t;
-                    float big = PaintDabs(p.xz + drift * 3.0, 1300.0, pxm);
-                    float mid = PaintDabs(p.xz + 311.0 + drift * 5.0, 290.0, pxm) * (1.0 - smoothstep(18.0, 55.0, pxm));
+                    float big = PaintDabs(p.xz + drift * 3.0, 1200.0, pxm);
+                    float mid = PaintDabs(p.xz + 311.0 + drift * 5.0, 260.0, pxm) * (1.0 - smoothstep(18.0, 55.0, pxm));
                     float tone = clamp(big * 0.7 + mid * 0.55, -1.0, 1.0);
-                    col *= lerp(half3(1, 1, 1), tone > 0 ? half3(1.10, 1.13, 1.06) : half3(0.87, 0.90, 0.97), abs(tone) * sea);
-                    half swell = SeaMarks(p.xz + 71.0, 210.0, pxm, t * 0.6);
-                    col = lerp(col, lerp(col, _Mid.rgb, 0.55), swell * sea);
-                    crest = SeaMarks(p.xz, 52.0, pxm, t) * sea;
+                    half3 swellHi = lerp(half3(1.10, 1.13, 1.06), half3(1.15, 1.21, 1.11), _ToonGhibli);
+                    half3 swellLo = lerp(half3(0.87, 0.90, 0.97), half3(0.81, 0.87, 0.98), _ToonGhibli);
+                    col *= lerp(half3(1, 1, 1), tone > 0 ? swellHi : swellLo, abs(tone) * saturate(sea + lake * 0.85));
+                    // replace chunky isolated crescent blobs in the Ghibli pass with delicate wind-brushed surface ribbons
+                    half swell = SeaMarks(p.xz + 71.0, 230.0, pxm, t * 0.55) * lerp(1.0, 0.18, _ToonGhibli);
+                    col = lerp(col, lerp(col, midCol, 0.62), swell * sea);
+                    crest = SeaMarks(p.xz, 68.0, pxm, t) * sea * lerp(1.0, 0.28, _ToonGhibli);
+
+                    if (_ToonGhibli > 0.5)
+                    {
+                        // gentle organic domain-warped wind currents gliding across alpine lakes and open Adriatic sea
+                        float2 curWarp = (float2(LandNoise(p.xz / 130.0 + 1.7), LandNoise(p.xz / 130.0 + 8.3)) - 0.5) * 1.4;
+                        float2 breezeUV = float2(dot(p.xz, float2(0.8, 0.6)) / 180.0 - t * 0.035, dot(p.xz, float2(-0.6, 0.8)) / 42.0) + curWarp;
+                        float breeze = LandNoise(breezeUV) * 0.62 + LandNoise(breezeUV * 2.2 + 6.2) * 0.38;
+                        half band = smoothstep(0.58, 0.80, breeze) * (1.0 - smoothstep(14.0, 48.0, pxm)) * saturate(sea + lake);
+                        col = lerp(col, lerp(col, shallowCol, 0.36), band * 0.24);
+                    }
                 }
 
                 // the river's streaks: long thin lights drawn along the flow, and white flecks where it runs fast
@@ -162,26 +180,46 @@ Shader "Ooda/ToonWater"
                 foam = max(foam, (1 - smoothstep(0.12, 0.2, abs(depth - ring) / _FoamWidth)) * (1 - lap) * 0.8
                                   * step(0.45, LandNoise(p.xz / 4 + t * 0.1)));
 
-                // light: the shade tint in shadow, and hard sun glints off the ripples
+                // light: cool painterly indigo shadows, sky Fresnel sheen, and Miyazaki golden sun-path sparkles
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p));
                 half lit = smoothstep(0.35, 0.65, sun.shadowAttenuation * sun.distanceAttenuation);
-                half3 light = lerp(_ShadeColor.rgb * 0.8, half3(1, 1, 1), lit) * saturate(dot(sun.color, half3(0.3, 0.59, 0.11)) / 1.3 + 0.15);
+                half3 waterShade = lerp(_ShadeColor.rgb * 0.8, half3(0.38, 0.48, 0.74), _ToonGhibli);
+                half3 light = lerp(waterShade, half3(1, 1, 1), lit) * saturate(dot(sun.color, half3(0.3, 0.59, 0.11)) / 1.3 + 0.15);
                 float2 rp = p.xz / _Ripple + float2(run / _Ripple * 0.5, 0) * step(1e-3, speed);
                 float h0 = Ripples(rp, t), hx = Ripples(rp + float2(0.05, 0), t), hz = Ripples(rp + float2(0, 0.05), t);
                 half3 N = normalize(half3((h0 - hx) * 2.5, 1, (h0 - hz) * 2.5));
                 half3 H = normalize(sun.direction + V);
-                half glint = smoothstep(0.985, 0.99, dot(N, H)) * lit * _GlintStrength;
+                half ndh = saturate(dot(N, H));
+                half glint = smoothstep(0.985, 0.99, ndh) * lit * _GlintStrength;
 
                 col = col * light;
+
+                if (_ToonGhibli > 0.5)
+                {
+                    // luminous Fresnel sky reflection across lakes and open sea so water feels glassy and alive
+                    half fres = pow(1.0 - saturate(dot(N, V)), 3.2);
+                    half3 skyRefl = lerp(half3(0.48, 0.82, 0.98), half3(0.84, 0.96, 1.0), fres);
+                    col = lerp(col, skyRefl, fres * (0.26 + 0.24 * lit));
+
+                    // painterly sunlit shimmer ribbon dancing across ripples toward the sun
+                    float2 sunDirXZ = normalize(sun.direction.xz + float2(1e-4, 0));
+                    float2 sunSide = float2(-sunDirXZ.y, sunDirXZ.x);
+                    float2 shimmerCoord = float2(dot(p.xz, sunSide) / 26.0, dot(p.xz, sunDirXZ) / 9.0 - t * 0.65);
+                    float shimmerBreak = LandNoise(shimmerCoord) * 0.65 + LandNoise(shimmerCoord * 2.7 + 4.1) * 0.35;
+                    half sunPath = smoothstep(0.935, 0.985, ndh) * smoothstep(0.56, 0.72, shimmerBreak) * lit;
+                    half3 warmGold = half3(1.18, 1.08, 0.88);
+                    col += warmGold * sunPath * 0.55;
+                }
+
                 col = lerp(col, _Foam.rgb * light, saturate(max(streak, crest * 0.85)));
                 // toward the horizon the sea takes the sky's light: it pales into the air instead of meeting the sky as a dark bar
-                half graze = pow(1 - saturate(V.y), 6) * sea * step(1e-6, _ToonAtmoParams.z);
-                col = lerp(col, lerp(col, _ToonAtmoColor.rgb * 1.08, 0.5), graze);
-                col = lerp(col, _Foam.rgb * lerp(0.85, 1.0, lit), foam);
-                col += glint * sun.color * 0.6;
+                half graze = pow(1 - saturate(V.y), 5) * sea * step(1e-6, _ToonAtmoParams.z);
+                col = lerp(col, lerp(col, _ToonAtmoColor.rgb * 1.08, 0.55), graze);
+                col = lerp(col, _Foam.rgb * lerp(0.88, 1.02, lit), foam);
+                col += glint * sun.color * lerp(0.6, 0.85, _ToonGhibli);
                 alpha = saturate(max(alpha, max(foam, max(streak, crest))) + glint);
 
-                if (AnyIsNaN(col) || AnyIsInf(col)) col = _Mid.rgb;
+                if (AnyIsNaN(col) || AnyIsInf(col)) col = midCol;
                 return half4(MixFog(ToonAtmosphere(col, i.positionWS, 1), i.fog), alpha);
             }
             ENDHLSL

@@ -32,11 +32,12 @@ namespace Ooda.EditorTools
 
         // ---------- the zones ----------
 
-        /// <summary>How much of the north (the snowy peaks) a point is in, 0 to 1: from about 2.4 km north of the middle to 4.4 km, the line wandering.</summary>
-        static float NorthOf(float x, float z) => Step(2400f, 4400f, z + Wander(x, z));
-        /// <summary>How much of the south (the farmland) a point is in, 0 to 1: south of about 4.8 km south of the middle, fading out by 2.6 km.</summary>
-        static float SouthOf(float x, float z) => 1 - Step(-4800f, -2600f, z + Wander(x, z));
-        static float Wander(float x, float z) => 1800f * (Mathf.PerlinNoise(x / 5200f + 31.7f, z / 5200f + 8.3f) - 0.5f);
+        /// <summary>How much of the north (the snowy peaks) a point is in, 0 to 1: broad organic transition across the mid-north ridges.</summary>
+        static float NorthOf(float x, float z) => Step(1400f, 5200f, z + Wander(x, z));
+        /// <summary>How much of the south (the farmland) a point is in, 0 to 1: broad organic transition from coastal headlands into alpine foothills.</summary>
+        static float SouthOf(float x, float z) => 1 - Step(-5500f, -1900f, z + Wander(x, z));
+        static float Wander(float x, float z) => 2400f * (Mathf.PerlinNoise(x / 5400f + 31.7f, z / 5400f + 8.3f) - 0.5f)
+            + 750f * (Mathf.PerlinNoise(x / 2100f + 12.4f, z / 2100f + 19.8f) - 0.5f);
 
         // ---------- the main valley and the river ----------
         // From the sea at the south coast north across the farmland (the river's plain), up a short climb to the chalet
@@ -118,10 +119,18 @@ namespace Ooda.EditorTools
         class Valley
         {
             public string name;
-            public Vector2[] pts; public float[] floor; public float halfFloor, wall; public bool gorge;
-            public float minWall;   // raise the land beside the valley to at least this over its floor first, so its walls are tall
-            public float guard;     // how far from its line the mountain models must stay under the ground; 0: ValleyGuard past its walls
-            public float bumps = 12f;   // how far its floor rises and falls, m, either way
+            public Vector2[] pts;
+            public float[] floor;
+            public float halfFloor, wall;
+            public float[] halfFloors;   // optional per-control-point half-floor width (lets valleys pinch into canyons & open into amphitheatres)
+            public float[] walls;        // optional per-control-point wall width
+            public bool gorge;
+            public bool tiered;          // sculpts a dramatic mid-altitude cliff terrace shelf along tall valley walls
+            public bool smoothSpline = true;   // Catmull-Rom smooth centerline so no corridor ever looks ruler-straight
+            public float blendK = 95f;   // polynomial SmoothMin blend radius (m) at rims & valley junctions
+            public float minWall;        // raise the land beside the valley to at least this over its floor first, so its walls are tall
+            public float guard;          // how far from its line the mountain models must stay under the ground; 0: ValleyGuard past its walls
+            public float bumps = 14f;    // how far its floor rises and falls, m, either way
         }
 
         static Vector2 ArenaDir(Arena a) => V(Mathf.Sin((float)a.axisDeg * Mathf.Deg2Rad), Mathf.Cos((float)a.axisDeg * Mathf.Deg2Rad));
@@ -129,49 +138,177 @@ namespace Ooda.EditorTools
         static Arena PeakMaze => Arenas.All[0];
         static Arena HighPass => Arenas.All[1];
 
-        /// <summary>The valleys, canyons and passes, carved in this order (each only ever lowers the ground, except where minWall raises its rims).</summary>
+        /// <summary>
+        /// The redesigned interconnected valley, canyon, amphitheatre, and coastal-fjord network:
+        /// every arena flows organically into 2-4 sweeping maneuvering corridors (figure-8 + rim loop) with variable
+        /// widths, smooth curved spines, and SmoothMin junctions so areas blend naturally into one another.
+        /// </summary>
         static Valley[] MakeValleys()
         {
             var list = new List<Valley>();
 
-            // the Peak Maze's two canyons first (their raised rims are then cut back where the bowl and the pass open them):
-            // one west from the bowl down to the main pass, one east out to the sea. Slots 100 m wide with walls raised to at
-            // least 500 m over their floors.
             var maze = PeakMaze;
-            float ml = (float)maze.halfLengthM * 0.9f;
-            Vector2 sw = ArenaAt(maze, -ml), mazeEast = ArenaAt(maze, 0) + V(ArenaDir(maze).y, -ArenaDir(maze).x) * 1300f;
-            Vector2 mouth = MainLine[9] + V(700, 120);
-            list.Add(new Valley { name = "west canyon", pts = new[] { mouth, V(1500, 3950), sw }, floor = new[] { MainFloorAt(MainLine[9].y) + 60f, 840f, 1080f }, halfFloor = 50, wall = 230, gorge = true, minWall = 500, bumps = 0 });
-            list.Add(new Valley { name = "east canyon", pts = new[] { mazeEast, V(6900, 4500), V(8700, 3700) }, floor = new[] { 1090f, 760f, 300f }, halfFloor = 55, wall = 240, gorge = true, minWall = 500, bumps = 0 });
-            // the Peak Maze: a bowl along its axis among the north's peaks, its floor about 1,100 m; models may stand from 1 km off its line
-            list.Add(new Valley { name = "Peak Maze bowl", pts = new[] { ArenaAt(maze, -ml), ArenaAt(maze, 0), ArenaAt(maze, ml) }, floor = new[] { 1080f, 1100f, 1060f }, halfFloor = 800, wall = 1000, guard = 1000, bumps = 60 });
+            float ml = (float)maze.halfLengthM * 0.92f;
+            Vector2 mazeDir = ArenaDir(maze), mazeRight = V(mazeDir.y, -mazeDir.x);
+            Vector2 sw = ArenaAt(maze, -ml), mazeMid = ArenaAt(maze, 0), mazeNE = ArenaAt(maze, ml);
+            Vector2 mazeEast = mazeMid + mazeRight * 1250f;
+            Vector2 mouth = MainLine[9] + V(650, 80);
 
-            // the High Pass: a broad saddle along its axis, the railway up the middle of it, its top 880 m at the arena's middle
+            // 1. Peak Maze Tri-Canyon Network (sweeping fighter-wide S-canyons with sculpted rims, carved before the bowl):
+            // (a) Adler Gorge (West S-Canyon): sweeps from Main Pass into Peak Maze south of Adlerhorst Castle (1836, 5312)
+            list.Add(new Valley
+            {
+                name = "west S-canyon",
+                pts = new[] { mouth, V(1350, 3550), V(2150, 3850), sw },
+                floor = new[] { MainFloorAt(MainLine[9].y) + 55f, 800f, 940f, 1080f },
+                halfFloor = 115f, halfFloors = new[] { 150f, 105f, 115f, 180f },
+                wall = 340f, gorge = true, minWall = 560f, blendK = 36f, bumps = 8f,
+            });
+            // (b) East Portal Fjord: sweeps in a gentle S-curve out to the eastern bluffs toward Eastland & Skyline City
+            list.Add(new Valley
+            {
+                name = "east portal fjord",
+                pts = new[] { mazeEast, V(6550, 4950), V(7750, 4150), V(9450, 3250) },
+                floor = new[] { 1090f, 820f, 460f, 40f },
+                halfFloor = 180f, halfFloors = new[] { 210f, 140f, 175f, 360f },
+                wall = 640f, tiered = true, guard = 380f, blendK = 105f, bumps = 14f,
+            });
+            // (c) Dragon's Staircase (South-East Terraced Gorge): links Peak Maze down through the Eastern Terraced Amphitheatre into Farmland!
+            list.Add(new Valley
+            {
+                name = "eastern terraced basin",
+                pts = new[] { ArenaAt(maze, -ml * 0.55f) + mazeRight * 550f, V(4550, 2650), V(5150, 950), V(4700, -1100), V(3850, -3250) },
+                floor = new[] { 1060f, 820f, 540f, 300f, 125f },
+                halfFloor = 380f, halfFloors = new[] { 240f, 340f, 520f, 560f, 480f },
+                wall = 920f, walls = new[] { 650f, 820f, 1050f, 1050f, 950f },
+                tiered = true, guard = 520f, blendK = 120f, bumps = 28f,
+            });
+
+            // 2. Peak Maze Glacial Amphitheatre: scalloped organic cirque (variable width, terraced alpine walls, zero sharp rectangle!)
+            list.Add(new Valley
+            {
+                name = "Peak Maze amphitheatre",
+                pts = new[]
+                {
+                    ArenaAt(maze, -ml) - mazeRight * 120f,
+                    ArenaAt(maze, -ml * 0.45f) + mazeRight * 110f,
+                    mazeMid,
+                    ArenaAt(maze, ml * 0.48f) - mazeRight * 110f,
+                    mazeNE + mazeRight * 140f,
+                },
+                floor = new[] { 1075f, 1095f, 1100f, 1085f, 1055f },
+                halfFloor = 780f, halfFloors = new[] { 560f, 820f, 900f, 820f, 560f },
+                wall = 1220f, tiered = true, guard = 980f, blendK = 125f, bumps = 55f,
+            });
+
+            // 3. High Pass Two-Tier Glacial Valley + Western Cascade Loop + North-West Glacier Fjord:
             var pass = HighPass;
             float pl = (float)pass.halfLengthM * 0.95f;
-            list.Add(new Valley { name = "High Pass", pts = new[] { ArenaAt(pass, -pl), ArenaAt(pass, 0), ArenaAt(pass, pl) }, floor = new[] { 700f, 870f, 800f }, halfFloor = 450, wall = 1100, guard = 800, bumps = 45 });
+            Vector2 pDir = ArenaDir(pass), pRight = V(pDir.y, -pDir.x);
+            list.Add(new Valley
+            {
+                name = "High Pass two-tier valley",
+                pts = new[]
+                {
+                    ArenaAt(pass, -pl) - pRight * 90f,
+                    ArenaAt(pass, -pl * 0.45f) + pRight * 80f,
+                    ArenaAt(pass, 0),
+                    ArenaAt(pass, pl * 0.48f) - pRight * 70f,
+                    ArenaAt(pass, pl) - pRight * 140f,
+                },
+                floor = new[] { 690f, 790f, 865f, 835f, 795f },
+                halfFloor = 500f, halfFloors = new[] { 410f, 540f, 560f, 520f, 410f },
+                wall = 1180f, tiered = true, guard = 800f, blendK = 120f, bumps = 42f,
+            });
 
-            // the railway's own valleys, where it climbs the east side and heads west across the middle: it runs along their
-            // floors (the spur between the two east ones it tunnels through)
+            // (a) North-West Glacier Fjord: sweeps in a graceful S-bend from High Pass out to the NW mountain bay toward Volcano Isle!
+            list.Add(new Valley
+            {
+                name = "NW glacier fjord",
+                pts = new[] { ArenaAt(pass, pl * 0.62f), V(-5750, 5820), V(-7250, 5320), V(-8950, 5420) },
+                floor = new[] { 820f, 540f, 220f, 15f },
+                halfFloor = 280f, halfFloors = new[] { 320f, 215f, 265f, 440f },
+                wall = 780f, tiered = true, guard = 380f, blendK = 105f, bumps = 18f,
+            });
+
+            // (b) Crown Divide Sky-Saddle: soaring curved alpine col linking High Pass across the northern spine to Main Pass
+            // (arcs south of the railway tunnel at (-1750, 7250) and north of North Divide Horn so both keep their dramatic silhouette!)
+            list.Add(new Valley
+            {
+                name = "Crown Divide saddle",
+                pts = new[] { ArenaAt(pass, pl * 0.58f), V(-2480, 5780), V(-1120, 5120), V(280, 5020) },
+                floor = new[] { 845f, 1185f, 1080f, 720f },
+                halfFloor = 230f, halfFloors = new[] { 300f, 190f, 205f, 290f },
+                wall = 860f, tiered = true, guard = 400f, blendK = 115f, bumps = 26f,
+            });
+
+            // (c) Western Cascade Gorge ("Harbour-to-Pass Fjord"): sweeps from Western Harbour Bay through the wide Emerald Steppe up into High Pass!
+            list.Add(new Valley
+            {
+                name = "western cascade gorge",
+                pts = new[] { V(-8250, -2500), V(-6700, -1700), V(-5900, -350), V(-5550, 750), ArenaAt(pass, -pl * 0.85f) },
+                floor = new[] { 30f, 175f, 360f, 540f, 710f },
+                halfFloor = 380f, halfFloors = new[] { 460f, 560f, 620f, 360f, 390f },
+                wall = 900f, walls = new[] { 700f, 950f, 1020f, 800f, 850f },
+                tiered = true, guard = 460f, blendK = 120f, bumps = 24f,
+            });
+
+            // 4. Chalet Lake Grand Crossroads (4-way central hub flowing West to Harbour, East to Terraced Basin, North to Main Pass, South to Farmland):
+            // (a) West Saddle Col: Chalet Lake <-> Emerald Steppe & Western Harbour
+            list.Add(new Valley
+            {
+                name = "west saddle col",
+                pts = new[] { V(-300, -2050), V(-2200, -2250), V(-4350, -2150), V(-6350, -1750) },
+                floor = new[] { 185f, 440f, 390f, 185f },
+                halfFloor = 310f, halfFloors = new[] { 360f, 260f, 310f, 460f },
+                wall = 880f, tiered = true, guard = 420f, blendK = 115f, bumps = 22f,
+            });
+            // (b) East Saddle Col: Chalet Lake <-> Eastern Terraced Basin & Dragon's Staircase
+            list.Add(new Valley
+            {
+                name = "east saddle col",
+                pts = new[] { V(300, -1550), V(2050, -1450), V(3650, -1300), V(4700, -1100) },
+                floor = new[] { 185f, 445f, 410f, 300f },
+                halfFloor = 320f, halfFloors = new[] { 360f, 270f, 320f, 480f },
+                wall = 900f, tiered = true, guard = 420f, blendK = 115f, bumps = 22f,
+            });
+
+            // 5. Railway valleys (kept intact so rail grades, viaducts and tunnels stay rock-solid)
             Valley RailValley(string name, int from, int to, Vector2? start = null, Vector2? end = null)
             {
                 var pts = Rail.Skip(from).Take(to - from + 1).Select(p => V(p.x, p.z)).ToList();
                 var fl = Rail.Skip(from).Take(to - from + 1).Select(p => p.y - BedDepth - 1f).ToList();
                 if (start != null) { pts[0] = start.Value; }
                 if (end != null) { pts[pts.Count - 1] = end.Value; }
-                return new Valley { name = name, pts = pts.ToArray(), floor = fl.ToArray(), halfFloor = 110, wall = 650, guard = 350, bumps = 3 };
+                return new Valley { name = name, pts = pts.ToArray(), floor = fl.ToArray(), halfFloor = 120, wall = 680, guard = 350, blendK = 75f, bumps = 3 };
             }
             list.Add(RailValley("east rail valley", 0, 2, start: V(SidingJoin.x, SidingJoin.z), end: V(6250, -1850)));
             list.Add(RailValley("east rail valley north", 3, 5, start: V(5250, -380)));
             list.Add(RailValley("west rail valley", 7, 9));
 
-            // the farmland's river plain: wide and gentle, the river down the middle of it
-            list.Add(new Valley { name = "river plain", pts = MainLine.Skip(1).Take(5).ToArray(), floor = MainLine.Skip(1).Take(5).Select(p => MainFloorAt(p.y)).ToArray(), halfFloor = 450, wall = 1500, guard = 600, bumps = 20 });
-            // the lake's basin: the chalet lake and, at its north end, the village on the flat
-            list.Add(new Valley { name = "lake basin", pts = new[] { V(0, -3100), V(0, -1750), V(0, -250) }, floor = new[] { 172f, 175f, 186f }, halfFloor = 380, wall = 1000, guard = 700 });
-            // the main valley's twisting part: a broad, gentle pass. Only its middle 450 m either side is kept clear of the
-            // mountain models, so they crowd in beside it and the bombers weave between them.
-            list.Add(new Valley { name = "main pass", pts = MainLine.Skip(NarrowFrom).ToArray(), floor = MainLine.Skip(NarrowFrom).Select(p => MainFloorAt(p.y)).ToArray(), halfFloor = 260, wall = 900, guard = 450 });
+            // 6. Core River Plain, Chalet Lake Basin, and Twisting Main Pass (Escort Route corridor — preserved with richer organic flow)
+            list.Add(new Valley
+            {
+                name = "river plain",
+                pts = MainLine.Skip(1).Take(5).ToArray(),
+                floor = MainLine.Skip(1).Take(5).Select(p => MainFloorAt(p.y)).ToArray(),
+                halfFloor = 520, wall = 1650, guard = 620, blendK = 140f, bumps = 20,
+            });
+            list.Add(new Valley
+            {
+                name = "lake basin",
+                pts = new[] { V(0, -3100), V(0, -1750), V(0, -250) },
+                floor = new[] { 172f, 175f, 186f },
+                halfFloor = 420, halfFloors = new[] { 380f, 470f, 410f },
+                wall = 1120, tiered = true, guard = 700, blendK = 120f,
+            });
+            list.Add(new Valley
+            {
+                name = "main pass",
+                pts = MainLine.Skip(NarrowFrom).ToArray(),
+                floor = MainLine.Skip(NarrowFrom).Select(p => MainFloorAt(p.y)).ToArray(),
+                halfFloor = 290, wall = 980, tiered = true, guard = 450, blendK = 105f,
+            });
             return list.ToArray();
         }
 
@@ -204,15 +341,16 @@ namespace Ooda.EditorTools
                 float bed = rail[k].y - BedDepth - 0.4f;
                 float over = SampleArr(h, rail[k].x, rail[k].z) - bed;
                 if (over <= 0) continue;
-                float wall = Mathf.Clamp(over * 1.4f, 40f, 200f), reach = 15f + wall;
+                float wall = Mathf.Clamp(over * 1.85f, 55f, 240f), reach = 18f + wall;
                 int ci = Idx(rail[k].x), cj = Idx(rail[k].z), rc = Mathf.CeilToInt(reach / Cell) + 1;
                 for (int j = Mathf.Max(0, cj - rc); j <= Mathf.Min(Res - 1, cj + rc); j++)
                     for (int i = Mathf.Max(0, ci - rc); i <= Mathf.Min(Res - 1, ci + rc); i++)
                     {
                         float d = Vector2.Distance(V(X(i), X(j)), V(rail[k].x, rail[k].z));
                         if (d >= reach) continue;
-                        float t = Mathf.Clamp01((d - 15f) / wall);
-                        float y = bed + over * 1.3f * t * t * (3 - 2 * t);
+                        float wob = 14f * (Mathf.PerlinNoise(X(i) * 0.008f + 4.1f, X(j) * 0.008f + 9.7f) - 0.5f);
+                        float t = Mathf.Clamp01((d + wob - 18f) / wall);
+                        float y = bed + over * 1.25f * t * t * (3 - 2 * t);
                         if (!has[j, i] || y < target[j, i]) { target[j, i] = y; has[j, i] = true; }
                     }
             }
@@ -601,22 +739,174 @@ namespace Ooda.EditorTools
             return sum / norm;
         }
 
-        /// <summary>The ground before the valleys and the models: rolling farmland in the south (30 to 300 m), wooded hills in the
-        /// middle (squashed above 1.2 km: the mountain models are its peaks), and higher, rockier ground in the north (squashed above
-        /// 1.5 km: there too the mountain models are the peaks, crowded together).</summary>
+        /// <summary>Smooth geological terracing: turns smooth slopes into crisp Ghibli limestone/granite rock benches
+        /// spaced every stepM metres (flatness 0 = smooth, 1 = full stair-step) while keeping crests sharp.</summary>
+        static float Terrace(float h, float stepM, float flatness)
+        {
+            float q = h / stepM;
+            float f = q - Mathf.Floor(q);
+            // smooth shelf in the middle of each stratum, steeper cliff riser between shelves
+            float shelf = f + (Mathf.Sin(f * Mathf.PI * 2f) / (Mathf.PI * 2f)) * flatness;
+            return (Mathf.Floor(q) + shelf) * stepM;
+        }
+
+        /// <summary>Polynomial smooth minimum: blends valley rims and canyon junctions organically with radius k (m).</summary>
+        static float SmoothMin(float a, float b, float k)
+        {
+            if (k <= 1e-3f) return Mathf.Min(a, b);
+            float t = Mathf.Clamp01(0.5f + 0.5f * (b - a) / k);
+            return Mathf.Lerp(b, a, t) - k * t * (1f - t);
+        }
+
+        /// <summary>Polynomial smooth maximum: raises landmarks and ridges with natural flared talus aprons.</summary>
+        static float SmoothMax(float a, float b, float k) => -SmoothMin(-a, -b, k);
+
+        /// <summary>The ground before the valleys and curated skyline spires: rolling coastal headlands and pastoral
+        /// plains in the south, soaring terraced alpine massifs in the middle (up to ~2.9 km), and dramatic glaciated
+        /// skyline ridges in the north (up to ~3.75 km) with erosion spurs and crisp multi-tier cliff benches.</summary>
         static float Mountains(float x, float z)
         {
-            float massif = Mathf.Lerp(0.7f, 1.15f, Mathf.PerlinNoise(x / 9000f + 41.1f, z / 9000f + 13.7f));
-            float r = Mathf.InverseLerp(0.15f, 0.95f, Ridged(x, z));
-            float mid = Mathf.Min(4400f, 250f + 2600f * massif * Mathf.Pow(r, 1.6f));
-            mid = mid < 1200f ? mid : 1200f + (mid - 1200f) * 0.3f;
-            float north = Mathf.Min(4400f, 350f + 2100f * massif * Mathf.Pow(r, 1.3f));
-            north = north < 1500f ? north : 1500f + (north - 1500f) * 0.35f;
-            // the farmland: two octaves of gentle swell and a few low ridges
-            float swell = Mathf.PerlinNoise(x / 3400f + 71.3f, z / 3400f + 2.9f);
-            float farm = 30f + 190f * swell * swell + 45f * Mathf.PerlinNoise(x / 900f + 5.5f, z / 900f + 61.2f) + 220f * Mathf.Pow(r, 3f);
+            float massif = Mathf.Lerp(0.78f, 1.24f, Mathf.PerlinNoise(x / 7800f + 41.1f, z / 7800f + 13.7f));
+            float r = Mathf.InverseLerp(0.11f, 0.93f, Ridged(x, z));
+            // secondary erosion spurs / gullies carved along the flanks so cliffs catch sculpted light and shadow
+            float spurs = Mathf.InverseLerp(0.16f, 0.91f, Ridged(x * 2.15f + 1350f, z * 2.15f - 920f));
+            float flank = 4f * r * (1f - r);
+
+            // middle zone: soaring multi-tier alpine ridges with dramatic mid-altitude cliff benches
+            float midRaw = 260f + 2550f * massif * Mathf.Pow(r, 1.42f) + 250f * massif * flank * spurs;
+            float midBench = Terrace(midRaw, 260f, 0.62f);
+            float mid = Mathf.Lerp(midRaw, midBench, Step(500f, 1100f, midRaw) * (1f - Step(1950f, 2550f, midRaw)) * 0.58f);
+            mid = Mathf.Min(2900f, mid);
+
+            // north zone: towering glaciated massifs & high canyon rims (curated spires crown the tallest crests)
+            float northRaw = 400f + 3150f * massif * Mathf.Pow(r, 1.24f) + 330f * massif * flank * spurs;
+            float northBench = Terrace(northRaw, 300f, 0.56f);
+            float north = Mathf.Lerp(northRaw, northBench, Step(650f, 1350f, northRaw) * (1f - Step(2500f, 3250f, northRaw)) * 0.50f);
+            north = Mathf.Min(3750f, north);
+
+            // south farmland & coastal headlands: painterly pastoral swells rising to scenic coastal bluffs on flanks
+            float swell = Mathf.PerlinNoise(x / 3200f + 71.3f, z / 3200f + 2.9f);
+            float farm = 28f + 195f * swell * swell + 55f * Mathf.PerlinNoise(x / 920f + 5.5f, z / 920f + 61.2f) + 320f * Mathf.Pow(r, 2.5f);
             float s = SouthOf(x, z), n = NorthOf(x, z);
             return Mathf.Lerp(Mathf.Lerp(mid, farm, s), north, n);
+        }
+
+        static Vector2 Catmull2(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float t)
+        {
+            float t2 = t * t, t3 = t2 * t;
+            return 0.5f * ((2f * p1) + (-p0 + p2) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 + (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
+        }
+
+        /// <summary>
+        /// Sculpts jagged multi-arête alpine massifs, ridge fins, twin buttresses, canyon spurs, and coastal headlands
+        /// directly into the base heightfield BEFORE valley carving so every corridor, terrace, and forest slope
+        /// wraps around them with 100% continuous natural geology (zero vertical guard-slices or smooth cones).
+        /// </summary>
+        static void SculptMassifs(float[,] h)
+        {
+            void RaiseCrag(float cx, float cz, float rx, float rz, float yawDeg, float peakH, float flatTop, float blendK)
+            {
+                float rad = Mathf.Max(rx, rz) * 1.55f;
+                int ci = Idx(cx), cj = Idx(cz), rc = Mathf.CeilToInt(rad / Cell) + 1;
+                float ang = yawDeg * Mathf.Deg2Rad, cs = Mathf.Cos(ang), sn = Mathf.Sin(ang);
+                for (int j = Mathf.Max(0, cj - rc); j <= Mathf.Min(Res - 1, cj + rc); j++)
+                    for (int i = Mathf.Max(0, ci - rc); i <= Mathf.Min(Res - 1, ci + rc); i++)
+                    {
+                        float dx = X(i) - cx, dz = X(j) - cz;
+                        float u = (dx * cs + dz * sn) / rx, v = (-dx * sn + dz * cs) / rz;
+                        float a = Mathf.Atan2(v, u);
+                        // Multi-arête alpine silhouette: asymmetrical rocky ridges radiating from the crest
+                        float arete = 1f
+                            + 0.22f * Mathf.Sin(3f * a + yawDeg * 0.13f)
+                            + 0.13f * Mathf.Cos(5f * a - yawDeg * 0.09f)
+                            + 0.07f * Mathf.Sin(7f * a + 1.4f);
+                        float wob = 0.16f * (Mathf.PerlinNoise(X(i) * 0.0016f + cx * 0.001f, X(j) * 0.0016f + cz * 0.001f) - 0.5f);
+                        float r = Mathf.Sqrt(u * u + v * v) / arete + wob;
+                        if (r >= 1.28f) continue;
+                        // Concave talus skirt fading smoothly into valley foothills while keeping a dramatic rocky peak
+                        float prof = flatTop > 0f
+                            ? Mathf.Pow(Mathf.Clamp01(1f - Step(flatTop, 1.24f, r)), 1.35f)
+                            : Mathf.Pow(Mathf.Clamp01(1f - r / 1.26f), 1.85f);
+                        float rLo = Ridged(X(i) * 1.25f + cx * 0.17f, X(j) * 1.25f - cz * 0.13f);
+                        float rHi = Ridged(X(i) * 3.1f - 410f, X(j) * 3.1f + 290f);
+                        float crag = 0.66f + 0.36f * rLo + 0.18f * rHi;
+                        float target = peakH * prof * (flatTop > 0f ? Mathf.Lerp(0.92f + 0.08f * rHi, crag, Step(flatTop, 0.95f, r)) : crag);
+                        target = Mathf.Lerp(target, Terrace(target, 165f, 0.58f), 0.42f);
+                        h[j, i] = SmoothMax(h[j, i], target, blendK);
+                    }
+            }
+
+            // 1. North Divide Horn: dramatic 3,350 m Matterhorn-style massif between High Pass & Main Pass
+            RaiseCrag(-1750f, 3450f, 1900f, 1650f, 22f, 3350f, 0f, 160f);
+
+            // 2. Sunlit Ridge Fin: sculpted craggy limestone ridge splitting the eastern basin into twin channels
+            RaiseCrag(3150f, 1350f, 1700f, 1100f, 58f, 1560f, 0f, 135f);
+
+            // 3. Chalet Twin Buttresses: craggy stepped shoulders framing the north jaws of Chalet Lake & railway viaduct
+            RaiseCrag(-1850f, -850f, 1450f, 1150f, -24f, 1480f, 0f, 140f);
+            RaiseCrag(1900f, -700f, 1450f, 1150f, 28f, 1480f, 0f, 140f);
+
+            // 4. Sculpted Alpine Spurs: craggy faceted shoulders framing Peak Maze & High Pass (natural slopes, no smooth cones)
+            RaiseCrag(5750f, 6550f, 1650f, 1200f, -35f, 2750f, 0f, 145f);   // Peak Maze NE massif shoulder
+            RaiseCrag(2450f, 6450f, 1600f, 1200f, 30f, 2850f, 0f, 145f);    // Peak Maze NW ridge
+            RaiseCrag(-6350f, 3850f, 1650f, 1250f, 25f, 2550f, 0f, 145f);   // High Pass W bastion
+
+            // 5. Southern Headland Bluffs: rolling coastal promontories framing the pastoral south & bay mouths
+            RaiseCrag(-5450f, -6350f, 1750f, 1150f, -15f, 460f, 0.16f, 95f);
+            RaiseCrag(6950f, -6550f, 1700f, 1100f, 18f, 430f, 0.15f, 95f);
+        }
+
+        /// <summary>
+        /// Sculpts the two local precision landmarks that sit inside or right beside carved corridors after MakeValleys:
+        /// Adlerhorst Castle's eagle's-nest crag (strictly highest within 300 m) and the Emerald Steppe Rocky Tor
+        /// (a craggy terraced limestone outcrop in the wide western meadow to whip around in 3D dogfights).
+        /// </summary>
+        static void SculptLocalLandmarks(float[,] h)
+        {
+            // 1. Adlerhorst Eagle's-Nest Crag: jagged 3-arête pinnacle at Castle.X/Z (strictly highest within 300 m)
+            {
+                float cx = (float)Castle.X, cz = (float)Castle.Z;
+                float peak = 1860f;
+                int ci = Idx(cx), cj = Idx(cz), rc = Mathf.CeilToInt(780f / Cell) + 1;
+                for (int j = Mathf.Max(0, cj - rc); j <= Mathf.Min(Res - 1, cj + rc); j++)
+                    for (int i = Mathf.Max(0, ci - rc); i <= Mathf.Min(Res - 1, ci + rc); i++)
+                    {
+                        float dx = X(i) - cx, dz = X(j) - cz;
+                        float d = Mathf.Sqrt(dx * dx + dz * dz);
+                        if (d > 780f) continue;
+                        float a = Mathf.Atan2(dz, dx);
+                        float arete = 1f + 0.16f * Mathf.Sin(3f * a + 0.7f) + 0.09f * Mathf.Sin(5f * a - 1.1f);
+                        float effD = d / arete;
+                        float cone = peak - effD * 0.56f;
+                        if (d < 340f) h[j, i] = Mathf.Min(h[j, i], peak - d * 0.52f);
+                        h[j, i] = SmoothMax(h[j, i], peak - effD * 0.92f, 35f);
+                        if (d < 320f) h[j, i] = Mathf.Min(h[j, i], cone);
+                    }
+            }
+
+            // 2. Emerald Steppe Rocky Tor: organic terraced rocky outcrop rising out of the western meadow with concave forested skirts
+            {
+                const float cx = -6650f, cz = -580f, rx = 860f, rz = 700f, peakH = 660f, yawDeg = -22f;
+                float rad = rx * 1.45f;
+                int ci = Idx(cx), cj = Idx(cz), rc = Mathf.CeilToInt(rad / Cell) + 1;
+                float ang = yawDeg * Mathf.Deg2Rad, cs = Mathf.Cos(ang), sn = Mathf.Sin(ang);
+                for (int j = Mathf.Max(0, cj - rc); j <= Mathf.Min(Res - 1, cj + rc); j++)
+                    for (int i = Mathf.Max(0, ci - rc); i <= Mathf.Min(Res - 1, ci + rc); i++)
+                    {
+                        float dx = X(i) - cx, dz = X(j) - cz;
+                        float u = (dx * cs + dz * sn) / rx, v = (-dx * sn + dz * cs) / rz;
+                        float a = Mathf.Atan2(v, u);
+                        float arete = 1f + 0.24f * Mathf.Sin(3f * a + 0.9f) + 0.14f * Mathf.Cos(5f * a - 0.6f);
+                        float wob = 0.14f * (Mathf.PerlinNoise(X(i) * 0.0022f + 17f, X(j) * 0.0022f + 31f) - 0.5f);
+                        float r = Mathf.Sqrt(u * u + v * v) / arete + wob;
+                        if (r >= 1.20f) continue;
+                        float prof = Mathf.Pow(Mathf.Clamp01(1f - r / 1.18f), 1.65f);
+                        float crag = 0.72f + 0.34f * Ridged(X(i) * 1.8f + 120f, X(j) * 1.8f - 80f) + 0.14f * Ridged(X(i) * 4.0f, X(j) * 4.0f);
+                        float target = peakH * prof * crag;
+                        target = Mathf.Lerp(target, Terrace(target, 115f, 0.55f), 0.45f);
+                        h[j, i] = SmoothMax(h[j, i], target, 75f);
+                    }
+            }
         }
 
         static float[,] Heights(List<Vector3> rail)
@@ -626,32 +916,46 @@ namespace Ooda.EditorTools
                 for (int i = 0; i < Res; i++)
                     h[j, i] = Mountains(X(i), X(j));
 
+            // Sculpt major craggy massifs BEFORE valley carving so every valley blends seamlessly around them!
+            SculptMassifs(h);
+
             var dist = new float[Res, Res];
             var floor = new float[Res, Res];
-            var guard = new bool[Res, Res];         // in or beside a valley: the mountain models must stay under the ground here
+            var vHalf = new float[Res, Res];
+            var vWall = new float[Res, Res];
+            var guard = new bool[Res, Res];         // in or beside a valley: curated spires must stay clear here
             foreach (var v in MakeValleys())
             {
                 for (int j = 0; j < Res; j++) for (int i = 0; i < Res; i++) dist[j, i] = float.MaxValue;
-                float reach = v.halfFloor + v.wall;
-                float shoulder = v.minWall > 0 ? 700f : 0f;    // how far past the wall the raised land eases back down
-                int rc = Mathf.CeilToInt((reach + shoulder) / Cell) + 1;
-                float step = v.gorge ? 15f : 40f;
-                for (int s = 0; s + 1 < v.pts.Length; s++)
+                float maxHalf = v.halfFloors != null ? v.halfFloors.Max() : v.halfFloor;
+                float maxWall = v.walls != null ? v.walls.Max() : v.wall;
+                float maxReach = maxHalf + maxWall;
+                float shoulder = v.minWall > 0 ? 800f : 0f;    // how far past the wall the raised land eases back down
+                int rc = Mathf.CeilToInt((maxReach + shoulder) / Cell) + 1;
+                float step = v.gorge ? 15f : 35f;
+                int np = v.pts.Length;
+                for (int s = 0; s + 1 < np; s++)
                 {
-                    Vector2 a = v.pts[s], b = v.pts[s + 1];
-                    int n = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(a, b) / step));
+                    Vector2 p0 = v.pts[Mathf.Max(0, s - 1)], p1 = v.pts[s], p2 = v.pts[s + 1], p3 = v.pts[Mathf.Min(np - 1, s + 2)];
+                    float hf1 = v.halfFloors != null ? v.halfFloors[s] : v.halfFloor;
+                    float hf2 = v.halfFloors != null ? v.halfFloors[s + 1] : v.halfFloor;
+                    float wl1 = v.walls != null ? v.walls[s] : v.wall;
+                    float wl2 = v.walls != null ? v.walls[s + 1] : v.wall;
+                    int n = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(p1, p2) / step));
                     for (int k = 0; k <= n; k++)
                     {
                         float u = k / (float)n;
-                        Vector2 p = Vector2.Lerp(a, b, u);
+                        Vector2 p = v.smoothSpline && np >= 3 ? Catmull2(p0, p1, p2, p3, u) : Vector2.Lerp(p1, p2, u);
                         float f = Mathf.Lerp(v.floor[s], v.floor[s + 1], u);
+                        float hf = Mathf.Lerp(hf1, hf2, u);
+                        float wl = Mathf.Lerp(wl1, wl2, u);
                         int ci = Idx(p.x), cj = Idx(p.y);
                         for (int jj = Mathf.Max(0, cj - rc); jj <= Mathf.Min(Res - 1, cj + rc); jj++)
                             for (int ii = Mathf.Max(0, ci - rc); ii <= Mathf.Min(Res - 1, ci + rc); ii++)
                             {
                                 float dx = X(ii) - p.x, dz = X(jj) - p.y;
                                 float d = dx * dx + dz * dz;
-                                if (d < dist[jj, ii]) { dist[jj, ii] = d; floor[jj, ii] = f; }
+                                if (d < dist[jj, ii]) { dist[jj, ii] = d; floor[jj, ii] = f; vHalf[jj, ii] = hf; vWall[jj, ii] = wl; }
                             }
                     }
                 }
@@ -660,24 +964,41 @@ namespace Ooda.EditorTools
                     {
                         if (dist[j, i] == float.MaxValue) continue;
                         float d = Mathf.Sqrt(dist[j, i]);
+                        float hf = vHalf[j, i], wl = vWall[j, i], reach = hf + wl;
                         if (d < (v.guard > 0 ? v.guard : reach + ValleyGuard)) guard[j, i] = true;
                         if (d >= reach + shoulder) continue;
                         if (v.minWall > 0)
-                            h[j, i] = Mathf.Max(h[j, i], floor[j, i] + v.minWall * (0.8f + 0.7f * Ridged(X(i) * 1.7f + 900, X(j) * 1.7f)) * (1 - Step(reach, reach + shoulder, d)));   // not a flat terrace: crests along the rim
+                            h[j, i] = SmoothMax(h[j, i], floor[j, i] + v.minWall * (0.85f + 0.72f * Ridged(X(i) * 1.6f + 900, X(j) * 1.6f)) * (1 - Step(reach, reach + shoulder, d)), 45f);
                         if (d >= reach) continue;
-                        float t = Mathf.Clamp01((d - v.halfFloor) / v.wall);
-                        float shape = v.gorge ? Mathf.Pow(t, 0.5f) : t * t * (3 - 2 * t);
+                        // Two-octave organic glacial edge warp (wide flowing spurs & embayments — zero ruler-straight edges!)
+                        float wobLo = Mathf.PerlinNoise(X(i) * 0.00065f + 13.7f, X(j) * 0.00065f + 29.1f) - 0.5f;
+                        float wobHi = Mathf.PerlinNoise(X(i) * 0.0018f + 21.3f, X(j) * 0.0018f + 7.9f) - 0.5f;
+                        float wobAmp = v.gorge ? 65f : Mathf.Min(260f, wl * 0.25f);
+                        float wallWobble = wobAmp * (1.35f * wobLo + 0.65f * wobHi);
+                        float t = Mathf.Clamp01((d + wallWobble - hf) / Mathf.Max(20f, wl));
+                        float shape = v.gorge ? Mathf.Pow(t, 0.58f) : t * t * (3 - 2 * t);
+                        if (!v.gorge && t > 0.08f && t < 0.92f)
+                        {
+                            // dramatic two-tier cliff bench shelf on terraced canyon/amphitheatre walls (gives unmistakable 3D verticality!)
+                            float benchAmp = v.tiered ? 0.62f : 0.28f;
+                            float bench = Mathf.Sin(t * Mathf.PI * 4f) / (Mathf.PI * 8.2f);
+                            shape = Mathf.Clamp01(shape + bench * benchAmp);
+                        }
                         float bump = v.bumps * 2f * (Mathf.PerlinNoise(X(i) * 0.002f + 5, X(j) * 0.002f + 9) - 0.5f);
-                        if (v.bumps > 20f) bump += v.bumps * (Mathf.PerlinNoise(X(i) * 0.0007f + 15, X(j) * 0.0007f + 3) - 0.5f);   // and broad swells across a wide floor
+                        if (v.bumps > 20f) bump += v.bumps * (Mathf.PerlinNoise(X(i) * 0.0007f + 15, X(j) * 0.0007f + 3) - 0.5f);
                         float f = floor[j, i] + bump;
                         float carved = f + (h[j, i] - f) * shape;
-                        h[j, i] = Mathf.Min(h[j, i], carved);
+                        // SmoothMin blends valley walls & junctions seamlessly while clamping floor dip so lakes/rivers keep exact height!
+                        float blended = SmoothMin(h[j, i], carved, v.blendK);
+                        float floorCap = Mathf.Min(h[j, i], f) - 4f;
+                        h[j, i] = Mathf.Max(floorCap, blended);
                     }
             }
 
             CarveTown(h, guard);
             CarveRiver(h, guard);
             GuardArenas(guard);
+            SculptLocalLandmarks(h);
             PlaceMountains(h, guard, rail);
             CarveRail(h, rail);
 
@@ -698,12 +1019,20 @@ namespace Ooda.EditorTools
                 for (int j = 0; j < Res; j++)
                     for (int i = 0; i < Res; i++)
                     {
-                        if (Mathf.Abs(X(i) - l.c.x) > l.r.x * 2.2f || Mathf.Abs(X(j) - l.c.y) > l.r.y * 2.2f) continue;
+                        if (Mathf.Abs(X(i) - l.c.x) > l.r.x * 2.8f || Mathf.Abs(X(j) - l.c.y) > l.r.y * 2.8f) continue;
                         float r = LakeR(l, X(i), X(j));
-                        if (r > 1.6f) continue;
-                        // a shelving bed, and a gentle beach up from the water, so the shore is a soft line, not a cliff foot
-                        float target = r < 1 ? l.level - 25f * (1 - r * r) : l.level + (r - 1) * 160f;
-                        h[j, i] = Mathf.Min(h[j, i], target);
+                        if (r > 2.3f) continue;
+                        // shelving lake bed inside r < 1, and a broad natural glacial shore easing gently out to r = 2.3 (prevents vertical sinkhole cliffs around alpine tarns)
+                        if (r < 1f)
+                            h[j, i] = Mathf.Min(h[j, i], l.level - 22f * (1f - r * r));
+                        else
+                        {
+                            float u = Mathf.InverseLerp(1f, 2.3f, r);
+                            float gentleShore = l.level + (r - 1f) * 48f;
+                            float blend = u * u * (3f - 2f * u);
+                            float eased = Mathf.Lerp(gentleShore, h[j, i], blend);
+                            h[j, i] = Mathf.Min(h[j, i], eased);
+                        }
                     }
 
             // the island: down to the sea floor past its coast (Ooda.Turn.Core.Island: the outline, its bays). Round the edges

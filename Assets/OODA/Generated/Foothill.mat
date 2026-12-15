@@ -105,8 +105,8 @@ Material:
     - _GlossMapScale: 0
     - _Glossiness: 0
     - _GlossyReflections: 0
-    - _GrassHigh: 2600
-    - _GrassSlope: 0.6
+    - _GrassHigh: 2400
+    - _GrassSlope: 0.65
     - _Metallic: 0
     - _MidBand: 0.12
     - _OcclusionStrength: 1
@@ -133,13 +133,13 @@ Material:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
-    - _GrassA: {r: 0.37254903, g: 0.6039216, b: 0.27058825, a: 1}
-    - _GrassB: {r: 0.43137255, g: 0.6627451, b: 0.30980393, a: 1}
-    - _LitTint: {r: 1, g: 0.98, b: 0.94, a: 1}
-    - _RockA: {r: 0.4862745, g: 0.49019608, b: 0.56078434, a: 1}
-    - _RockB: {r: 0.5529412, g: 0.54509807, b: 0.5921569, a: 1}
+    - _GrassA: {r: 0.32156864, g: 0.5411765, b: 0.28627452, a: 1}
+    - _GrassB: {r: 0.38431373, g: 0.6, b: 0.32156864, a: 1}
+    - _LitTint: {r: 1, g: 0.98, b: 0.93, a: 1}
+    - _RockA: {r: 0.43137255, g: 0.45490196, b: 0.53333336, a: 1}
+    - _RockB: {r: 0.5411765, g: 0.53333336, b: 0.5568628, a: 1}
     - _ShadeColor: {r: 0.56, g: 0.6, b: 0.78, a: 1}
-    - _Snow: {r: 0.827451, g: 0.85882354, b: 0.91764706, a: 1}
+    - _Snow: {r: 0.80784315, g: 0.84705883, b: 0.9098039, a: 1}
     - _SpecColor: {r: 0.2, g: 0.2, b: 0.2, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

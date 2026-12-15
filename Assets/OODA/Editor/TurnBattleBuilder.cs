@@ -70,6 +70,7 @@ namespace Ooda.EditorTools
             plane.normalSmoothingSource = ModelImporterNormalSmoothingSource.FromAngle;
             plane.normalSmoothingAngle = PlaneSmoothingAngle;
             plane.importTangents = ModelImporterTangents.CalculateMikk;
+            plane.isReadable = true;
             plane.SaveAndReimport();
 
             TestWorldBuilder.ImportPilot(WolfFbx, "WolfPilot");
@@ -180,6 +181,7 @@ namespace Ooda.EditorTools
             imp.normalSmoothingSource = ModelImporterNormalSmoothingSource.FromAngle;
             imp.normalSmoothingAngle = PlaneSmoothingAngle;
             imp.importTangents = ModelImporterTangents.CalculateMikk;
+            imp.isReadable = true;   // enables runtime procedural breakup slicing when shot down
             imp.SaveAndReimport();
             if (metallicSmoothness == null) return;
             var ms = (TextureImporter)AssetImporter.GetAtPath(metallicSmoothness);
@@ -495,6 +497,7 @@ namespace Ooda.EditorTools
             imp.normalSmoothingSource = ModelImporterNormalSmoothingSource.FromAngle;
             imp.normalSmoothingAngle = PlaneSmoothingAngle;
             imp.importTangents = ModelImporterTangents.CalculateMikk;
+            imp.isReadable = true;
             imp.SaveAndReimport();
             var ms = (TextureImporter)AssetImporter.GetAtPath(Art + "/B17/B17_MetallicSmoothness.png");
             if (ms.sRGBTexture) { ms.sRGBTexture = false; ms.SaveAndReimport(); }

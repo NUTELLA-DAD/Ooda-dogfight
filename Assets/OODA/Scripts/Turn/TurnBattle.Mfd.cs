@@ -17,10 +17,10 @@ namespace Ooda.Turn
     /// </summary>
     public partial class TurnBattle
     {
-        static readonly Color MfdBezel = new Color(0.17f, 0.18f, 0.18f, 0.97f), MfdBezelEdge = new Color(0.36f, 0.37f, 0.37f, 1f),
-                              MfdGlass = new Color(0.015f, 0.05f, 0.025f, 0.96f), MfdGreen = new Color(0.35f, 1f, 0.42f, 1f),
-                              MfdDim = new Color(0.35f, 1f, 0.42f, 0.7f), MfdRed = new Color(1f, 0.25f, 0.2f, 1f),
-                              MfdOsb = new Color(0.62f, 0.64f, 0.64f, 1f), MfdOsbDark = new Color(0.08f, 0.08f, 0.08f, 1f);
+        static readonly Color MfdBezel = new Color(0.12f, 0.14f, 0.10f, 0.96f), MfdBezelEdge = new Color(0.68f, 0.62f, 0.44f, 0.90f),
+                              MfdGlass = new Color(0.02f, 0.06f, 0.03f, 0.97f), MfdGreen = new Color(0.45f, 0.96f, 0.52f, 1f),
+                              MfdDim = new Color(0.45f, 0.96f, 0.52f, 0.72f), MfdRed = new Color(1f, 0.28f, 0.22f, 1f),
+                              MfdOsb = new Color(0.64f, 0.62f, 0.54f, 1f), MfdOsbDark = new Color(0.06f, 0.07f, 0.05f, 1f);
         const double MfdFunnelFt = 4500;   // the MFD's funnel runs out this far: a gunsight looks a little past the guns' best range
         GUIStyle mfdText, mfdSmall;
         static readonly string[] SecondLabels = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" };
@@ -84,20 +84,27 @@ namespace Ooda.Turn
             }
 
             Action clicked = null;
-            // bottom: FIRE at the hits, the missile's ARM (G), the timeline, the IR view
-            var b0 = Osb(0, true); if (Button(b0, true)) clicked = FireAtPredicted;
+            // bottom: FIRE at the hits, the missile's ARM (only when carrying missiles), the timeline, and IR view (only with missiles)
             int sparrows = battle.radarMissiles[0];
+            bool hasMissiles = battle.combat[0].missiles > 0 || battle.combat[0].radarMissiles > 0;
+            var b0 = Osb(0, true); if (Button(b0, true)) clicked = FireAtPredicted;
             var b1 = Osb(1, true);
-            if (rdr) { if (Button(b1, sparrows > 0)) clicked = () => ArmRadarMissile(!plan.radarMissile); }
-            else if (Button(b1, left > 0)) clicked = () => ArmMissile(!plan.missile);
+            if (hasMissiles)
+            {
+                if (rdr) { if (Button(b1, sparrows > 0)) clicked = () => ArmRadarMissile(!plan.radarMissile); }
+                else if (Button(b1, left > 0)) clicked = () => ArmMissile(!plan.missile);
+            }
             var b2 = Osb(2, true); if (Button(b2, true)) clicked = () => showMoves = !showMoves;
-            var b3 = Osb(3, true); if (Button(b3, true)) clicked = ToggleIr;
+            var b3 = Osb(3, true); if (hasMissiles && Button(b3, true)) clicked = ToggleIr;
             float ly = glass.yMax - 16;
             Legend(new Rect(b0.center.x - 30, ly, 60, 14), "FIRE", false, TextAnchor.MiddleCenter, MfdGreen);
-            if (rdr) Legend(new Rect(b1.center.x - 30, ly, 60, 14), sparrows > 0 ? $"RDR {sparrows}" : "RDR 0", plan.radarMissile, TextAnchor.MiddleCenter, plan.radarMissile ? MfdRed : MfdGreen);
-            else Legend(new Rect(b1.center.x - 30, ly, 60, 14), left > 0 ? $"ARM {left}" : "MSL 0", plan.missile, TextAnchor.MiddleCenter, plan.missile ? MfdRed : MfdGreen);
+            if (hasMissiles)
+            {
+                if (rdr) Legend(new Rect(b1.center.x - 30, ly, 60, 14), sparrows > 0 ? $"RDR {sparrows}" : "RDR 0", plan.radarMissile, TextAnchor.MiddleCenter, plan.radarMissile ? MfdRed : MfdGreen);
+                else Legend(new Rect(b1.center.x - 30, ly, 60, 14), left > 0 ? $"ARM {left}" : "MSL 0", plan.missile, TextAnchor.MiddleCenter, plan.missile ? MfdRed : MfdGreen);
+            }
             Legend(new Rect(b2.center.x - 30, ly, 60, 14), "TIME", showMoves || plan.HasMarks, TextAnchor.MiddleCenter, MfdGreen);
-            Legend(new Rect(b3.center.x - 30, ly, 60, 14), "IR", irView, TextAnchor.MiddleCenter, MfdGreen);
+            if (hasMissiles) Legend(new Rect(b3.center.x - 30, ly, 60, 14), "IR", irView, TextAnchor.MiddleCenter, MfdGreen);
             // left: the funnel's mode (K), the lead ring (L), the next target (N)
             var l0 = Osb(0, false); if (Button(l0, true)) clicked = NextSightMode;
             var l1 = Osb(1, false); if (Button(l1, true)) clicked = () => showLeadRing = !showLeadRing;

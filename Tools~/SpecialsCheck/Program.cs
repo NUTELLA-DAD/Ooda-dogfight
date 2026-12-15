@@ -326,7 +326,8 @@ static class Program
 
         Console.WriteLine("\nThe Arcade switch");
         {
-            var on = new DogfightSetup { randomStart = false, ours = new[] { Craft.Mustang, Craft.Phantom }, theirs = new[] { Craft.Bf109 } };
+            Check(!new DogfightSetup().arcade, "a fresh dogfight setup defaults to Tactical (Arcade off)");
+            var on = new DogfightSetup { randomStart = false, arcade = true, ours = new[] { Craft.Mustang, Craft.Phantom }, theirs = new[] { Craft.Bf109 } };
             var b = Scenarios.Dogfight(on, Vec3d.Zero);
             Check(Enumerable.Range(0, b.Count).All(i => b.balloonMines[i] == Specials.Mines && b.heatBlades[i] == Specials.Blades && b.stealths[i] == Specials.Stealths && b.jammers[i] == Specials.Jammers),
                   "a dogfight with Arcade on: every fighter carries the specials");
@@ -342,10 +343,14 @@ static class Program
 
         Console.WriteLine("\nThe straight dogfight's switches");
         {
-            var all = new DogfightSetup { randomStart = false, arcade = false, ours = new[] { Craft.Mustang, Craft.F15 }, theirs = new[] { Craft.Bf109 } };
+            var tactical = new DogfightSetup { randomStart = false, ours = new[] { Craft.Mustang, Craft.F15 }, theirs = new[] { Craft.Bf109 } };
+            var tb = Scenarios.Dogfight(tactical, Vec3d.Zero);
+            Check(!tactical.arcade && tb.missiles[0] == 0 && tb.radarMissiles[2] == 0 && !tb.planes[0].RocketReady && tb.flares[0] == 0 && tb.chaff[2] == 0 && tb.Predicts(0) && tb.ammo[0] > 0,
+                  $"Tactical default: pure guns + predictor, rockets/missiles/flares pulled into Arcade ({tactical.DescribeStraight()})");
+            var all = new DogfightSetup { randomStart = false, arcade = false, straightMissiles = true, straightRocket = true, straightFlares = true, straightPredictor = true, ours = new[] { Craft.Mustang, Craft.F15 }, theirs = new[] { Craft.Bf109 } };
             var b = Scenarios.Dogfight(all, Vec3d.Zero);
             Check(b.missiles[0] > 0 && b.planes[0].RocketReady && b.flares[0] > 0 && b.radarMissiles[2] > 0 && b.chaff[2] > 0 && b.Predicts(0),
-                  "all on (the default): heat-seekers, the rocket, flares, a jet's radar missiles and chaff, and the predictor");
+                  "all straight switches on: heat-seekers, the rocket, flares, a jet's radar missiles and chaff, and the predictor");
             var none = all.Copy(); none.straightMissiles = none.straightRocket = none.straightFlares = none.straightPredictor = false;
             var c = Scenarios.Dogfight(none, Vec3d.Zero);
             Check(Enumerable.Range(0, c.Count).All(i => c.missiles[i] == 0 && c.radarMissiles[i] == 0 && !c.planes[i].RocketReady && c.flares[i] == 0 && c.chaff[i] == 0 && !c.Predicts(i)),
@@ -354,7 +359,7 @@ static class Program
             var some = all.Copy(); some.straightRocket = false; some.straightPredictor = false;
             var back = DogfightSetup.FromBytes(some.ToBytes());
             Check(back.straightMissiles && !back.straightRocket && back.straightFlares && !back.straightPredictor, "the switches survive the trip to bytes");
-            Check(new DogfightSetup().straightRocket && new DogfightSetup().straightPredictor, "an older setup without them reads with all on");
+            Check(!new DogfightSetup().straightRocket && !new DogfightSetup().straightMissiles && new DogfightSetup().straightPredictor, "default Tactical setup has predictor on and rocket/missiles off");
         }
 
         Console.WriteLine("\nThe predictor");
@@ -362,7 +367,7 @@ static class Program
             var setup = new DogfightSetup
             {
                 ours = new[] { Craft.Mustang, Craft.Mustang }, theirs = new[] { Craft.Bf109, Craft.Bf109 },
-                randomStart = false, start = Scenarios.Start.HeadOn, randomArena = false,
+                randomStart = false, start = Scenarios.Start.HeadOn, randomArena = false, arcade = true,
                 oursLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines), new Loadout(Kit.Predictor, Kit.Missiles) },
                 theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Jammer), new Loadout(Kit.Missiles, Kit.Mines) },
             };
@@ -397,7 +402,7 @@ static class Program
             var setup = new DogfightSetup
             {
                 ours = new[] { Craft.Mustang, Craft.F15 }, theirs = new[] { Craft.Bf109, Craft.Zero },
-                randomStart = false, start = Scenarios.Start.HeadOn, randomArena = false,
+                randomStart = false, start = Scenarios.Start.HeadOn, randomArena = false, arcade = true,
                 oursLoadouts = new[] { new Loadout(Kit.Rocket, Kit.Mines), new Loadout(Kit.Stealth, Kit.Rocket) },
                 theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Blade), new Loadout(Kit.Jammer, Kit.Jammer) },
             };
@@ -429,13 +434,13 @@ static class Program
             Check(nb.balloonMines[0] == Specials.Mines && nb.stealths[0] == 1 && nb.missiles[0] > 0 && nb.planes[0].RocketReady, "no loadouts picked (the tutorial): everything, as before");
             var straight = setup.Copy(); straight.arcade = false;
             var sb = Scenarios.Dogfight(straight, Vec3d.Zero);
-            Check(sb.missiles[0] > 0 && sb.planes[0].RocketReady && sb.balloonMines[0] == 0 && sb.stealths[2] == 0, "Arcade off: the loadouts don't count (heat-seekers and the rocket, no specials)");
+            Check(sb.missiles[0] == 0 && !sb.planes[0].RocketReady && sb.balloonMines[0] == 0 && sb.stealths[2] == 0, "Arcade off: the loadouts don't count (guns only by default, no specials)");
             var old = setup.ToBytes(); old[0] = 4; Array.Resize(ref old, old.Length - 1 - 2 * 4);
             var ob = DogfightSetup.FromBytes(old);
             Check(ob.oursLoadouts == null && ob.arcade, "a setup from before the loadouts still reads");
 
             // the AI with no specials picked plans none
-            var bare = new DogfightSetup { ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 }, randomStart = false, start = Scenarios.Start.Defensive, range = DogfightSetup.Range.Close,
+            var bare = new DogfightSetup { ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 }, randomStart = false, arcade = true, start = Scenarios.Start.Defensive, range = DogfightSetup.Range.Close,
                                            oursLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Rocket) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Rocket) } };
             var ab = Scenarios.Dogfight(bare, Vec3d.Zero);
             bool special = false;
@@ -466,7 +471,7 @@ static class Program
             Check(!Loadout.Allowed(Kit.Radar, Craft.Mustang) && Loadout.Allowed(Kit.Radar, Craft.F15) && Loadout.Allowed(Kit.Radar, Craft.Phantom), "radar missiles: jets only");
             Check(Loadout.DefaultFor(Craft.F15).Has(Kit.Radar) && Loadout.DefaultFor(Craft.F15).Has(Kit.Missiles) && !Loadout.DefaultFor(Craft.Spitfire).Has(Kit.Radar),
                   "a jet brings both its missiles unless picked otherwise");
-            var jets = new DogfightSetup { ours = new[] { Craft.F15, Craft.Phantom }, theirs = new[] { Craft.Mustang }, randomStart = false,
+            var jets = new DogfightSetup { ours = new[] { Craft.F15, Craft.Phantom }, theirs = new[] { Craft.Mustang }, randomStart = false, arcade = true,
                                            oursLoadouts = new[] { new Loadout(Kit.Radar, Kit.Ice), new Loadout(Kit.Missiles, Kit.Stealth) }, theirsLoadouts = new[] { new Loadout(Kit.Radar, Kit.Missiles) } };
             jets.FitLoadouts();
             var jb = Scenarios.Dogfight(jets, Vec3d.Zero);
@@ -495,7 +500,7 @@ static class Program
             Check(!hit.SystemsOf(0).Hurt && !hit.down[0] && (bare2.SystemsOf(0).Hurt || bare2.down[0]), "a heat-seeker already on its way shatters on the ice (it hits one without)");
             var ai2 = new EnemyAi { me = 1, sloppiness = 0 }.Plan(tail, 3);
             Check(!ai2.missile, "the AI doesn't try a heat-seeker on an iced plane");
-            var icy = new DogfightSetup { oursLoadouts = new[] { new Loadout(Kit.Ice, Kit.Mines) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines) }, randomStart = false };
+            var icy = new DogfightSetup { arcade = true, oursLoadouts = new[] { new Loadout(Kit.Ice, Kit.Mines) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines) }, randomStart = false };
             Check(DogfightSetup.FromBytes(icy.ToBytes()).oursLoadouts[0].Has(Kit.Ice) && Scenarios.Dogfight(DogfightSetup.FromBytes(icy.ToBytes()), Vec3d.Zero).combat[0].iced,
                   "ice survives the trip to bytes");
         }
@@ -599,7 +604,7 @@ static class Program
 
             // the loadout pick
             Check(Loadout.Allowed(Kit.Mirror, Craft.F15) && Loadout.Allowed(Kit.Mirror, Craft.Zero), "any aircraft can take it");
-            var setup = new DogfightSetup { oursLoadouts = new[] { new Loadout(Kit.Mirror, Kit.Mines) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines) }, randomStart = false };
+            var setup = new DogfightSetup { arcade = true, oursLoadouts = new[] { new Loadout(Kit.Mirror, Kit.Mines) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines) }, randomStart = false };
             var db = Scenarios.Dogfight(DogfightSetup.FromBytes(setup.ToBytes()), Vec3d.Zero);
             Check(db.mirrors[0] == Specials.Mirrors && db.mirrors[1] == 0, $"picked, it brings {Specials.Mirrors} charges (and only to who picked it), across the wire too");
         }
@@ -735,7 +740,7 @@ static class Program
             // the loadout pick
             var l = new Loadout(Kit.Missiles, Kit.Mines).Pick(Kit.Well, Craft.Spitfire);
             Check(l.Has(Kit.Well) && l.Has(Kit.Mines) && Loadout.Allowed(Kit.Well, Craft.F15), $"any plane can pick it ({l})");
-            var set = new DogfightSetup { randomStart = false, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
+            var set = new DogfightSetup { randomStart = false, arcade = true, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
                                           oursLoadouts = new[] { new Loadout(Kit.Well, Kit.Missiles) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines) } };
             var b = Scenarios.Dogfight(DogfightSetup.FromBytes(set.ToBytes()), Vec3d.Zero);
             Check(b.wells[0] == Specials.Wells && b.wells[1] == 0 && b.balloonMines[0] == 0, "picked, it brings two wells (and only the picker has them), through the trip to bytes");
@@ -813,7 +818,7 @@ static class Program
             // the loadout pick
             var l = new Loadout(Kit.Missiles, Kit.Mines).Pick(Kit.Magnet, Craft.F15);
             Check(l.Has(Kit.Magnet) && Loadout.Short(Kit.Magnet) == "MAG", $"any plane can pick it ({l})");
-            var set = new DogfightSetup { randomStart = false, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
+            var set = new DogfightSetup { randomStart = false, arcade = true, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
                                           oursLoadouts = new[] { new Loadout(Kit.Magnet, Kit.Missiles) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines) } };
             var b = Scenarios.Dogfight(DogfightSetup.FromBytes(set.ToBytes()), Vec3d.Zero);
             Check(b.combat[0].magnet && !b.combat[1].magnet, "picked, the picker's rounds (only his) are magnet rounds, through the trip to bytes");
@@ -952,7 +957,7 @@ static class Program
             // the loadout pick
             var l = new Loadout(Kit.Missiles, Kit.Mines).Pick(Kit.Slow, Craft.Spitfire);
             Check(l.Has(Kit.Slow) && l.Has(Kit.Mines) && Loadout.Allowed(Kit.Slow, Craft.F15), $"any plane can pick it ({l})");
-            var set = new DogfightSetup { randomStart = false, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
+            var set = new DogfightSetup { randomStart = false, arcade = true, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
                                           oursLoadouts = new[] { new Loadout(Kit.Slow, Kit.Missiles) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines) } };
             var b = Scenarios.Dogfight(DogfightSetup.FromBytes(set.ToBytes()), Vec3d.Zero);
             Check(b.slowBombs[0] == Specials.SlowBombs && b.slowBombs[1] == 0 && b.wells[0] == 0, "picked, it brings two slow bombs (and only the picker has them), through the trip to bytes");
@@ -1082,7 +1087,7 @@ static class Program
         {
             var l = new Loadout(Kit.Missiles, Kit.Mines).Pick(Kit.Blink, Craft.F15);
             Check(l.Has(Kit.Blink) && Loadout.Allowed(Kit.Blink, Craft.Zero), $"any plane can pick it ({l})");
-            var set = new DogfightSetup { randomStart = false, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
+            var set = new DogfightSetup { randomStart = false, arcade = true, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
                                           oursLoadouts = new[] { new Loadout(Kit.Blink, Kit.Missiles) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines) } };
             var b = Scenarios.Dogfight(DogfightSetup.FromBytes(set.ToBytes()), Vec3d.Zero);
             Check(b.blinks[0] == Specials.Blinks && b.blinks[1] == 0, "picked, it brings two blinks (and only the picker has them), through the trip to bytes");
@@ -1233,7 +1238,7 @@ static class Program
             // the loadout pick
             var l = new Loadout(Kit.Missiles, Kit.Mines).Pick(Kit.Grapple, Craft.F15);
             Check(l.Has(Kit.Grapple) && l.Has(Kit.Mines), $"any plane can pick it ({l})");
-            var set = new DogfightSetup { randomStart = false, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
+            var set = new DogfightSetup { randomStart = false, arcade = true, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
                                           oursLoadouts = new[] { new Loadout(Kit.Grapple, Kit.Missiles) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines) } };
             var b = Scenarios.Dogfight(DogfightSetup.FromBytes(set.ToBytes()), Vec3d.Zero);
             Check(b.grapples[0] == Specials.Grapples && b.grapples[1] == 0, "picked, it brings two hooks (and only the picker has them), through the trip to bytes");
@@ -1366,7 +1371,7 @@ static class Program
             // the loadout pick
             var l = new Loadout(Kit.Missiles, Kit.Mines).Pick(Kit.Snow, Craft.Zero);
             Check(l.Has(Kit.Snow) && l.Has(Kit.Mines) && Loadout.Allowed(Kit.Snow, Craft.Su27), $"any plane can pick it ({l})");
-            var set = new DogfightSetup { randomStart = false, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
+            var set = new DogfightSetup { randomStart = false, arcade = true, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
                                           oursLoadouts = new[] { new Loadout(Kit.Snow, Kit.Missiles) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines) } };
             var b = Scenarios.Dogfight(DogfightSetup.FromBytes(set.ToBytes()), Vec3d.Zero);
             Check(b.snowClouds[0] == Specials.SnowClouds && b.snowClouds[1] == 0 && b.wells[0] == 0, "picked, it brings two snow clouds (and only the picker has them), through the trip to bytes");
@@ -1506,7 +1511,7 @@ static class Program
             // the loadout pick
             var l = new Loadout(Kit.Missiles, Kit.Mines).Pick(Kit.Jet, Craft.Zero);
             Check(l.Has(Kit.Jet) && l.Has(Kit.Mines) && Loadout.Allowed(Kit.Jet, Craft.Su27), $"any plane can pick it ({l})");
-            var set = new DogfightSetup { randomStart = false, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
+            var set = new DogfightSetup { randomStart = false, arcade = true, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
                                           oursLoadouts = new[] { new Loadout(Kit.Jet, Kit.Missiles) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines) } };
             var b = Scenarios.Dogfight(DogfightSetup.FromBytes(set.ToBytes()), Vec3d.Zero);
             Check(b.lanes[0] == JetStream.Lanes && b.lanes[1] == 0 && b.wells[0] == 0, "picked, it brings two lanes (and only the picker has them), through the trip to bytes");
@@ -1642,7 +1647,7 @@ static class Program
             // the loadout pick
             var l = new Loadout(Kit.Missiles, Kit.Mines).Pick(Kit.Flip, Craft.Spitfire);
             Check(l.Has(Kit.Flip) && l.Has(Kit.Mines) && Loadout.Allowed(Kit.Flip, Craft.F15), $"any plane can pick it ({l})");
-            var set = new DogfightSetup { randomStart = false, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
+            var set = new DogfightSetup { randomStart = false, arcade = true, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
                                           oursLoadouts = new[] { new Loadout(Kit.Flip, Kit.Missiles) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines) } };
             var b = Scenarios.Dogfight(DogfightSetup.FromBytes(set.ToBytes()), Vec3d.Zero);
             Check(b.flips[0] == Specials.Flips && b.flips[1] == 0 && b.wells[0] == 0, "picked, it brings two flips (and only the picker has them), through the trip to bytes");
@@ -1789,7 +1794,7 @@ static class Program
             // the loadout pick
             var l = new Loadout(Kit.Missiles, Kit.Mines).Pick(Kit.Portal, Craft.Spitfire);
             Check(l.Has(Kit.Portal) && Loadout.Allowed(Kit.Portal, Craft.F15), $"any plane can pick it ({l})");
-            var set = new DogfightSetup { randomStart = false, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
+            var set = new DogfightSetup { randomStart = false, arcade = true, ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 },
                                           oursLoadouts = new[] { new Loadout(Kit.Portal, Kit.Missiles) }, theirsLoadouts = new[] { new Loadout(Kit.Missiles, Kit.Mines) } };
             var b = Scenarios.Dogfight(DogfightSetup.FromBytes(set.ToBytes()), Vec3d.Zero);
             Check(b.portals[0] == Specials.Portals && b.portals[1] == 0, "picked, it brings two pairs (and only the picker has them), through the trip to bytes");

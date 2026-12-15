@@ -168,6 +168,7 @@ namespace Ooda.UI
             if (missions.open) { MissionKeys(missions.Keys()); return; }   // the mission briefing, after the squadron briefing's Ready
             if (setup.open) { SetupKeys(setup.Keys()); return; }   // the dogfight's briefing has the keys while it is up
             if (settingsOpen) { if (kb != null && (kb.escapeKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame) || pad != null && pad.buttonEast.wasPressedThisFrame) settingsOpen = false; return; }
+            if (moreModesOpen) { if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) moreModesOpen = false; return; }
             if (offerOpen)   // training offered: Enter or T takes it, Esc goes back to the title
             {
                 if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.tKey.wasPressedThisFrame) || pad != null && pad.buttonSouth.wasPressedThisFrame) { offerOpen = false; PlayTutorial(); }
@@ -188,7 +189,7 @@ namespace Ooda.UI
                 if ((kb != null && kb.pageDownKey.wasPressedThisFrame) || (pad != null && pad.leftShoulder.wasPressedThisFrame)) dog.theirs = DogfightSetup.Resize(dog.theirs, dog.Theirs - 1);
             }
             if ((kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)) || (pad != null && (pad.buttonSouth.wasPressedThisFrame || pad.startButton.wasPressedThisFrame))) Play();
-            if (kb != null && kb.qKey.wasPressedThisFrame) { pick = 2; DogfightSetupScreen.Chosen = new DogfightSetup(); LoadBattle(); }   // Quick 1v1: P-51 against a Bf 109, a random start
+            if (kb != null && kb.qKey.wasPressedThisFrame) QuickOneOnOne();
             if (kb != null && kb.jKey.wasPressedThisFrame) PlayJet();
         }
 
@@ -289,21 +290,41 @@ namespace Ooda.UI
             SceneManager.LoadScene(battleScene);
         }
 
+        /// <summary>One-click tactical 1v1: P-51D Mustang vs Bf 109 G-6, random start, pure dogfighting chess.</summary>
+        public void QuickOneOnOne()
+        {
+            pick = 2;
+            DogfightSetupScreen.Chosen = new DogfightSetup();
+            LoadBattle();
+        }
+
         /// <summary>The dogfight's briefing, opened by Play with Dogfight picked.</summary>
         readonly DogfightSetupScreen setup = new DogfightSetupScreen();
 
         void SetupKeys(DogfightSetupScreen.Result r)
         {
             if (r == DogfightSetupScreen.Result.Back) { setup.open = false; setupOnline = false; }
-            else if (r == DogfightSetupScreen.Result.Fly) { DogfightSetupScreen.Save(); missions.Open(setup.stage); }   // on to the mission briefing
+            else if (r == DogfightSetupScreen.Result.Map) { DogfightSetupScreen.Save(); missions.Open(setup.stage); }   // optional 3D map table when player clicks Arena
+            else if (r == DogfightSetupScreen.Result.Fly)
+            {
+                DogfightSetupScreen.Save();
+                setup.open = false;
+                if (setupOnline) { setupOnline = false; StartOnline(); }
+                else LoadBattle();
+            }
         }
 
-        /// <summary>The mission briefing: the map table on the squadron briefing's apron, where the mission (its arena) is picked.</summary>
+        /// <summary>The map table on the squadron briefing's apron, opened on demand when changing the arena.</summary>
         readonly MissionSelectScreen missions = new MissionSelectScreen();
 
         void MissionKeys(MissionSelectScreen.Result r)
         {
             if (r == MissionSelectScreen.Result.Back) missions.Close();   // back to the squadron briefing
+            else if (r == MissionSelectScreen.Result.Pick)
+            {
+                missions.Commit();
+                missions.Close();   // keep the new arena and return to the briefing
+            }
             else if (r == MissionSelectScreen.Result.Launch)
             {
                 missions.Commit();
@@ -345,7 +366,30 @@ namespace Ooda.UI
             SceneManager.LoadScene(battleScene);
         }
 
-        bool settingsOpen;
+        bool settingsOpen, moreModesOpen;
+
+        void MoreModesGUI(float sw, float sh)
+        {
+            bool hasJet = Application.CanStreamedLevelBeLoaded(jetScene);
+            float w = 560, h = hasJet ? 360 : 284, x = (sw - w) / 2, y = (sh - h) / 2;
+            GUI.Box(new Rect(x, y, w, h), GUIContent.none);
+            GUI.Box(new Rect(x, y, w, h), GUIContent.none);
+            GUI.Label(new Rect(x, y + 14, w, 40), "MORE MODES", sub);
+            float bx = x + 32, bw = w - 64, ry = y + 66;
+            if (GUI.Button(new Rect(bx, ry, bw, 56), "Squadron Battle\n" + SquadronNote, button))
+            { moreModesOpen = false; pick = 0; LoadBattle(); }
+            ry += 70;
+            if (GUI.Button(new Rect(bx, ry, bw, 56), "All-Out War\n" + WarNote, button))
+            { moreModesOpen = false; pick = (int)TurnBattle.Mission.AllOutWar; LoadBattle(); }
+            ry += 70;
+            if (hasJet)
+            {
+                if (GUI.Button(new Rect(bx, ry, bw, 56), "Jet Test (J)\nFree-flight F-4 Phantom sandbox with afterburner", button))
+                { moreModesOpen = false; PlayJet(); }
+                ry += 70;
+            }
+            if (GUI.Button(new Rect(x + (w - 200) / 2, y + h - 58, 200, 42), "Close (Esc)", picked)) moreModesOpen = false;
+        }
 
         void SettingsGUI(float sw, float sh)
         {
@@ -384,12 +428,12 @@ namespace Ooda.UI
                 title.alignment = TextAnchor.MiddleCenter;
                 sub = new GUIStyle(GUI.skin.label) { fontSize = 26, alignment = TextAnchor.MiddleCenter };
                 sub.normal.textColor = BriefingStyle.BrightGreen;
-                button = new GUIStyle(GUI.skin.button) { fontSize = 24 };
+                button = new GUIStyle(GUI.skin.button) { fontSize = 22 };
                 picked = new GUIStyle(button) { fontStyle = FontStyle.Bold };
                 picked.normal.textColor = picked.hover.textColor = BriefingStyle.Amber;
-                note = new GUIStyle(sub) { fontSize = 20 };
+                note = new GUIStyle(sub) { fontSize = 19 };
                 note.normal.textColor = BriefingStyle.Green;
-                hint = new GUIStyle(note) { fontSize = 16 };
+                hint = new GUIStyle(note) { fontSize = 15 };
                 black = new Texture2D(1, 1);
                 black.SetPixel(0, 0, Color.black);
                 black.Apply();
@@ -408,48 +452,38 @@ namespace Ooda.UI
             sw /= k; sh /= k;
             Shadowed(new Rect(0, sh * 0.08f, sw, 140), GameName.ToUpperInvariant(), title);
             Shadowed(new Rect(0, sh * 0.08f + 130, sw, 40), "Observe  ·  Orient  ·  Decide  ·  Act", sub);
-            Shadowed(new Rect(0, sh * 0.08f + 168, sw, 34), "Dogfights over the Alps", note);
+            Shadowed(new Rect(0, sh * 0.08f + 168, sw, 32), "Tactical Dogfighting Over the Alps", note);
 
             if (lobbyOpen) { LobbyGUI(sw, sh); return; }
             if (offerOpen) { OfferGUI(sw, sh); return; }
             if (settingsOpen) { SettingsGUI(sw, sh); return; }
-            if (GUI.Button(new Rect(sw - 236, sh - 184, 212, 48), "Settings", button)) settingsOpen = true;
-            if (GUI.Button(new Rect(24, sh - 72, 212, 48), "Online (O)", button)) OpenLobby();
+            if (moreModesOpen) { MoreModesGUI(sw, sh); return; }
+
+            // Top-right corner: unobtrusive utility buttons
+            if (GUI.Button(new Rect(sw - 296, 20, 134, 40), "Settings", button)) settingsOpen = true;
+            if (GUI.Button(new Rect(sw - 152, 20, 128, 40), "Quit", button)) QuitGame();
+
+            // Hero Dogfight action bar: Quick 1v1 + Squadron Setup (Dogfight is the main game)
+            var dog = DogfightSetupScreen.Chosen;
+            string modeTag = dog.arcade ? "Arcade" : "Tactical";
+            string arenaTag = dog.randomArena ? "Random Arena" : Arenas.Get(dog.arena).name;
+            float heroY = sh - 248;
+            Shadowed(new Rect(0, heroY - 34, sw, 28), $"{dog.Ours} v {dog.Theirs}: {DogfightSetup.Describe(dog.ours)} vs {DogfightSetup.Describe(dog.theirs)}  ·  {modeTag}  ·  {arenaTag}", note);
+            float playW = 310, quickW = 240, heroGap = 18;
+            float heroX = (sw - (playW + quickW + heroGap)) / 2;
+            if (GUI.Button(new Rect(heroX, heroY, playW, 64), "PLAY DOGFIGHT", picked)) { pick = 2; Play(); }
+            if (GUI.Button(new Rect(heroX + playW + heroGap, heroY, quickW, 64), "QUICK 1v1  (Q)", button)) QuickOneOnOne();
+
+            // Clean secondary strip: Training, Online, More Modes
             int lessons = Ooda.App.Progress.LessonsDone;
             string training = lessons == 0 ? "Training (T)" : lessons < Tutorial.Count ? $"Training {lessons + 1}/{Tutorial.Count} (T)" : "Training ✓ (T)";
-            if (GUI.Button(new Rect(24, sh - 128, 212, 48), training, lessons < Tutorial.Count ? picked : button)) PlayTutorial();   // new players start here
-            if (GUI.Button(new Rect(sw - 236, sh - 128, 212, 48), "Quit", button)) QuitGame();
-            float bw = 260, gap = 16, total = Menu.Length * bw + (Menu.Length - 1) * gap;
-            float x = (sw - total) / 2, y = sh - 230;
-            for (int i = 0; i < Menu.Length; i++)
-                if (GUI.Button(new Rect(x + i * (bw + gap), y, bw, 48), (Menu[i] == pick ? "▶ " : "") + MenuNames[i], Menu[i] == pick ? picked : button)) pick = Menu[i];
-            var dog = DogfightSetupScreen.Chosen;
-            string what = pick == (int)TurnBattle.Mission.AllOutWar ? WarNote : pick != 2 ? SquadronNote
-                : $"{dog.Ours} v {dog.Theirs}: {DogfightSetup.Describe(dog.ours)} against {DogfightSetup.Describe(dog.theirs)}. Play to set it up.";
-            Shadowed(new Rect(0, y + 56, sw, 30), what, note);
-            if (Application.CanStreamedLevelBeLoaded(jetScene) && GUI.Button(new Rect(sw - 236, sh - 72, 212, 48), "Jet Test (J)", button)) PlayJet();
-            if (GUI.Button(new Rect((sw - 260) / 2, y + 96, 260, 60), "Play", picked)) Play();
-            Shadowed(new Rect(0, y + 162, sw, 26), pick == 2
-                ? "Enter for the briefing: sides, aircraft and the start  ·  Q quick 1v1"
-                : "Enter, Space or pad A to play  ·  ← → or the d-pad to pick a mission  ·  Q quick 1v1", hint);
-        }
+            float secW = 200, secGap = 14, secTotal = 3 * secW + 2 * secGap;
+            float secX = (sw - secTotal) / 2, secY = heroY + 82;
+            if (GUI.Button(new Rect(secX, secY, secW, 46), training, lessons < Tutorial.Count ? picked : button)) PlayTutorial();
+            if (GUI.Button(new Rect(secX + (secW + secGap), secY, secW, 46), "Online (O)", button)) OpenLobby();
+            if (GUI.Button(new Rect(secX + 2 * (secW + secGap), secY, secW, 46), "More Modes...", button)) moreModesOpen = true;
 
-        /// <summary>The dogfight's two rows: how many planes on your side, how many on theirs.</summary>
-        void SidePicker(float sw, float y, string ourLabel = "Your P-51s", string theirLabel = "Bf 109s")
-        {
-            float bw = 56, gap = 10, lw = 240, total = lw + 4 * bw + 3 * gap;
-            float x = (sw - total) / 2;
-            for (int row = 0; row < 2; row++)
-            {
-                float ry = y + row * 52;
-                Shadowed(new Rect(x, ry + 8, lw, 34), row == 0 ? ourLabel : theirLabel, note);
-                for (int k = 1; k <= 4; k++)
-                {
-                    bool on = (row == 0 ? ChosenOurs : ChosenTheirs) == k;
-                    if (GUI.Button(new Rect(x + lw + (k - 1) * (bw + gap), ry, bw, 44), k.ToString(), on ? picked : button))
-                    { if (row == 0) ChosenOurs = k; else ChosenTheirs = k; }
-                }
-            }
+            Shadowed(new Rect(0, secY + 58, sw, 24), "Enter opens Squadron Briefing  ·  Q jumps straight into a tactical 1v1", hint);
         }
 
         static void Shadowed(Rect r, string text, GUIStyle style)

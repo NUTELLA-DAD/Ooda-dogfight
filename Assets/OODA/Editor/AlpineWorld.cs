@@ -170,14 +170,14 @@ namespace Ooda.EditorTools
 
         static readonly Crop Wheat = new Crop
         {
-            // honey, not lemon or orange: the toon sun brightens the lit side about 1.5 times
-            crestA = new Color(0.74f, 0.65f, 0.34f), crestB = new Color(0.80f, 0.71f, 0.40f),
-            furrow = new Color(0.55f, 0.43f, 0.24f), track = new Color(0.48f, 0.38f, 0.24f), furrowWidth = 0.34f,
+            // calm sunlit straw-ochre (not neon yellow): harmonizes with sage meadows so aircraft & ghosts pop cleanly
+            crestA = new Color(0.65f, 0.59f, 0.37f), crestB = new Color(0.71f, 0.65f, 0.42f),
+            furrow = new Color(0.50f, 0.43f, 0.27f), track = new Color(0.44f, 0.38f, 0.26f), furrowWidth = 0.34f,
         };
         static readonly Crop YoungGrain = new Crop
         {
-            crestA = new Color(0.40f, 0.56f, 0.24f), crestB = new Color(0.47f, 0.62f, 0.28f),
-            furrow = new Color(0.45f, 0.36f, 0.23f), track = new Color(0.40f, 0.32f, 0.21f), furrowWidth = 0.46f,
+            crestA = new Color(0.36f, 0.52f, 0.31f), crestB = new Color(0.43f, 0.58f, 0.35f),
+            furrow = new Color(0.39f, 0.36f, 0.25f), track = new Color(0.36f, 0.32f, 0.23f), furrowWidth = 0.46f,
         };
 
         /// <summary>A crop's ground texture: rows along the fields' long side, or across them.</summary>
