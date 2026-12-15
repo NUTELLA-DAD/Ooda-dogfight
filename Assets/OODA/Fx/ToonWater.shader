@@ -3,7 +3,9 @@
 // the bed, a turquoise middle and a deep blue in flat bands, a white foam line along the shore that wobbles and laps, and
 // a second line that comes and goes a little way out. The river runs: streaks of light and white flecks travel along its
 // flow (the mesh's second UV: direction times speed), turning to white water where it drops fast. The still water
-// glints in the sun from moving ripples. Shadows fall on it in the shade tint, like the land.
+// glints in the sun from moving ripples. Shadows fall on it in the shade tint, like the land. All of it is laid in brush
+// strokes (ToonBrush.hlsl): long flat strokes a shade apart along the river and across the wind, the bands' and the
+// foam's edges following them, and the glints as dashes along them.
 Shader "Ooda/ToonWater"
 {
     Properties
@@ -21,6 +23,9 @@ Shader "Ooda/ToonWater"
         _Streak ("Streak strength", Range(0, 1)) = 0.6
         _GlintStrength ("Sun glint", Range(0, 3)) = 1.2
         _ShadeColor ("Shade tint", Color) = (0.56, 0.60, 0.78, 1)
+        _Strokes ("Brush strokes (ToonBrush)", Range(0, 2)) = 1
+        _StrokeNear ("Near strokes' width, m", Float) = 3
+        _StrokeFar ("Far strokes' width, m", Float) = 26
 
         // (so code that sets a Lit material's colour or texture finds somewhere to put it)
         [HideInInspector] _BaseColor ("Base Color", Color) = (1, 1, 1, 1)
@@ -49,11 +54,13 @@ Shader "Ooda/ToonWater"
             #include "LandNoise.hlsl"
             #include "ToonAtmosphere.hlsl"
             #include "ToonPaint.hlsl"
+            #include "ToonBrush.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
                 half4 _Shallow, _Mid, _Deep, _Foam, _ShadeColor, _BaseColor;
                 float _DeepDepth, _ShallowAlpha, _FoamWidth, _Ripple, _FlowSpeed, _Streak, _GlintStrength, _FlowOn;
+                float _Strokes, _StrokeNear, _StrokeFar;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float2 flow : TEXCOORD1; };
@@ -115,13 +122,27 @@ Shader "Ooda/ToonWater"
                 float2 q = float2(dot(p.xz, dir), dot(p.xz, float2(-dir.y, dir.x)));   // along and across the flow
                 float run = q.x - t * _FlowSpeed * max(speed, 0.15);
 
+                // the brush (ToonBrush.hlsl): the water laid in long flat strokes, along the river (running with it) and
+                // across the wind on the lakes and the sea (drifting slowly downwind), at two sizes: a few metres near, a
+                // broad sweep further out. Each stroke is a shade lighter or darker; the depth bands' and the foam's edges
+                // run along them, and the glints come off the water as short dashes along the strokes, not as specks.
+                half bon = _ToonBrushOn();
+                float2 sdir = speed > 1e-3 ? dir : float2(-0.6, 0.8), sperp = float2(-sdir.y, sdir.x);
+                float pxw = max(length(ddx(p.xz)), length(ddy(p.xz)));   // metres a pixel covers (outside any branch)
+                float2 sq = float2(speed > 1e-3 ? run : dot(p.xz, sdir), dot(p.xz, sperp) - (speed > 1e-3 ? 0 : t * 0.4));
+                float3 sn = BrushStroke(sq / _StrokeNear, 5.0, pxw / _StrokeNear, 0.35);
+                float3 sf = BrushStroke(sq / _StrokeFar + 17.0, 6.0, pxw / _StrokeFar, 0.35);
+                float stone = (sn.x * sn.z + sf.x * sf.z * (1.0 - 0.6 * sn.z)) * bon * _Strokes;
+
                 // depth bands, their edges wobbling with the water's surface
                 float wob = (LandNoise(p.xz / 9 + float2(run * 0.02, 0)) - 0.5) * 0.12;
-                float d = depth / _DeepDepth + wob;
+                float d = depth / _DeepDepth + wob + stone * 0.08;
                 half3 col = _Shallow.rgb;
                 col = lerp(col, _Mid.rgb, smoothstep(0.16, 0.2, d));
                 col = lerp(col, _Deep.rgb, smoothstep(0.55, 0.6, d));
                 half alpha = lerp(_ShallowAlpha, 1, smoothstep(0.0, 0.3, d));
+                // (a light stroke a touch paler and greener, a dark one a touch deeper and bluer)
+                col *= lerp(half3(1, 1, 1), stone > 0 ? half3(1.10, 1.11, 1.05) : half3(0.87, 0.91, 0.98), saturate(abs(stone) * 1.3));
 
                 // the open sea (the still water that is deep): painted like the land, so it is not one flat blue. Broad
                 // patches a tone lighter or darker that drift with the wind, long pale swell lines far off, white crests near
@@ -156,7 +177,7 @@ Shader "Ooda/ToonWater"
                 // the shore: a foam line where the water gets thin, wobbling and lapping in and out, and a second line
                 // that swells and fades a little way out
                 float lap = 0.5 + 0.5 * sin(t * 0.9 + LandNoise(p.xz / 25) * 6.2832);
-                float edge = _FoamWidth * (0.6 + 0.5 * LandNoise(p.xz / 6 + float2(run * 0.05, t * 0.15)) + 0.25 * lap);
+                float edge = _FoamWidth * (0.6 + 0.5 * LandNoise(p.xz / 6 + float2(run * 0.05, t * 0.15)) + 0.25 * lap + 0.3 * stone);
                 half foam = 1 - smoothstep(edge * 0.85, edge, depth);
                 float ring = _FoamWidth * (2.2 + 1.2 * lap);
                 foam = max(foam, (1 - smoothstep(0.12, 0.2, abs(depth - ring) / _FoamWidth)) * (1 - lap) * 0.8
@@ -166,7 +187,9 @@ Shader "Ooda/ToonWater"
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p));
                 half lit = smoothstep(0.35, 0.65, sun.shadowAttenuation * sun.distanceAttenuation);
                 half3 light = lerp(_ShadeColor.rgb * 0.8, half3(1, 1, 1), lit) * saturate(dot(sun.color, half3(0.3, 0.59, 0.11)) / 1.3 + 0.15);
-                float2 rp = p.xz / _Ripple + float2(run / _Ripple * 0.5, 0) * step(1e-3, speed);
+                // (with the brush on, the ripples are stretched three times along the strokes, so each glint is a dash)
+                float2 rq = bon > 0.5 ? float2(dot(p.xz, sdir) / 3.0, dot(p.xz, sperp)) : p.xz;
+                float2 rp = rq / _Ripple + float2(run / _Ripple * 0.5, 0) * step(1e-3, speed);
                 float h0 = Ripples(rp, t), hx = Ripples(rp + float2(0.05, 0), t), hz = Ripples(rp + float2(0, 0.05), t);
                 half3 N = normalize(half3((h0 - hx) * 2.5, 1, (h0 - hz) * 2.5));
                 half3 H = normalize(sun.direction + V);

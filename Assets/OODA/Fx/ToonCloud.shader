@@ -35,6 +35,10 @@ Shader "Ooda/ToonCloud"
         _Far ("Distance (m) at which a bank has stepped all the way back", Float) = 15000
         _Haze ("The haze's strength round each puff (ToonCloudHaze)", Range(0, 1)) = 0.45
         _HazeGrow ("How far out the haze reaches, in radii", Range(1, 3)) = 1.6
+        _Strokes ("Brush strokes on the puffs (ToonBrush)", Range(0, 2)) = 1
+        _StrokeSize ("A stroke's width, in a puff's radii", Range(0.05, 0.6)) = 0.14
+        _StrokeTint ("How much warmer or cooler a stroke may be", Range(0, 0.2)) = 0.025
+        _StrokeTone ("How far a stroke shifts the light, lighter or darker", Range(0, 0.2)) = 0.06
     }
     SubShader
     {

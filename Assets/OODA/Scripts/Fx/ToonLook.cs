@@ -146,6 +146,8 @@ namespace Ooda.Fx
 
             // (the ground's painted dabs and tufts, Fx/ToonPaint.hlsl: -nopaint leaves the ground flat, for comparing)
             Shader.SetGlobalFloat("_ToonPaintOff", System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nopaint") >= 0 ? 1f : 0f);
+            // (the brush strokes on the clouds, the water and the grass, Fx/ToonBrush.hlsl: -nobrush takes them off, for comparing)
+            Shader.SetGlobalFloat("_ToonBrushOff", System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nobrush") >= 0 ? 1f : 0f);
             EnsureVolume();
             ApplyQuality();
             Cameras();
