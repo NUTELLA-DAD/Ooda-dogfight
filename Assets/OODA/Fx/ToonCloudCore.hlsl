@@ -17,10 +17,15 @@ CBUFFER_START(UnityPerMaterial)
     float _Far;
     float _Haze;
     float _HazeGrow;
+    float _Strokes;
+    float _StrokeSize;
+    float _StrokeTint;
+    float _StrokeTone;
 CBUFFER_END
 
 float4 _ToonSunDir;
 #include "ToonAtmosphere.hlsl"
+#include "ToonBrush.hlsl"
 float4 _ToonWind;       // xz: the wind's direction (unit); w: a time scale (1)
 float4 _KindLit[4], _KindShade[4], _KindBelly[4];
 float4 _KindDrift[4];   // per kind: speed (m/s), span (m), billow rate, billow size
@@ -216,11 +221,33 @@ half3 CloudTone(Varyings i, float3 p, float3 bn, int k)
     float2 bp = float2(p.x + p.y * 0.6, p.z - p.y * 0.4) / max(clamp(H * 0.13, 90.0, 400.0) * 0.6, 30.0);
     v += (Noise(bp) - 0.5) * _Brush;
 
+    // the brush (ToonBrush.hlsl): each puff painted in broad strokes laid across its face in arcs bowed over its dome,
+    // each stroke a shade lighter or darker than the next, so the edges between the tones run along the strokes instead
+    // of a clean curve; and a lit rim where a billow's outline turns toward the sun (the bright edge a painter runs round
+    // a billow standing in front of another). Only on the puffs themselves (bn given), not the haze.
+    float3 st = float3(0, 0.5, 0);
+    if (dot(bn, bn) > 0.01 && _Strokes > 0.001 && _ToonBrushOff < 0.5)
+    {
+        float W = max(_StrokeSize * i.e.z, 0.5);              // a stroke's width, metres
+        float2 m = float2(i.c.x * i.k.y, i.c.y);              // across and up the puff's face, in its radii
+        // (each puff's strokes tilted its own way, up to 20 degrees either side of level, and bowed down at their ends over the dome)
+        float tilt = (frac(i.c.w * 2.71) - 0.5) * 0.7, cs = cos(tilt), sn = sin(tilt);
+        m = float2(cs * m.x - sn * m.y, sn * m.x + cs * m.y);
+        m.y += m.x * m.x * 0.45;
+        st = BrushStroke(m * (i.e.z / W) + i.c.w * 3.0, 3.2, i.k.z / W, 0.3);
+        st.z *= _Strokes;
+        v += st.x * st.z * _StrokeTone;
+        float rim = (1.0 - smoothstep(0.18, 0.42, dot(nb, -view))) * smoothstep(0.05, 0.45, dot(nb, L));
+        v += rim * 0.2 * _Strokes * BillowShow(i);
+    }
+
     half3 lit = _KindLit[k].rgb, shade = _KindShade[k].rgb, belly = _KindBelly[k].rgb;
     if (i.e.w > 0.5) { lit = _FlashCol.rgb; shade = lerp(shade, _FlashCol.rgb, 0.55); belly = lerp(belly, _FlashCol.rgb, 0.35); }
     float s = _Soft;
     half3 col = lerp(belly, shade, smoothstep(0.33 - s, 0.33 + s, v));
     col = lerp(col, lit, smoothstep(0.53 - s, 0.53 + s, v));
+    // (and each stroke a touch warmer or cooler: broken colour, as a painter mixes on the canvas, not in the palette)
+    col *= 1.0 + (st.y - 0.5) * 2.0 * st.z * _StrokeTint * half3(1.0, 0.25, -1.0);
     // far banks fade into the horizon's haze: their shade lifts and they take its blue
     float far = smoothstep(0.15, 1.0, length(p - GetCameraPositionWS()) / _Far);
     col = lerp(col, lerp(col, lerp(shade, lit, 0.5), 0.6), far * 0.5);

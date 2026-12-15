@@ -8,10 +8,16 @@
 // - rock: angular facets a tone apart with an inked crack between them;
 // - snow: blue drift shadows;
 // - hedges: a dark green line along every field's edge, and a track between two crops.
-// Everything fades out before it gets smaller than a pixel, so nothing shimmers. _ToonPaintOff = 1 turns it off.
-// Include after LandNoise.hlsl.
+// - brush strokes over the grass (ToonBrush.hlsl): long strokes a shade apart, curving gently over the land, at two
+//   sizes, the big ones reading from the air as a meadow painted with a loaded brush;
+// - clumps, close to: crowded, overlapping heaps of grass with ragged blade tips round them, lit on their sun side and
+//   shaded at their foot, so a low pass over a meadow shows it heaped up like a painted lawn instead of flat.
+// Everything fades out before it gets smaller than a pixel, so nothing shimmers. _ToonPaintOff = 1 turns it off;
+// _ToonBrushOff = 1 (-nobrush) takes off only the strokes and the clumps.
+// Include after LandNoise.hlsl and ToonAtmosphere.hlsl.
 #ifndef OODA_TOON_PAINT_INCLUDED
 #define OODA_TOON_PAINT_INCLUDED
+#include "ToonBrush.hlsl"
 
 float _ToonPaintOff;
 half _ToonPaintOn() { return _ToonPaintOff > 0.5 ? 0.0 : 1.0; }
@@ -98,6 +104,44 @@ float PaintEdge(float wgt, float3 ws, float halfWidth)
     return (1.0 - smoothstep(halfWidth - px, halfWidth + px, distM)) * (1.0 - smoothstep(halfWidth * 0.6, halfWidth * 2.5, px));
 }
 
+// The grass laid in brush strokes: two sizes of stroke (7 m and 34 m wide), each a shade lighter and more sun-bleached
+// or darker and bluer, along a slightly different way for each size, bent by a slow warp so they follow the land in
+// curves rather than ruled rows. Returns the tone (-1..1), already faded by how much the strokes show.
+float GrassStrokes(float2 p, float px)
+{
+    float2 w = p + (float2(LandNoise(p / 190.0 + 3.1), LandNoise(p / 190.0 + 8.7)) - 0.5) * 90.0;
+    float2 q1 = float2(dot(w, float2(0.83, 0.56)), dot(w, float2(-0.56, 0.83))) / 7.0;
+    float2 q2 = float2(dot(w, float2(0.62, -0.78)), dot(w, float2(0.78, 0.62))) / 34.0;
+    float3 s1 = BrushStroke(q1, 2.6, px / 7.0, 0.25), s2 = BrushStroke(q2 + 31.0, 3.0, px / 34.0, 0.25);
+    return s1.x * s1.z + s2.x * s2.z * (1.0 - 0.5 * s1.z);
+}
+
+// Clumps of grass, close to: two coats of round heaps, one cell apart and half a cell offset, so they crowd and
+// overlap like a painted lawn rather than standing in rows. Each has ragged blade tips round its edge and is lit on its
+// side toward the sun (sun: toward the sun across the ground, unit). Returns x: how much of the pixel a clump covers,
+// y: its light, -1 (its shaded foot) to +1 (its sunlit crown).
+float2 GrassClump(float2 g, float w, float2 sun, float salt)
+{
+    float2 id = floor(g), h = PaintHash2(id + salt);
+    float2 o = frac(g) - 0.5 - (h - 0.5) * 0.2;
+    float r = length(o);
+    float ang = atan2(o.y, o.x);
+    float R = lerp(0.40, 0.55, h.x) * (0.80 + 0.20 * pow(abs(sin(ang * 3.5 + h.y * 6.2832)), 0.6));   // (blade tips)
+    float cover = 1.0 - smoothstep(R - w, R + w, r);
+    float light = dot(o / max(r, 1e-4), sun) * saturate(r / R * 1.2) * 0.8 + (1.0 - r / R) * 0.4 - 0.1;
+    return float2(cover, clamp(light, -1.0, 1.0));
+}
+float2 GrassClumps(float2 p, float cell, float px, float2 sun)
+{
+    float2 g = p / cell;
+    float w = px / cell;
+    float2 a = GrassClump(g, w, sun, 17.0), b = GrassClump(g + 0.5, w, sun, 41.0);
+    // (the second coat's clumps sit in front where they overlap: the one nearer the sun's side of the pixel wins)
+    float2 c = b.x > 0.5 ? b : a;
+    // (shown while a clump is a good few pixels across)
+    return float2(max(a.x, b.x) * (1.0 - smoothstep(0.07, 0.16, w)), c.y);
+}
+
 // The ground's colour, painted. grass, forest, rock, snow, crops: how much of each the pixel is (0..1).
 half3 PaintGround(half3 base, float3 ws, half grass, half forest, half rock, half snow, half crops)
 {
@@ -125,6 +169,17 @@ half3 PaintGround(half3 base, float3 ws, half grass, half forest, half rock, hal
     // the tufts on the grass
     if (grass > 0.05)
     {
+        // brush strokes, and close to the clumps (ToonBrush.hlsl): -nobrush leaves only the dabs and tufts below
+        if (_ToonBrushOff < 0.5)
+        {
+            float st = GrassStrokes(p, px);
+            base *= lerp(half3(1, 1, 1), st > 0 ? half3(1.14, 1.11, 0.84) : half3(0.80, 0.90, 0.92), saturate(abs(st) * 1.2) * grass);
+            float2 sun = _ToonAtmoSunDir.xz;
+            sun = dot(sun, sun) > 1e-4 ? normalize(sun) : float2(0.8, 0.6);
+            float2 c = GrassClumps(p, 3.2, px, sun);
+            half3 heap = c.y > 0 ? base * lerp(half3(1, 1, 1), half3(1.12, 1.10, 0.86), c.y) : base * lerp(half3(1, 1, 1), half3(0.80, 0.88, 0.86), -c.y);
+            base = lerp(base, heap, c.x * grass);
+        }
         // (two sizes only: bigger ones, tried, read as footprints stamped on the meadow from the air)
         float r1, r2;
         float t = PaintTufts(p, 1.7, px, r1);
