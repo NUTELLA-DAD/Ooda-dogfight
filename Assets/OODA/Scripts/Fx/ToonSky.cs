@@ -6,9 +6,8 @@ using UnityEngine.SceneManagement;
 namespace Ooda.Fx
 {
     /// <summary>
-    /// The sky and its clouds in the toon look of the smoke (ToonFx): a saturated gradient sky with a flat cartoon sun
-    /// (Fx/ToonSky.shader), and every cloud bank redrawn as a heap of round puffs
-    /// (Fx/ToonCloud.shader) painted as one billowing mass: warm white tops, cool blue-grey shade, no ink line. Each height has its own weather: low grey-lavender banks in
+    /// The island sky and Cloud Sea share a soft sun, warm cloud tops and cool shadows.
+    /// The same horizon colour carries into the fog over the water and distant hills. Each height has its own weather: low grey-lavender banks in
     /// the valleys, cumulus in the middle, storm towers with rain and lightning higher up, and thin pink cirrus streaks
     /// above the peaks; every bank drifts on the wind, forming and dissolving, and billows as it goes. Put on every scene
     /// as it loads, so the world builders and the saved scenes stay as they are: the cloud model's copies under "Clouds"
@@ -16,18 +15,18 @@ namespace Ooda.Fx
     /// </summary>
     public static class ToonSky
     {
-        // ---- the palette (Mediterranean Studio Ghibli sky: deep cobalt zenith, radiant cerulean, luminous aqua-cream horizon)
-        public static readonly Color Zenith = Hex("#1545c4"), High = Hex("#2d8ef2"), Horizon = Hex("#b8efff"), Glow = Hex("#ffe2b5"),
-            Ground = Hex("#7cc2e0"), Sun = Hex("#fffdf2"), SunRing = Hex("#ffefc2");
+        // ---- the palette
+        public static readonly Color Zenith = Hex("#245ca6"), High = Hex("#4599de"), Horizon = Hex("#c1e3f6"), Glow = Hex("#ffe0bd"),
+            Ground = Hex("#74b8dc"), Sun = Hex("#fffbe6"), SunRing = Hex("#fff3d5");
 
         /// <summary>The kinds of cloud, by height (see ToonCloud.shader).</summary>
         public enum Kind { Cumulus = 0, Storm = 1, Cirrus = 2, Low = 3, Rain = 4 }
 
-        // per kind: lit (luminous warm ivory tops), shade (painterly sky-periwinkle mid-tone), belly (rich atmospheric cobalt-slate)
-        static readonly Color[] KindLit = { Hex("#fff8ea"), Hex("#f2eefc"), Hex("#fffdf8"), Hex("#f5f7ff") };
-        static readonly Color[] KindShade = { Hex("#b7cde8"), Hex("#97a2d4"), Hex("#ffe0e8"), Hex("#bdd0ea") };
-        static readonly Color[] KindBelly = { Hex("#7592c6"), Hex("#606ca6"), Hex("#ffe0e8"), Hex("#8fa5d2") };
-        public static readonly Color RainCol = Hex("#9ab6df"), FlashCol = Hex("#fffce0");
+        // per kind: lit (warm white tops), shade (cool blue-grey), belly (the underside)
+        static readonly Color[] KindLit = { Hex("#fff9ee"), Hex("#ebe6fa"), Hex("#ffffff"), Hex("#f3f5ff") };
+        static readonly Color[] KindShade = { Hex("#c6dcf4"), Hex("#9caecb"), Hex("#ffd2ec"), Hex("#c1c7ec") };
+        static readonly Color[] KindBelly = { Hex("#869fcc"), Hex("#606e94"), Hex("#ffd2ec"), Hex("#99acd0") };
+        public static readonly Color RainCol = Hex("#7f88e6"), FlashCol = Hex("#fffbd2");
         /// <summary>The wind the banks ride (they all drift this way).</summary>
         public static readonly Vector3 Wind = new Vector3(0.8f, 0f, 0.6f);
         // per kind: drift speed (m/s), the span it drifts over while it forms and dissolves (m), billow rate, billow size

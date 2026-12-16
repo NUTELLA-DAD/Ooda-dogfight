@@ -1,6 +1,5 @@
-// The toon sky (ToonSky.cs): a saturated gradient from a deep blue overhead through a bright azure to a pale cyan
-// horizon, a warm glow on the horizon under the sun, and the sun itself as a flat disc in two flat rings, like the
-// cel-shaded smoke and clouds. The colours and the sun's direction are set by ToonSky.cs.
+// The blue overhead fades into the same pale air as the far hills and sea.
+// ToonSky.cs supplies the palette and the scene's light sets the sun direction.
 Shader "Ooda/ToonSky"
 {
     Properties
@@ -11,7 +10,7 @@ Shader "Ooda/ToonSky"
         _Glow ("Horizon glow under the sun", Color) = (1, 0.84, 0.65, 1)
         _Ground ("Below the horizon", Color) = (0.45, 0.72, 0.86, 1)
         _Sun ("Sun", Color) = (1, 0.98, 0.9, 1)
-        _SunRing ("Sun's rings", Color) = (1, 0.94, 0.69, 1)
+        _SunRing ("Sun halo", Color) = (1, 0.94, 0.69, 1)
         _SunSize ("Sun's radius (radians)", Float) = 0.035
     }
     SubShader
@@ -30,6 +29,12 @@ Shader "Ooda/ToonSky"
                 half4 _Zenith, _High, _Horizon, _Glow, _Ground, _Sun, _SunRing;
                 float _SunSize;
             CBUFFER_END
+            // Painted sky proportions. Heights are the vertical part of a unit view
+            // direction. The halo widths are multiples of the disc's angular radius.
+            static const float BankHeight = 0.058;
+            static const float BankSoftness = 0.003;
+            static const float HaloWidth = 5.0;
+            static const float CoreWidth = 1.8;
             float4 _ToonSunDir;
             float _ToonGhibli;
 
@@ -68,7 +73,7 @@ Shader "Ooda/ToonSky"
             float SkyHeads(float az, float n, float shift)
             {
                 float x = az * n + shift, i = floor(x), f = frac(x) * 2 - 1;
-                return sqrt(saturate(1 - f * f)) * lerp(0.35, 1.0, SkyHash(i, n + shift * 2));
+                return sqrt(saturate(1 - f * f)) * lerp(0.35, 1.0, SkyHash(i + n * shift, n));
             }
             // x: how much of the pixel is far cloud, y: 1 on its sunlit heads, 0 in its flat shaded base
             float2 FarClouds(float3 d)
@@ -78,10 +83,11 @@ Shader "Ooda/ToonSky"
                 float heads = max(SkyHeads(az, 96, 0), SkyHeads(az, 64, 0.5) * 0.82);
                 heads = max(heads, SkyHeads(az, 150, 0.25) * 0.58);
                 // (a bank tapers to nothing at its ends: no step, so no cut edge)
-                float top = (0.004 + 0.028 * heads) * bank;
-                float aa = max(fwidth(d.y), 1e-5);
+                float ridge = SkyWave(az, 31);
+                float top = BankHeight * (0.12 + ridge * 0.36 + heads * 0.52) * bank;
+                float aa = max(fwidth(top - d.y), BankSoftness);
                 float inside = saturate((top - d.y) / aa + 0.5) * smoothstep(0.0, 0.004, top);
-                float lit = saturate((d.y - top * 0.36) / aa + 0.5);
+                float lit = smoothstep(top * 0.18, top * 0.88 + aa, d.y);
                 return float2(inside, lit);
             }
 
@@ -123,19 +129,16 @@ Shader "Ooda/ToonSky"
 
                 // the far cloud line, pale in the distance's air with warm sunlit crowns
                 float2 fc = FarClouds(d);
-                half3 farShade = lerp(half3(0.74, 0.80, 1.0), half3(0.70, 0.82, 0.98), _ToonGhibli);
-                half3 farLit = lerp(half3(1.0, 0.99, 0.97), half3(1.0, 0.98, 0.92), _ToonGhibli);
-                half3 farCol = lerp(farShade, farLit, fc.y);
-                farCol = lerp(farCol, _Glow.rgb, glow * 0.42 + toward * toward * 0.16);
-                farCol = lerp(farCol, _Horizon.rgb, lerp(0.38, 1.0, 1 - smoothstep(-0.035, 0.0, h)));
+                half3 farCol = lerp(half3(0.74, 0.80, 1.0), half3(1.0, 0.99, 0.97), fc.y);
+                farCol = lerp(farCol, _Glow.rgb, glow * 0.5 + toward * toward * 0.12);   // (warm on the sun's side)
+                farCol = lerp(farCol, _Horizon.rgb, lerp(0.45, 1.0, 1 - smoothstep(0.0, 0.009, h)));
                 c = lerp(c, farCol, fc.x);
-
-                // the sun: a luminous atmospheric bloom, two soft golden rings, and a bright warm disc
-                float cosA = dot(d, sun), ang = acos(clamp(cosA, -1, 1));
-                c += _Glow.rgb * pow(saturate(cosA), 7.0) * (0.14 * _ToonGhibli);
-                c += _SunRing.rgb * pow(saturate(cosA), 48.0) * lerp(0.22, 0.34, _ToonGhibli);
-                c = lerp(c, _SunRing.rgb, 0.24 * Inside(ang, _SunSize * 2.9));
-                c = lerp(c, _SunRing.rgb, 0.46 * Inside(ang, _SunSize * 1.75));
+                // Two continuous falloffs leave a bright core without concentric rings.
+                float ang = acos(clamp(dot(d, sun), -1.0, 1.0));
+                float r = ang / max(_SunSize, 1e-4);
+                float halo = 0.30 * exp2(-r * r / (HaloWidth * HaloWidth))
+                           + 0.58 * exp2(-r * r / (CoreWidth * CoreWidth));
+                c = lerp(c, _SunRing.rgb, halo * smoothstep(0.0, 0.05, h));
                 c = lerp(c, _Sun.rgb, Inside(ang, _SunSize));
                 return half4(c, 1);
             }

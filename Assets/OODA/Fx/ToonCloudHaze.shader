@@ -1,6 +1,6 @@
 // The see-through part of the toon clouds (ToonCloud.shader): every puff drawn again, bigger (_HazeGrow), pushed back
 // behind its bank and alpha-blended after everything solid (and the sea), tested against the clouds' depth but writing
-// none, so it shows only past a bank's outline: ragged torn wisps, thin horizontal shreds trailing under a bank's base,
+// none, so it shows only past a bank's outline: soft edges, thin horizontal shreds trailing under a bank's base,
 // and the cirrus, which is only this, thin tapered streaks with a few flecks off them. Dropped for a puff that has thinned
 // away up close and while you are deep in cloud. Same vertex layout and properties as ToonCloud (ToonCloudCore.hlsl).
 Shader "Ooda/ToonCloudHaze"
@@ -78,6 +78,15 @@ Shader "Ooda/ToonCloudHaze"
                 // (a shred only a few pixels tall reads as a scanline smeared across the towers, not a wisp: they fade
                 // out as they shrink, so the far banks keep clean bases)
                 a *= smoothstep(6.0, 16.0, S * 0.22 / max(i.k.z, 1e-3));
+                // A translucent fringe softens the cutout even without MSAA. Keep it
+                // above the bank floor and let the existing wisps trail below that.
+                if (rr < CloudRadius + EdgeVariation * 0.5 + FeatherWidth && p.y > i.d.x)
+                {
+                    float gap = rr - CloudEdge(i);
+                    float veil = 1.0 - smoothstep(0.0, FeatherWidth, gap);
+                    veil *= smoothstep(0.0, FeatherWidth * i.e.z + 0.01, p.y - i.d.x);
+                    a = max(a, veil * BillowShow(i) * FeatherOpacity * _Haze * i.d.w);
+                }
                 if (a < 0.01) discard;
                 half3 col = lerp(CloudTone(i, p, float3(0, 0, 0), k), shade, 0.35);
                 return half4(Fogged(col, i.w), saturate(a));

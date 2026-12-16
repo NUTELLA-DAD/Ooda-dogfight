@@ -1,5 +1,5 @@
 // Shared by ToonCloud.shader (the puffs) and ToonCloudHaze.shader (the wisps and cirrus): the vertex layout, the
-// billboard (Build), the puff's outline (Lobe), the rain, the fog, and the bank's tone (CloudTone).
+// billboard (Build), the puff's outline (CloudEdge), the rain, the fog, and the bank's tone (CloudTone).
 // Include after Core.hlsl.
 #ifndef OODA_TOON_CLOUD_CORE_INCLUDED
 #define OODA_TOON_CLOUD_CORE_INCLUDED
@@ -18,6 +18,18 @@ CBUFFER_START(UnityPerMaterial)
     float _Haze;
     float _HazeGrow;
 CBUFFER_END
+
+// Art choices for the island and Cloud Sea. Lengths here are fractions of a puff's radius.
+// Keep the largest edge inside the card. The thin veil past it uses the larger haze card.
+static const float CloudRadius = 0.91;
+static const float EdgeVariation = 0.16;
+static const float FeatherWidth = 0.14;
+static const float FeatherOpacity = 0.72; // Multiplied by the material's haze setting.
+static const float DetailLight = 0.24; // Share of the old local contrast left on small billows.
+static const float Backlight = 0.19; // Extra light through high cloud toward the sun.
+static const float BlendWidth = 0.13; // Extra width on either side of each colour transition.
+static const float BrushScale = 0.16; // Width of a broad stroke as a fraction of the bank's height.
+static const float FineScale = 3.6; // Fine strokes per broad stroke.
 
 float4 _ToonSunDir;
 #include "ToonAtmosphere.hlsl"
@@ -127,17 +139,6 @@ Varyings Build(Attributes a, float grow, float push)
     return o;
 }
 
-// the puff's edge at this point, in radii: round bumps with cusps between them (ToonFx's CloudShape)
-float Lobe(float2 uv, float turn, float lobes)
-{
-    float a = atan2(uv.y, uv.x) - turn;
-    // (big bumps, with smaller ones riding them out of step: a cumulus' cauliflower edge, not a cookie's)
-    // (gentle: the bank's outline comes from its puffs and billows heaped together, each only softly bumped)
-    // (the small bumps rounder and shallower than the big ones: sharp little cusps between them read as a torn, rough
-    // edge from any distance, not as a billow)
-    return 0.84 + 0.11 * pow(abs(sin(a * lobes * 0.5)), 0.6) + 0.03 * pow(abs(sin(a * (lobes * 1.5 + 1.0) + turn * 1.7)), 0.9);
-}
-
 void Dither(float4 positionCS, float fade)
 {
     if (fade >= 1) return;
@@ -196,9 +197,21 @@ float Noise(float2 p)
 // a pixel (far banks are painted as their mass alone, not as noise)
 float BillowShow(Varyings i) { return smoothstep(4.0, 14.0, i.e.z / max(i.k.z, 1e-3)); }
 
-// The bank's tone at p, painted in four sculpted Ghibli tones with painterly brush wobble on their edges:
-// sun-kissed warm ivory crowns (with apricot silver-lining toward the sun), warm cream lit domes, painterly sky-periwinkle
-// mid-tone, and atmospheric cobalt-slate bellies lifted subtly by warm bounce light from the world below.
+// Break up the silhouette at two sizes. The pattern follows the puff as it drifts.
+// Fine notches disappear first as the camera pulls back. Both passes use the same edge.
+float CloudEdge(Varyings i)
+{
+    float2 uv = i.c.xy * float2(1.0, 1.4);
+    float2 brush = uv * max(i.d.z * 0.5, 2.0) + i.c.w;
+    float pixels = i.e.z / max(i.k.z, 1e-3);
+    float broad = Noise(brush) - 0.5;
+    float fine = Noise(brush * FineScale) - 0.5;
+    return CloudRadius + EdgeVariation * BillowShow(i) *
+        (broad * 0.7 + fine * 0.3 * smoothstep(18.0, 55.0, pixels));
+}
+
+// The bank carries the light. Its overlapping puffs share the same brush strokes
+// and the same broad shadow. Only a little of each puff's own curvature shows.
 half3 CloudTone(Varyings i, float3 p, float3 bn, int k)
 {
     float H = max(i.d.y - i.e.x, 1.0);
@@ -208,61 +221,33 @@ half3 CloudTone(Varyings i, float3 p, float3 bn, int k)
     float ny = clamp((h - 0.42) * 2.2, -0.95, 1.0);
     float3 bank = radial * sqrt(1.0 - ny * ny) + float3(0, ny, 0);
     float3 L = _ToonSunDir.xyz;
-    float massL = dot(normalize(bank + float3(0, 0.14, 0)), L) * 0.5 + 0.5;
+    float massL = dot(normalize(bank + float3(0, 0.12, 0)), L) * 0.5 + 0.5;
     float3 nb = dot(bn, bn) > 0.01 ? bn : bank;
-    // (each billow lit as if from a little above the sun and toward the eye: a bright dome with a curved pocket of shade
-    // tucked under it, never a straight cut across it)
     float3 view = normalize(p - GetCameraPositionWS());
-    float bilL = dot(nb, normalize(L + float3(0, 0.88, 0) - view * 0.45)) * 0.5 + 0.5;
-    // give main puffs substantial internal cauliflower sculpting in the Ghibli pass (not just flat round discs)
-    float baseBillow = lerp(0.15, 0.66, _ToonGhibli);
-    float bw = _Billow * lerp(baseBillow, 1.0, i.e.y) * (dot(bn, bn) > 0.01 ? BillowShow(i) : 0.0);
-    // (and a pocket of shade where a billow's underside turns away, tucked in against the one below: blue crescents
-    // between the cream domes, in sun too)
-    float pocket = saturate(1.0 - dot(nb, -view) * 1.48) * saturate(0.46 - nb.y);
-
-    // multi-scale painterly cauliflower lobes sculpted inside the bank so big sunlit fronts break into rich painted domes
-    float brushScale = max(clamp(H * 0.13, 90.0, 400.0) * 0.52, 26.0);
-    float2 bp = float2(p.x + p.y * 0.55, p.z - p.y * 0.45) / brushScale;
-    float lobeBig = Noise(bp * 0.75 + i.c.w) - 0.5;
-    float lobeMed = Noise(bp * 1.85 + 7.3) - 0.5;
-    float lobeFine = Noise(bp * 3.8 - 3.1) - 0.5;
-    float sculpt = (lobeBig * 0.55 + lobeMed * 0.30 + lobeFine * 0.15);
-
-    float v = massL * 0.54 * _Mass + (bilL - 0.5) * 0.72 * bw - pocket * 0.54 * bw + 0.13 + h * 0.24 - 0.08;
-    if (k != 2) v -= (1.0 - smoothstep(0.0, 0.28, h)) * 0.20;
-    if (k == 1) v -= (1.0 - smoothstep(0.35, 0.85, h)) * 0.24;
-    v += sculpt * _Brush * lerp(1.0, 1.85, _ToonGhibli);
+    float detail = dot(bn, bn) > 0.01 ? _Billow * BillowShow(i) : 0.0;
+    float local = dot(nb, L) * 0.5 * lerp(0.35, 1.0, i.e.y);
+    float sunward = saturate(dot(view, L));
+    float through = sunward * sunward * smoothstep(0.32, 0.95, h);
+    float v = massL * 0.56 * _Mass + 0.09 + h * 0.24;
+    v += local * DetailLight * detail + Backlight * through;
+    if (k != 2) v -= (1.0 - smoothstep(0.0, 0.25, h)) * 0.2;
+    if (k == 1) v -= (1.0 - smoothstep(0.35, 0.85, h)) * 0.22;
+    // Stretch the marks along the wind. Anchor them to the moving bank so the
+    // surface does not slide through a stationary pattern as it crosses the island.
+    float3 q = p - i.h;
+    float metres = clamp(H * BrushScale, 55.0, 420.0);
+    float2 bp = float2(dot(q.xz, _ToonWind.xz) + q.y * 0.35,
+                       q.y * 1.7 + dot(q.xz, float2(-_ToonWind.z, _ToonWind.x)) * 0.55) / metres + i.k.w * 37.0;
+    float px = metres / max(i.k.z, 1e-3);
+    float wash = Noise(bp) - 0.5;
+    float stroke = Noise(bp * FineScale + wash) - 0.5;
+    v += _Brush * (wash * smoothstep(3.0, 10.0, px) + stroke * 0.55 * smoothstep(12.0, 40.0, px));
 
     half3 lit = _KindLit[k].rgb, shade = _KindShade[k].rgb, belly = _KindBelly[k].rgb;
     if (i.e.w > 0.5) { lit = _FlashCol.rgb; shade = lerp(shade, _FlashCol.rgb, 0.55); belly = lerp(belly, _FlashCol.rgb, 0.35); }
-    // crisp painterly gouache tone edges (tighter than blurry airbrush gradients so each cumulus dome reads boldly)
-    float s = _Soft * lerp(1.0, 0.82, _ToonGhibli);
-
-    // 4-tone Studio Ghibli cumulus palette:
-    // keep warmBody softly under bloom threshold so sunlit fronts show sculpted peach-ivory warmth,
-    // and reserve luminous glowing ivory-gold strictly for the sun-facing crowns and silver-lining rims!
-    half3 deepBelly = lerp(belly, belly * half3(0.90, 0.96, 1.05), _ToonGhibli);
-    half3 coolMid   = lerp(shade, lerp(shade, lit, 0.12) * half3(0.95, 0.98, 1.03), _ToonGhibli);
-    half3 warmBody  = lerp(lit, lerp(lit, shade, 0.16) * half3(0.96, 0.93, 0.89), _ToonGhibli);
-    half3 crown     = lerp(lit, lit * half3(1.02, 0.99, 0.93), _ToonGhibli);
-    half3 col = lerp(deepBelly, coolMid, smoothstep(0.30 - s, 0.30 + s, v));
-    col = lerp(col, warmBody, smoothstep(0.47 - s, 0.47 + s, v));
-    col = lerp(col, crown, smoothstep(0.65 - s * 1.15, 0.65 + s * 1.15, v));
-
-    if (_ToonGhibli > 0.5 && k != 2)
-    {
-        // subtle warm sunlit earth/sea bounce along the very underside of the belly so shadows feel airy and volumetric
-        float bounce = (1.0 - smoothstep(0.0, 0.24, h)) * saturate(-nb.y * 0.5 + 0.5) * (1.0 - smoothstep(0.34, 0.52, v));
-        col = lerp(col, col * half3(1.09, 1.08, 1.00) + half3(0.035, 0.045, 0.045), bounce * 0.52);
-
-        // Miyazaki golden-apricot silver lining where a puff's rim catches backlit sun
-        float sunForward = pow(saturate(dot(view, L)), 2.8);
-        float rim = smoothstep(0.44, 0.88, 1.0 - saturate(dot(nb, -view))) * smoothstep(0.26, 0.60, v + 0.14);
-        half3 silver = half3(1.06, 0.95, 0.80);
-        col = lerp(col, max(col, silver), rim * (0.22 + 0.62 * sunForward));
-    }
-
+    float s = _Soft + BlendWidth;
+    half3 col = lerp(belly, shade, smoothstep(0.33 - s, 0.33 + s, v));
+    col = lerp(col, lit, smoothstep(0.53 - s, 0.53 + s, v));
     // far banks fade into the horizon's haze: their shade lifts and they take its blue
     float far = smoothstep(0.15, 1.0, length(p - GetCameraPositionWS()) / _Far);
     col = lerp(col, lerp(col, lerp(shade, lit, 0.5), 0.6), far * 0.5);
