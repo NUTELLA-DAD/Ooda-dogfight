@@ -1,12 +1,6 @@
-// The toon clouds (ToonSky.cs, CloudScape.cs), painted like the towering cumulus of an animated film's sky: big bulges
-// made of smaller billows, crisp scalloped outlines against a deep blue sky, no ink line. Each puff (and each billow
-// CloudScape heaps on the puffs) is a quad that the vertex shader turns to face the camera; the fragment cuts it into a
-// round, bumped puff over a level, hand-wavy base and treats it as the front of a ball: it writes the ball's depth, so the
-// puffs and billows of a bank sink into one another. It is painted in three crisp tones (CloudTone, ToonCloudCore.hlsl):
-// warm cream where a billow's top catches the sun, a light blue half tone, and blue-grey in the pockets under the billows
-// and on the bank's shaded side and base; which side is lit comes from the bank's shape as a whole, so a tower reads as
-// one mass. Far banks fade into the horizon's haze; ToonCloudHaze.shader adds torn wisps under the bases and the cirrus.
-//
+// The island and Cloud Sea share a painted cloud surface. Each card writes rounded depth so that
+// neighbours sink into one another. The colour and the shadows run across the whole bank.
+// ToonCloudHaze adds a feathered edge, trailing wisps and cirrus behind the solid cloud.
 // Kinds of cloud (uv1.w), each with its own palette (globals set by ToonSky.cs) and its own life:
 //   0 cumulus: the fair-weather heaps of the middle heights;
 //   1 storm: dark towers with an anvil, lightning flashing in them now and then;
@@ -73,7 +67,7 @@ Shader "Ooda/ToonCloud"
                 depth = i.positionCS.z;
                 if (i.k.x > 3.5) return Rain(i);
                 float2 uv = i.c.xy;
-                float edge = Lobe(uv, i.c.w, i.d.z);
+                float edge = CloudEdge(i);
                 float rr = length(uv) / edge;
                 int k = (int)round(i.k.x);
                 // (a cirrus streak is all haze: soft wisps, not a stack of plates)
