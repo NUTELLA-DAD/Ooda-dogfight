@@ -1,5 +1,5 @@
 // Shared by ToonCloud.shader (the puffs) and ToonCloudHaze.shader (the wisps and cirrus): the vertex layout, the
-// billboard (Build), the puff's outline (Lobe), the rain, the fog, and the bank's tone (CloudTone).
+// billboard (Build), the puff's outline (CloudEdge), the rain, the fog, and the bank's tone (CloudTone).
 // Include after Core.hlsl.
 #ifndef OODA_TOON_CLOUD_CORE_INCLUDED
 #define OODA_TOON_CLOUD_CORE_INCLUDED
@@ -18,6 +18,18 @@ CBUFFER_START(UnityPerMaterial)
     float _Haze;
     float _HazeGrow;
 CBUFFER_END
+
+// Art choices for the island and Cloud Sea. Lengths here are fractions of a puff's radius.
+// Keep the largest edge inside the card. The thin veil past it uses the larger haze card.
+static const float CloudRadius = 0.91;
+static const float EdgeVariation = 0.16;
+static const float FeatherWidth = 0.14;
+static const float FeatherOpacity = 0.72; // Multiplied by the material's haze setting.
+static const float DetailLight = 0.24; // Share of the old local contrast left on small billows.
+static const float Backlight = 0.19; // Extra light through high cloud toward the sun.
+static const float BlendWidth = 0.13; // Extra width on either side of each colour transition.
+static const float BrushScale = 0.16; // Width of a broad stroke as a fraction of the bank's height.
+static const float FineScale = 3.6; // Fine strokes per broad stroke.
 
 float4 _ToonSunDir;
 #include "ToonAtmosphere.hlsl"
@@ -127,17 +139,6 @@ Varyings Build(Attributes a, float grow, float push)
     return o;
 }
 
-// the puff's edge at this point, in radii: round bumps with cusps between them (ToonFx's CloudShape)
-float Lobe(float2 uv, float turn, float lobes)
-{
-    float a = atan2(uv.y, uv.x) - turn;
-    // (big bumps, with smaller ones riding them out of step: a cumulus' cauliflower edge, not a cookie's)
-    // (gentle: the bank's outline comes from its puffs and billows heaped together, each only softly bumped)
-    // (the small bumps rounder and shallower than the big ones: sharp little cusps between them read as a torn, rough
-    // edge from any distance, not as a billow)
-    return 0.84 + 0.11 * pow(abs(sin(a * lobes * 0.5)), 0.6) + 0.03 * pow(abs(sin(a * (lobes * 1.5 + 1.0) + turn * 1.7)), 0.9);
-}
-
 void Dither(float4 positionCS, float fade)
 {
     if (fade >= 1) return;
@@ -184,13 +185,21 @@ float Noise(float2 p)
 // a pixel (far banks are painted as their mass alone, not as noise)
 float BillowShow(Varyings i) { return smoothstep(4.0, 14.0, i.e.z / max(i.k.z, 1e-3)); }
 
-// The bank's tone at p, painted in three crisp tones with a little brush wobble on their edges: warm cream where a
-// billow's top catches the sun, a light blue half tone, and a blue-grey shadow in the creases, under the billows and on
-// the bank's shaded side and base. Which side of the bank is lit and which in shade comes from the bank's own shape (an
-// upright body round its heart, domed on top, tucked under at its base) and height; each billow (bn, the way its ball
-// faces; the small billows riding the puffs most, the big puffs of the body only a little) carves that up into a lit dome
-// with a pocket of shade tucked under it, so the whole tower still reads as one mass. Far banks fade into the horizon's
-// haze.
+// Break up the silhouette at two sizes. The pattern follows the puff as it drifts.
+// Fine notches disappear first as the camera pulls back. Both passes use the same edge.
+float CloudEdge(Varyings i)
+{
+    float2 uv = i.c.xy * float2(1.0, 1.4);
+    float2 brush = uv * max(i.d.z * 0.5, 2.0) + i.c.w;
+    float pixels = i.e.z / max(i.k.z, 1e-3);
+    float broad = Noise(brush) - 0.5;
+    float fine = Noise(brush * FineScale) - 0.5;
+    return CloudRadius + EdgeVariation * BillowShow(i) *
+        (broad * 0.7 + fine * 0.3 * smoothstep(18.0, 55.0, pixels));
+}
+
+// The bank carries the light. Its overlapping puffs share the same brush strokes
+// and the same broad shadow. Only a little of each puff's own curvature shows.
 half3 CloudTone(Varyings i, float3 p, float3 bn, int k)
 {
     float H = max(i.d.y - i.e.x, 1.0);
@@ -202,23 +211,29 @@ half3 CloudTone(Varyings i, float3 p, float3 bn, int k)
     float3 L = _ToonSunDir.xyz;
     float massL = dot(normalize(bank + float3(0, 0.12, 0)), L) * 0.5 + 0.5;
     float3 nb = dot(bn, bn) > 0.01 ? bn : bank;
-    // (each billow lit as if from a little above the sun and toward the eye: a bright dome with a curved pocket of shade
-    // tucked under it, never a straight cut across it)
     float3 view = normalize(p - GetCameraPositionWS());
-    float bilL = dot(nb, normalize(L + float3(0, 0.9, 0) - view * 0.6)) * 0.5 + 0.5;
-    float bw = _Billow * lerp(0.15, 1.0, i.e.y) * (dot(bn, bn) > 0.01 ? BillowShow(i) : 0.0);
-    // (and a pocket of shade where a billow's underside turns away, tucked in against the one below: blue crescents
-    // between the cream domes, in sun too)
-    float pocket = saturate(1.0 - dot(nb, -view) * 1.6) * saturate(0.35 - nb.y);
-    float v = massL * 0.56 * _Mass + (bilL - 0.5) * 0.6 * bw - pocket * 0.5 * bw + 0.17 + h * 0.24 - 0.08;
+    float detail = dot(bn, bn) > 0.01 ? _Billow * BillowShow(i) : 0.0;
+    float local = dot(nb, L) * 0.5 * lerp(0.35, 1.0, i.e.y);
+    float sunward = saturate(dot(view, L));
+    float through = sunward * sunward * smoothstep(0.32, 0.95, h);
+    float v = massL * 0.56 * _Mass + 0.09 + h * 0.24;
+    v += local * DetailLight * detail + Backlight * through;
     if (k != 2) v -= (1.0 - smoothstep(0.0, 0.25, h)) * 0.2;
     if (k == 1) v -= (1.0 - smoothstep(0.35, 0.85, h)) * 0.22;
-    float2 bp = float2(p.x + p.y * 0.6, p.z - p.y * 0.4) / max(clamp(H * 0.13, 90.0, 400.0) * 0.6, 30.0);
-    v += (Noise(bp) - 0.5) * _Brush;
+    // Stretch the marks along the wind. Anchor them to the moving bank so the
+    // surface does not slide through a stationary pattern as it crosses the island.
+    float3 q = p - i.h;
+    float metres = clamp(H * BrushScale, 55.0, 420.0);
+    float2 bp = float2(dot(q.xz, _ToonWind.xz) + q.y * 0.35,
+                       q.y * 1.7 + dot(q.xz, float2(-_ToonWind.z, _ToonWind.x)) * 0.55) / metres + i.k.w * 37.0;
+    float px = metres / max(i.k.z, 1e-3);
+    float wash = Noise(bp) - 0.5;
+    float stroke = Noise(bp * FineScale + wash) - 0.5;
+    v += _Brush * (wash * smoothstep(3.0, 10.0, px) + stroke * 0.55 * smoothstep(12.0, 40.0, px));
 
     half3 lit = _KindLit[k].rgb, shade = _KindShade[k].rgb, belly = _KindBelly[k].rgb;
     if (i.e.w > 0.5) { lit = _FlashCol.rgb; shade = lerp(shade, _FlashCol.rgb, 0.55); belly = lerp(belly, _FlashCol.rgb, 0.35); }
-    float s = _Soft;
+    float s = _Soft + BlendWidth;
     half3 col = lerp(belly, shade, smoothstep(0.33 - s, 0.33 + s, v));
     col = lerp(col, lit, smoothstep(0.53 - s, 0.53 + s, v));
     // far banks fade into the horizon's haze: their shade lifts and they take its blue
