@@ -58,7 +58,7 @@ namespace Ooda.UI
         int shot;
         Vector3 flybyAt;
 
-        static bool tutorialFromArgs;
+        static bool tutorialFromArgs, roomFromArgs;
 
         void Start()
         {
@@ -66,6 +66,9 @@ namespace Ooda.UI
             var args = System.Environment.GetCommandLineArgs();
             if (System.Array.IndexOf(args, "-squadshots") >= 0 || System.Array.IndexOf(args, "-castleshots") >= 0) { pick = System.Array.IndexOf(args, "-war") >= 0 ? (int)TurnBattle.Mission.AllOutWar : 0; Play(); return; }   // (-war: the same self-tests in All-Out War)   // the squad controls' and the castle raid's self-tests (see TurnBattle.SquadShots, TurnBattle.CastleShots)
             if (System.Array.IndexOf(args, "-dogfight") >= 0 || System.Array.IndexOf(args, "-dogfightbot") >= 0 || System.Array.IndexOf(args, "-damageshots") >= 0 || System.Array.IndexOf(args, "-grappleshots") >= 0 || System.Array.IndexOf(args, "-portalshots") >= 0) { pick = 2; LoadBattle(); return; }   // straight into the one on one (the bot flies it, see TurnBattle.Bot)
+            RoomArena.Preview = null;   // back on the title: the next fight is over the island unless the Room button says otherwise
+            int roomArg = System.Array.IndexOf(args, "-room");
+            if (!roomFromArgs && roomArg >= 0) { roomFromArgs = true; PlayRoom(roomArg + 1 < args.Length && !args[roomArg + 1].StartsWith("-") ? args[roomArg + 1] : "living"); return; }   // -room [living|bedroom|empty]: straight into the room preview, once
             if (!tutorialFromArgs && System.Array.IndexOf(args, "-tutorial") >= 0) { tutorialFromArgs = true; ChosenMission = (int)TurnBattle.Mission.Dogfight; SceneManager.LoadScene(battleScene); return; }   // -tutorial N: straight into lesson N (TurnBattle.TutorialSetUp reads N), once
             if (cam == null) cam = Camera.main;
             setup.stage.craftPrefabs = craftPrefabs != null && craftPrefabs.Length > 0 ? craftPrefabs : new[] { fighterPrefab };
@@ -335,6 +338,17 @@ namespace Ooda.UI
             Application.Quit();
         }
 
+        /// <summary>
+        /// The room preview: the Quest mode's dogfight chess on the PC, the dogfight as picked on the briefing fought in a
+        /// sample room (TurnBattle.Room, Turn/Core/RoomArena.cs).
+        /// </summary>
+        public void PlayRoom(string which = "living")
+        {
+            RoomArena.Preview = Room.Sample(which);
+            ChosenMission = (int)TurnBattle.Mission.Dogfight;
+            SceneManager.LoadScene(battleScene);
+        }
+
         /// <summary>Training: the dogfight's lessons, one goal at a time (TurnBattle.Tutorial.cs).</summary>
         public void PlayTutorial()
         {
@@ -418,6 +432,7 @@ namespace Ooda.UI
             int lessons = Ooda.App.Progress.LessonsDone;
             string training = lessons == 0 ? "Training (T)" : lessons < Tutorial.Count ? $"Training {lessons + 1}/{Tutorial.Count} (T)" : "Training ✓ (T)";
             if (GUI.Button(new Rect(24, sh - 128, 212, 48), training, lessons < Tutorial.Count ? picked : button)) PlayTutorial();   // new players start here
+            if (GUI.Button(new Rect(24, sh - 184, 212, 48), "Room (Quest preview)", button)) PlayRoom();   // dogfight chess in a sample room
             if (GUI.Button(new Rect(sw - 236, sh - 128, 212, 48), "Quit", button)) QuitGame();
             float bw = 260, gap = 16, total = Menu.Length * bw + (Menu.Length - 1) * gap;
             float x = (sw - total) / 2, y = sh - 230;

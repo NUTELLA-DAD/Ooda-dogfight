@@ -1495,10 +1495,17 @@ namespace Ooda.Turn.Core
         /// </summary>
         public static bool CloudBetween(Vec3d a, Vec3d b)
         {
+            if (RoomClouds != null && RoomClouds(a, b)) return true;
             double m = Atmosphere.MPerFt;
             if (!Skyscape.Over(a.x * m, a.y * m) && !Skyscape.Over(b.x * m, b.y * m)) return false;
             return Skyscape.Sky.Hides((float)(a.x * m), (float)(a.z * m), (float)(a.y * m), (float)(b.x * m), (float)(b.z * m), (float)(b.y * m));
         }
+
+        /// <summary>
+        /// The Quest room mode's few clouds (RoomArena.CloudBetween): true if cloud between two points (feet) hides one from
+        /// the other. Null outside the room mode. Static like the cloud sea, since the clouds are the same for every battle there.
+        /// </summary>
+        public static Func<Vec3d, Vec3d, bool> RoomClouds;
 
         /// <summary>Aircraft i can see aircraft j by eye: j isn't stealthy, and no cloud hides it.</summary>
         public bool SeesByEye(int i, int j) => !Cloaked(j) && !CloudBetween(planes[i].state.pos, planes[j].state.pos);

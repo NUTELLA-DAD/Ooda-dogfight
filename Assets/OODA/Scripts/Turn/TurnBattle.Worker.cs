@@ -86,6 +86,7 @@ namespace Ooda.Turn
         /// <summary>The worker's obstacle test over a box snapshot: false when the line misses every box, else give up.</summary>
         static Func<Vec3d, Vec3d, bool> WorkerObstacleTest(double[] boxes)
         {
+            if (Core.RoomArena.Active != null) return Core.RoomArena.Active.Wires.Hit;   // the Quest room mode: its solids are plain shapes already
             if (boxes.Length == 0) return null;
             return (a, b) =>
             {

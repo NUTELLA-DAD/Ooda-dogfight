@@ -20,5 +20,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/OODA/Scenes/JetTest.unity
     guid: e9c7e0ebb93a7534ab9429adee69c5b0
-  m_configObjects: {}
+  m_configObjects:
+    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 12377ddea69ac0141bd8a70820518ac4, type: 2}
+    com.unity.xr.openxr.settings4: {fileID: 11400000, guid: 5677fa03d2be94a469f89e530e50ab50, type: 2}
   m_UseUCBPForAssetBundles: 0

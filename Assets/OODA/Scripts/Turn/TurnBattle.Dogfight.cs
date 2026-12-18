@@ -94,6 +94,12 @@ namespace Ooda.Turn
             for (int k = 1; k < s.Ours; k++) dogPilots[1 + k] = s.PilotOf(true, k);
             for (int k = 1; k < s.Theirs; k++) dogPilots[s.Ours + k] = s.PilotOf(false, k);
             // over the arena picked: its middle, its height and its axis (startCentre and startAltFt are only for a world without arenas)
+            var room = RoomArena.Active;
+            if (room != null)
+            {   // the Quest room mode: along the room's longest clear run, at about waist height, Low and High kept under the ceiling
+                double alt = room.ClampAltFt(room.StartAltFt + s.HeightOffsetFt) - s.HeightOffsetFt;
+                return Scenarios.Dogfight(s, room.StartCentreFt, alt, startKias, room.GapM, true, room.axisDeg);
+            }
             var a = Arenas.Get(s.arena);
             var b = useArenas ? Scenarios.Dogfight(s, a.CentreFt, a.altFt, startKias, startGapM, true, a.axisDeg)
                               : Scenarios.Dogfight(s, UnityFrame.Pos(startCentre), startAltFt, startKias, startGapM);
@@ -116,7 +122,7 @@ namespace Ooda.Turn
             ? $"Dogfight over {ArenaName}: your {DogfightSetup.Short(dogSetup.ours[0])} against a {DogfightSetup.Short(dogSetup.theirs[0])}, {Scenarios.Name(dogStart)}."
             : $"Dogfight {dogOurs} v {dogTheirs} over {ArenaName}: {DogfightSetup.Describe(dogSetup.ours)} against {DogfightSetup.Describe(dogSetup.theirs)}, {Scenarios.Name(dogStart)}. Tab: your next plane, N: next target.";
 
-        string ArenaName => useArenas ? Arenas.Get(dogArena).name : "the valley";
+        string ArenaName => RoomArena.Active != null ? "your room" : useArenas ? Arenas.Get(dogArena).name : "the valley";
 
         // ---------- reading the enemy ----------
 
