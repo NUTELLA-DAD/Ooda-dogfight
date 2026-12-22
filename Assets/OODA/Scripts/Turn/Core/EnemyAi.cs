@@ -222,7 +222,7 @@ namespace Ooda.Turn.Core
                 // and no gun round too far away to reach it before it falls or the turn ends
                 double myFps = m.state.vel.Length;
                 sub.bullets.RemoveAll(b => !(b is Missile) && !(b is Tether) && !(b is Lane) && (b.pos - m.state.pos).Length > (b.vel.Length + myFps) * Math.Min(turnSec, Math.Max(0, b.lifeSec - b.age)) + 300);
-                var env = Envelope.Compute(m, turnSec);
+                var env = Envelope.Compute(m, turnSec, arrive: false);   // directions to try: each try is flown and judged anyway
                 bool slow = m.Kias < 220;
                 turner = TurnerWeight(m, sub.planes[1]);
 

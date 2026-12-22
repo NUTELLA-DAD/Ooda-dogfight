@@ -247,9 +247,16 @@ namespace Ooda.Flight.Core
                 double dRate = n.gOnsetAccelGps2 * dt;
                 gRate = Math.Max(gRate - dRate, Math.Min(gRate + dRate, wantRate));
                 double gNext = g + gRate * dt;
-                stalled = gNext > hi + 1e-9 || gNext < lo - 1e-9;
+                bool overHi = gNext > hi + 1e-9, underLo = gNext < lo - 1e-9;
+                // Stalled means the stick asks more than the wing gives. Riding the stall line down as the speed bleeds,
+                // with the stick already easing off, is not a stall: the G comes off as fast as the onset lets it.
+                stalled = (overHi && gAsked > hi + 1e-9) || (underLo && gAsked < lo - 1e-9);
                 g = Math.Max(lo, Math.Min(hi, gNext));
-                if (stalled) gRate = 0;
+                // At a limit, stop only the part of the G rate that pushes into it. (Zeroing all of it, as before, held
+                // the G on the falling stall line every step, so a pull that touched the line could never be eased off:
+                // a small pull at low speed flew on to the full pull, and the planner had a band it could not reach.)
+                if (overHi) gRate = Math.Min(gRate, 0);
+                if (underLo) gRate = Math.Max(gRate, 0);
 
                 // Roll: toward the stick's share of the full-stick rate, at the roll acceleration
                 double wantRoll = ail * maxRate * (stalled ? n.stalledRollFactor : 1);

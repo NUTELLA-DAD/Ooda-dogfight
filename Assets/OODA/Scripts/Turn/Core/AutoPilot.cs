@@ -215,6 +215,21 @@ namespace Ooda.Turn.Core
         public const double SettleSec = 0.2;
         /// <summary>The share of the stall line the autopilot will use: the last bit is buffet, not turn.</summary>
         public const double StallMargin = 0.97;
+        /// <summary>How far ahead (s), on top of the time the G onset takes to build, the nose's swing is judged when easing off onto the aim.</summary>
+        public const double LeadSec = 0.05;
+        /// <summary>
+        /// The share of the G onset rate counted on when easing off onto the aim (the rest is margin). Fitted with the lead
+        /// against arrows all round the ring for five types at 150 to 450 KIAS: 0.7 lands the nose within a degree on average
+        /// and 5 degrees at worst, with about a third of a degree of overshoot.
+        /// </summary>
+        public const double BrakeShare = 0.7;
+        /// <summary>A push (negative G) is used for lift wanted below the wings when it needs no more than this share of the negative G the wing gives.</summary>
+        public const double PushShare = 0.8;
+        /// <summary>With the stick last asking under this G the aircraft counts as already pushing, so it keeps pushing rather than rolling over halfway.
+        /// (Rolling to pull never asks under 0.2 G, so this tells the two apart.)</summary>
+        public const double PushHoldG = 0.15;
+        /// <summary>Within this many degrees of the aim the roll eases off following the correction, so the wings settle instead of rocking.</summary>
+        public const double RollFadeDeg = 4;
 
         public static FlightControls Controls(FlightModel m, Vec3d aim, double throttle, bool wep, double overpull = 0)
         {
@@ -234,15 +249,24 @@ namespace Ooda.Turn.Core
             Vec3d wHat = wl > 1e-9 ? w / wl : up;
             // The G takes time to come off (the onset rate), so the turn is closed at the rate that can still be
             // stopped on the aim: like braking to a line. Near the end, a plain proportional close.
-            double brake = 0.5 * n.gOnsetGps * Atmosphere.GFtps2 / Math.Max(v, 1);   // rad/s^2 of turn the unload takes off
-            double rate = Math.Min(Math.Sqrt(2 * brake * angle), angle / SettleSec);  // rad/s
+            double brake = BrakeShare * n.gOnsetGps * Atmosphere.GFtps2 / Math.Max(v, 1);   // rad/s^2 of turn the unload takes off
+            Vec3d gravPerp = Vec3d.Up - fwd * fwd.z;               // what the wing must carry to fly straight (G, square to the path)
+            // The nose is already swinging toward the aim, and the G cannot start coming off at once (the onset rate has to
+            // build first), so judge the stop from where the nose will be a moment from now: without this it overshot,
+            // then rolled over to pull back the other way, and the wings rocked at the end of every turn.
+            double closing = (m.g * Vec3d.Dot(up, wHat) - Vec3d.Dot(gravPerp, wHat)) * Atmosphere.GFtps2 / Math.Max(v, 1);  // rad/s
+            double lead = LeadSec + n.gOnsetGps / Math.Max(1, n.gOnsetAccelGps2);
+            double ahead = Math.Max(0, angle - Math.Max(0, closing) * lead);
+            double rate = Math.Min(Math.Sqrt(2 * brake * ahead), ahead / SettleSec);  // rad/s
 
             // The lift that gives that turn and holds the path against gravity (in G, square to the path)
-            Vec3d gravPerp = Vec3d.Up - fwd * fwd.z;               // what the wing must carry to fly straight
             Vec3d lift = gravPerp + wHat * (rate * v / Atmosphere.GFtps2);
 
-            // Roll the lift vector over to it; pull what lies along the wings' up now (unloads while rolling)
-            double rollErr = Math.Atan2(Vec3d.Dot(lift, right), Vec3d.Dot(lift, up));
+            // Roll the lift vector over to it; pull what lies along the wings' up now (unloads while rolling). In the last
+            // few degrees the roll follows less and less of the correction (the wings settle level for the path instead):
+            // rolling is slow, and chasing a fraction of a degree sideways with it swung the wings back and forth.
+            Vec3d liftRoll = gravPerp + wHat * (rate * v / Atmosphere.GFtps2 * Math.Min(1, angle / (RollFadeDeg * Math.PI / 180)));
+            double rollErr = Math.Atan2(Vec3d.Dot(liftRoll, right), Vec3d.Dot(liftRoll, up));
             double liftMag = lift.Length;
             double gWant = Vec3d.Dot(lift, up);
             if (liftMag < 0.3) rollErr = 0;                        // nothing much asked: leave the wings alone
@@ -250,8 +274,15 @@ namespace Ooda.Turn.Core
             double kias = m.Kias;
             double hi = m.AvailableG * StallMargin;   // the plane's own: rime on the wing brings it in
             double lo = m.AvailableNegG * StallMargin;
-            // Pulling through a big roll error is wasted; push only when the lift is mostly below (an outside turn is poor)
-            if (Math.Abs(rollErr) > Math.PI * 0.6) gWant = Math.Max(gWant, 0.2);
+            // Lift wanted below the wings: push instead of rolling over, as a pilot does to put the nose down a little or
+            // to bunt, when the wing can give that much negative G (already pushing, keep pushing). Otherwise roll the
+            // lift over and pull, and pulling through a big roll error is wasted.
+            if (Math.Abs(rollErr) > Math.PI / 2)
+            {
+                bool pushing = m.gAsked < PushHoldG;   // the stick it was given last step: already pushing
+                if (liftMag <= -lo * PushShare || pushing) rollErr -= Math.PI * Math.Sign(rollErr);
+                else gWant = Math.Max(gWant, 0.2);   // rolling over to pull: unloaded, not pushing, on the way round
+            }
             gWant = Math.Max(lo, Math.Min(hi, gWant));
 
             double pitch = gWant >= 1 ? (gWant - 1) / (n.maxG - 1) : -(1 - gWant) / (1 - n.minG);
