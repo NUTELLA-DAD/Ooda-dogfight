@@ -11,6 +11,8 @@ namespace Ooda.Fx
     /// the pines as plain cones without shadow. Squares outside the view or past MaxDistance are skipped whole, so the
     /// per-frame cost is a few thousand box tests, whatever the number of trees. Past CoarseDistance the cones are drawn by
     /// the kilometre square instead, so the forest out to 25 km is a few hundred calls.
+    /// The trees are drawn in storybook shapes made in code (TreeShapes) on Resources/ToonTree; -oldtrees on the command
+    /// line draws the models the scene holds instead, for comparing.
     /// The trees (AlpineWorld writes them) are 7 floats each in a binary TextAsset: x, y, z, yaw (radians), width scale,
     /// height scale, kind; Local[kind] takes the kind's meshes to a tree of scale 1 standing at the origin.
     /// </summary>
@@ -37,13 +39,59 @@ namespace Ooda.Fx
 
         public int Count { get; private set; }
 
+        // what is drawn: the storybook trees, or the scene's own models if their material is missing or with -oldtrees
+        // (kept apart from the fields above, which are saved in the scene)
+        Mesh[] drawNear, drawFar, drawLow;
+        Material[] drawMaterials, drawLowMaterials;
+        readonly List<Object> made = new List<Object>();
+
+        // ---- the greens, by kind (round, tall, pine): low and inside, tips and crown, and the second green some stands lean to
+        static readonly Color[] LeafLow = { new Color(0.17f, 0.36f, 0.16f), new Color(0.15f, 0.35f, 0.18f), new Color(0.09f, 0.27f, 0.22f) };
+        static readonly Color[] LeafHigh = { new Color(0.47f, 0.68f, 0.24f), new Color(0.40f, 0.62f, 0.25f), new Color(0.30f, 0.56f, 0.27f) };
+        static readonly Color[] LeafAlt = { new Color(0.38f, 0.62f, 0.27f), new Color(0.33f, 0.57f, 0.27f), new Color(0.21f, 0.48f, 0.31f) };
+
+        void Dress()
+        {
+            Undress();
+            drawNear = near; drawFar = far; drawLow = low; drawMaterials = materials; drawLowMaterials = lowMaterials;
+            if (local == null || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oldtrees") >= 0) return;
+            var basis = Resources.Load<Material>("ToonTree");
+            if (basis == null || basis.shader == null || !basis.shader.isSupported) { Debug.LogWarning("OODA: no Resources/ToonTree; the forest keeps its old trees."); return; }
+            int kinds = Mathf.Min(local.Length, LeafLow.Length);
+            if (kinds < local.Length) return;
+            drawNear = new Mesh[kinds]; drawFar = new Mesh[kinds]; drawLow = new Mesh[kinds]; drawMaterials = new Material[kinds];
+            for (int k = 0; k < kinds; k++)
+            {
+                var into = local[k].inverse;
+                made.Add(drawNear[k] = TreeShapes.Make(k, TreeShapes.Weight.Near, into));
+                made.Add(drawFar[k] = TreeShapes.Make(k, TreeShapes.Weight.Far, into));
+                made.Add(drawLow[k] = TreeShapes.Make(k, TreeShapes.Weight.Low, into));
+                var m = new Material(basis) { name = $"Storybook tree {k}", hideFlags = HideFlags.HideAndDontSave, enableInstancing = true };
+                m.SetColor("_LeafLow", LeafLow[k]); m.SetColor("_LeafHigh", LeafHigh[k]); m.SetColor("_LeafAlt", LeafAlt[k]);
+                made.Add(drawMaterials[k] = m);
+            }
+            drawLowMaterials = drawMaterials;
+        }
+
+        void Undress()
+        {
+            foreach (var o in made)
+                if (o != null) { if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
+            made.Clear();
+        }
+
         void OnEnable()
         {
+            Dress();
             Build();
             RenderPipelineManager.beginCameraRendering += Draw;
         }
 
-        void OnDisable() => RenderPipelineManager.beginCameraRendering -= Draw;
+        void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= Draw;
+            Undress();
+        }
 
         void Build()
         {
@@ -66,7 +114,7 @@ namespace Ooda.Fx
             foreach (var l in lists.Values)
             {
                 int kind = (int)f[l[0] * 7 + 6];
-                if (kind < 0 || kind >= local.Length || near[kind] == null) continue;
+                if (kind < 0 || kind >= local.Length || drawNear[kind] == null) continue;
                 var m = new Matrix4x4[l.Count];
                 Vector3 lo = Vector3.one * float.MaxValue, hi = Vector3.one * float.MinValue;
                 for (int k = 0; k < l.Count; k++)
@@ -125,14 +173,14 @@ namespace Ooda.Fx
                 float d = Mathf.Sqrt(g.bounds.SqrDistance(eye));
                 if (d > max || !GeometryUtility.TestPlanesAABB(planes, g.bounds)) continue;
                 Mesh mesh; Material mat; bool shadow = true;
-                if (d < NearDistance) { mesh = near[g.kind]; mat = materials[g.kind]; }
-                else if (d < FarDistance || low == null || low[g.kind] == null)
+                if (d < NearDistance) { mesh = drawNear[g.kind]; mat = drawMaterials[g.kind]; }
+                else if (d < FarDistance || drawLow == null || drawLow[g.kind] == null)
                 {
                     if (d >= FarDistance && d > LeafyDistance) continue;
-                    mesh = far[g.kind] != null ? far[g.kind] : near[g.kind]; mat = materials[g.kind];
+                    mesh = drawFar[g.kind] != null ? drawFar[g.kind] : drawNear[g.kind]; mat = drawMaterials[g.kind];
                     shadow = d < FarDistance;
                 }
-                else { mesh = low[g.kind]; mat = lowMaterials[g.kind]; shadow = false; }
+                else { mesh = drawLow[g.kind]; mat = drawLowMaterials[g.kind]; shadow = false; }
                 Submit(cam, layer, mat, mesh, g.bounds, shadow, g.m);
             }
             // far: whole squares, of cones
@@ -140,12 +188,12 @@ namespace Ooda.Fx
             {
                 var q = squares[i];
                 float d = squareDistance[i];
-                bool cone = low != null && low[q.kind] != null;
+                bool cone = drawLow != null && drawLow[q.kind] != null;
                 if (d < CoarseDistance || d > (cone ? max : Mathf.Min(max, LeafyDistance))) continue;
                 if (!GeometryUtility.TestPlanesAABB(planes, q.bounds)) continue;
                 // the leafy kinds have no cone: their far mesh, out to LeafyDistance
-                var mesh = cone ? low[q.kind] : far[q.kind] != null ? far[q.kind] : near[q.kind];
-                foreach (var m in q.m) Submit(cam, layer, cone ? lowMaterials[q.kind] : materials[q.kind], mesh, q.bounds, false, m);
+                var mesh = cone ? drawLow[q.kind] : drawFar[q.kind] != null ? drawFar[q.kind] : drawNear[q.kind];
+                foreach (var m in q.m) Submit(cam, layer, cone ? drawLowMaterials[q.kind] : drawMaterials[q.kind], mesh, q.bounds, false, m);
             }
         }
 

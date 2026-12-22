@@ -116,6 +116,7 @@ namespace Ooda.Fx
         {
             islandCloudsVisible = on;
             if (islandVolume != null) islandVolume.SetActive(on);
+            CloudShadows.Show(on);
         }
 
         static void Clouds(Transform root, bool forceRebuild)
@@ -127,6 +128,7 @@ namespace Ooda.Fx
                 if (Application.isPlaying) Object.Destroy(existing.gameObject);
                 else Object.DestroyImmediate(existing.gameObject);
                 islandVolume = null;
+                CloudShadows.Drop();
                 if (islandField != null)
                 {
                     islandField.Release();
@@ -284,6 +286,8 @@ namespace Ooda.Fx
             islandField = CloudVolume.BakeField("IslandCloudField", forms.ToArray(), boxMin, boxSize, false, 0f, 0f, Vector2.zero, 0f, 7);
             islandVolume = CloudVolume.CreateRenderer("Island Volumetric Sky", holder, islandField, boxMin, boxSize, rain.ToArray(), false, true, out _);
             if (islandVolume != null) islandVolume.SetActive(islandCloudsVisible);
+            CloudShadows.Bind(islandVolume != null ? islandField : null, boxMin, boxSize);
+            CloudShadows.Show(islandCloudsVisible);
             Debug.Log($"OODA: volumetric island clouds ({WeatherSystem.CurrentName}, seed {wSeed}): {forms.Count} 3D formations ({kinds[0]} cumulus, {kinds[1]} anvil storms, {kinds[3]} valley mist) + high cirrus.");
         }
 

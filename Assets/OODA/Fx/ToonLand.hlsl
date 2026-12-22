@@ -10,6 +10,7 @@
 
 #include "LandNoise.hlsl"
 #include "ToonAtmosphere.hlsl"
+#include "ToonCloudShadow.hlsl"
 
 TEXTURE2D(_TerrainDetailTex); SAMPLER(sampler_TerrainDetailTex);
 TEXTURE2D(_TerrainNormTex);   SAMPLER(sampler_TerrainNormTex);
@@ -79,7 +80,8 @@ half3 ToonLandLightEx(half3 base, float3 positionWS, half3 N, half ao, half spec
 
     // ---- Crisp 3-band storybook toon cel-shading (warm sunlit planes snapping cleanly into luminous cobalt-periwinkle shadows) ----
     // Step 1: crisp cel shadow terminator with real cast-shadow cutoff
-    half castShad = smoothstep(0.30, 0.68, shadow);
+    // (a cloud takes most of the sun but not all of it, so land under one is cooler and quieter, not in the dark)
+    half castShad = smoothstep(0.30, 0.68, shadow) * ToonCloudShadow(positionWS, sun.direction);
     half litBand  = smoothstep(0.02, 0.13, ndl) * castShad;
     // Step 2: bright sun-facing crown highlight band for chiseled peaks, ridges, and rolling hilltops
     half crownBand = smoothstep(0.54, 0.72, ndl) * castShad;

@@ -63,6 +63,7 @@ Shader "Ooda/ToonWater"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "LandNoise.hlsl"
             #include "ToonAtmosphere.hlsl"
+            #include "ToonCloudShadow.hlsl"   // (also declares _ToonTime and _ToonWind)
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -79,8 +80,6 @@ Shader "Ooda/ToonWater"
             float4 _WaterShoreBounds; // xy = minXZ, zw = 1 / sizeXZ
             float _WaterTexturesReady;
             float _WaterOpaqueOn;
-            float _ToonTime;
-            float4 _ToonWind;
             float4 _ToonSunDir;
 
             half4 _WaterShallowCol, _WaterMidCol, _WaterDeepCol, _WaterSssCol, _WaterFoamCol;
@@ -494,7 +493,7 @@ Shader "Ooda/ToonWater"
                 // ---- 5. Main Sunlight & Shadow ----
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p));
                 float3 sunDir = normalize(length(sun.direction) > 0.01 ? sun.direction : _ToonSunDir.xyz);
-                half lit = smoothstep(0.30, 0.68, sun.shadowAttenuation * sun.distanceAttenuation);
+                half lit = smoothstep(0.30, 0.68, sun.shadowAttenuation * sun.distanceAttenuation) * ToonCloudShadow(p, sunDir);
                 half sunLuma = saturate(dot(sun.color, half3(0.2126, 0.7152, 0.0722)));
                 half3 waterShade = lerp(_ShadeColor.rgb * 0.72, lerp(half3(0.36, 0.46, 0.72), skyHigh * 1.15 + 0.12, sunset), _ToonGhibli);
                 half3 directLight = lerp(waterShade, half3(1, 1, 1), lit) * lerp(0.55, 1.08, sunLuma);
