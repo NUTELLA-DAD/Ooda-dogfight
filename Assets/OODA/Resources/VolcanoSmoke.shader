@@ -146,7 +146,7 @@ Shader "Ooda/VolcanoSmoke"
                 for (int s = 0; s < 5; s++)
                 {
                     float3 sp = p + sun * At[s];
-                    tau += Density(sp, Field(sp), s < 2) * Len[s] * 0.48;
+                    tau += Density(sp, Field(sp), false) * Len[s] * 0.48;
                 }
                 float3 up = p + float3(0, 320, 0);
                 return float2(tau, Density(up, Field(up), false) * 400.0 * 0.45);
@@ -175,7 +175,7 @@ Shader "Ooda/VolcanoSmoke"
                 float2 hit = HitBox(ro - drift, rd, _CloudShadowMin.xyz, _CloudShadowSize.xyz);
                 float t0 = max(hit.x, 0.0), t1 = min(hit.y, tSmoke);
                 if (t1 <= t0) return 1.0;
-                const int Steps = 96;   // (fewer show as dots along the edge of a cloud)
+                const int Steps = 64;   // (fewer show as dots along the edge of a cloud)
                 float dt = (t1 - t0) / Steps, tau = 0.0;
                 for (int k = 0; k < Steps && tau < 5.0; k++)
                 {
@@ -217,22 +217,27 @@ Shader "Ooda/VolcanoSmoke"
                 botCol = lerp(dot(botCol, half3(0.30, 0.59, 0.11)), botCol, 0.45);
 
                 float c = dot(rd, sun), jitter = Ign(i.positionCS.xy);
-                // the clouds' own step, growing with distance, and never more than 180 of them
-                float dt = max(clamp(30.0 + tStart * 0.0052, 30.0, 145.0), (tEnd - tStart) / 180.0);
+                // about the clouds' own step, growing with distance, and never more than 140 of them
+                float dt = max(clamp(38.0 + tStart * 0.0056, 38.0, 145.0), (tEnd - tStart) / 140.0);
                 half3 light = 0;
                 float through = 1.0, tSum = 0.0, wSum = 0.0;
                 float t = tStart + jitter * dt;
+                float2 tau = 0.0;
+                bool fresh = true;   // the shading is worked out at every other slice: it changes slowly, and is most of the cost
 
                 [loop]
-                for (int k = 0; k < 182; k++)
+                for (int k = 0; k < 142; k++)
                 {
                     if (t >= tEnd || through < 0.015) break;
                     float3 p = ro + rd * t;
                     float4 f = Field(p);
+                    // (clear air is crossed in longer steps; the smoke only starts well inside the shape, so its edge is not missed)
+                    if (f.r <= 0.004) { t += dt * 1.8; fresh = true; continue; }
                     float d = Density(p, f, true);
                     if (d > 0.00008)
                     {
-                        float2 tau = Shade(p, sun);
+                        if (fresh) tau = Shade(p, sun);
+                        fresh = !fresh;
                         float ao = lerp(0.50, 1.0, exp(-tau.y * 0.25)) * lerp(0.70, 1.0, smoothstep(0.0, 0.65, f.a));
                         half3 col = sunCol * SunScatter(tau.x, c) + lerp(botCol, topCol, smoothstep(0.06, 0.85, f.a)) * ao;
                         // the lava lights the first few hundred metres from below

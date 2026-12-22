@@ -296,17 +296,18 @@ namespace Ooda.Fx
         const float VolcanoRoom = 900f, DriftAhead = 6000f;
 
         /// <summary>Where to put a cloud so that it doesn't sit on the volcano's crater, or drift over it, and hide the smoke:
-        /// moved sideways to the wind until its path passes clear.</summary>
+        /// moved sideways to the wind until its path passes clear, always to the north, so it doesn't stand between
+        /// the volcano and the lagoon and canyon, where the fights are.</summary>
         static Vector3 ClearOfVolcano(Vector3 pos, float r, Vector3 windDir)
         {
             var wind = new Vector2(windDir.x, windDir.z).normalized;
             var side = new Vector2(-wind.y, wind.x);
+            if (side.y < 0f) side = -side;
             var from = new Vector2(pos.x - (float)Ooda.Turn.Core.Island.VolcanoX, pos.z - (float)Ooda.Turn.Core.Island.VolcanoZ);
             var closest = from + wind * Mathf.Clamp(-Vector2.Dot(from, wind), 0f, DriftAhead);
             float room = r * 1.3f + VolcanoRoom;
             if (closest.magnitude >= room) return pos;
-            float off = Vector2.Dot(from, side), to = off < 0f ? -room : room;
-            return pos + new Vector3(side.x, 0f, side.y) * (to - off);
+            return pos + new Vector3(side.x, 0f, side.y) * (room - Vector2.Dot(from, side));
         }
 
         static void AddStormAnvil(List<CloudVolume.CloudForm> forms, List<Vector4> rain, Vector3 center, float horizR, int seed, float seed01, Vector3 windDir)
