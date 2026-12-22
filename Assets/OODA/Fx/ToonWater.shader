@@ -708,7 +708,7 @@ Shader "Ooda/ToonWater"
                 if (AnyIsNaN(col) || AnyIsInf(col)) col = midCol;
                 col = ToonAtmosphere(col, p, 1.0);
                 // out at the edge of the world the sea is the sky's own colour, so there is no ruled line where it ends
-                if (isSea && _ToonGhibli > 0.5) col = lerp(col, _ToonSkyEdge.rgb, smoothstep(9000.0, 38000.0, viewDist) * 0.92);
+                if (isSea && _ToonGhibli > 0.5) col = lerp(col, _ToonSkyEdge.rgb, smoothstep(9000.0, 38000.0, viewDist) * (1.0 - smoothstep(0.12, 0.45, V.y)) * 0.92);   // (looking down from very high, it stays blue)
                 return half4(MixFog(col, i.fog), alpha);
             }
             ENDHLSL
