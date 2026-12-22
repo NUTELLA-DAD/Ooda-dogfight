@@ -62,7 +62,7 @@ namespace Ooda.Turn
 
         Vector2 Factory2 => new Vector2(townFactory.position.x, townFactory.position.z);
 
-        float GroundM(Vector2 p) => Mathf.Max(0f, (float)(grid.At(p.x * Atmosphere.FtPerM, p.y * Atmosphere.FtPerM) * Atmosphere.MPerFt));
+        float GroundM(Vector2 p) => Mathf.Max(0f, (float)(WorldGroundFt(p.x * Atmosphere.FtPerM, p.y * Atmosphere.FtPerM) * Atmosphere.MPerFt));   // (the castle's guns stand past the Alps' terrain)
 
         float LevelM(int level, Vector2 at) => level == 0 ? GroundM(at) + strikeLowM : level == 1 ? strikeMediumM : strikeHighM;
 

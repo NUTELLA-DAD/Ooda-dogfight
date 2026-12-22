@@ -272,7 +272,7 @@ namespace Ooda.Turn.Core
             double dx = x - VolcanoX, dz = z - VolcanoZ, r = Math.Sqrt(dx * dx + dz * dz);
             if (r > VolcanoRadiusM + 1500) return 0;
             double wander = 1200 * (N(x, z, 620, 22) - 0.5), cx = x - CastleX, cz = z - CastleZ;
-            double cone = Math.Max(Smooth(4300, 3000, r + wander), Smooth(1150, 700, Math.Sqrt(cx * cx + cz * cz) + 0.5 * wander));
+            double cone = Math.Max(Smooth(5100, 3800, r + wander), Smooth(1150, 700, Math.Sqrt(cx * cx + cz * cz) + 0.5 * wander));
             return Math.Max(cone, Smooth(1100, 450, LavaDistanceM(x, z) + 500 * (N(x, z, 600, 8) - 0.5)));
         }
 

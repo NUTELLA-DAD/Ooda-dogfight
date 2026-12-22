@@ -28,8 +28,8 @@ namespace Ooda.Fx
         static readonly Color32 CanopyC = C(0x4b8e49);
         static readonly Color32 StackRock = EastlandScape.Stone(EastlandScape.Hex(0x7a7878));
         static readonly Color32 StackMoss = C(0x477d42);
-        // the volcano's smoke: lit from below by the lava, dark ash low down, paler and warmer as it climbs
-        static readonly Color PlumeGlow = EastlandScape.Hex(0xc8673a), PlumeDark = EastlandScape.Hex(0x4c4651), PlumeMid = EastlandScape.Hex(0x7d747a), PlumeTop = EastlandScape.Hex(0xb3a8a4);
+        // the volcano's smoke: lit from below by the lava, dark ash low down, paler as it climbs
+        static readonly Color PlumeGlow = EastlandScape.Hex(0xc8673a), PlumeDark = EastlandScape.Hex(0x36323e), PlumeMid = EastlandScape.Hex(0x55525f), PlumeTop = EastlandScape.Hex(0x807f8c);
 
         /// <summary>Finds the x coordinate where Harbour Town's shore, on its east, meets sea level at a given z.</summary>
         static bool FindHarbourShoreX(float z, out float shoreX)
