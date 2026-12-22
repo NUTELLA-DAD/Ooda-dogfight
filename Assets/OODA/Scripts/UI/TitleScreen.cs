@@ -46,8 +46,8 @@ namespace Ooda.UI
 
         // Play flies the dogfight; the squadron battle and All-Out War are under More. The others (Escort, Valley Run,
         // Town Strike) are still in the battle, M cycles to them there, and the self-tests below can start them.
-        const string SquadronNote = "8 P-51s and 3 B-17s against 8 Bf 109s and the flak";
-        const string WarNote = "12 B-17s in a combat box and 16 P-51s against 20 Bf 109s in waves: the big raid";
+        const string SquadronNote = "8 P-51s and 3 B-17s raid a castle";
+        const string WarNote = "The big raid: 12 B-17s, 16 P-51s, 20 Bf 109s";
         int pick = 2;   // a TurnBattle.Mission number: the dogfight by default
 
         struct Member { public Transform t; public Vector3 offset; public float phase; }   // offset: right, up, back from the lead bomber (m)
@@ -384,12 +384,12 @@ namespace Ooda.UI
         void MoreModesGUI(float sw, float sh)
         {
             bool hasJet = Application.CanStreamedLevelBeLoaded(jetScene);
-            float w = 560, h = hasJet ? 430 : 354, x = (sw - w) / 2, y = (sh - h) / 2;
+            float w = 640, h = hasJet ? 430 : 354, x = (sw - w) / 2, y = (sh - h) / 2;
             GUI.Box(new Rect(x, y, w, h), GUIContent.none);
             GUI.Box(new Rect(x, y, w, h), GUIContent.none);
             GUI.Label(new Rect(x, y + 14, w, 40), "MORE MODES", sub);
             float bx = x + 32, bw = w - 64, ry = y + 66;
-            if (GUI.Button(new Rect(bx, ry, bw, 56), "Online (O)\nA dogfight with a friend on another machine", button))
+            if (GUI.Button(new Rect(bx, ry, bw, 56), "Online (O)\nFly against a friend", button))
             { moreModesOpen = false; OpenLobby(); }
             ry += 70;
             if (GUI.Button(new Rect(bx, ry, bw, 56), "Squadron Battle\n" + SquadronNote, button))
@@ -400,7 +400,7 @@ namespace Ooda.UI
             ry += 70;
             if (hasJet)
             {
-                if (GUI.Button(new Rect(bx, ry, bw, 56), "Jet Test (J)\nFree-flight F-4 Phantom sandbox with afterburner", button))
+                if (GUI.Button(new Rect(bx, ry, bw, 56), "Jet Test (J)\nFly the F-4 Phantom freely", button))
                 { moreModesOpen = false; PlayJet(); }
                 ry += 70;
             }

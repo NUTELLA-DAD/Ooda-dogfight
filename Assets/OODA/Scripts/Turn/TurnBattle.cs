@@ -2305,7 +2305,7 @@ namespace Ooda.Turn
             $"Plan where your nose points when the {turnSec:0.#} s turn ends.\n" +
             "Drag the stick to steer (down pulls). It shakes at your hardest turn; past that you overpull: stall, maybe spin.\n" +
             "Drag the throttle lever (left) to set your speed.\n" +
-            "Blue: your path. Red: where the enemy may go, the bright one likeliest.\n" +
+            "Blue: your path. Red: the enemy's possible moves, brightest most likely.\n" +
             (HasBombers ? "Green: the bombers' course. Keep the Bf 109s off them.\n" : "") +
             "Drag on the gun screen's trigger bar to set a burst, or press F to fire where hits are predicted. Lead the target.\n\n" +
             "Enter flies the turn.  R replays it.  V changes the camera.\n" +
