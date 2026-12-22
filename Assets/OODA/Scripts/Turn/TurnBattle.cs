@@ -2090,6 +2090,8 @@ namespace Ooda.Turn
         // ---------- screen ----------
 
         GUIStyle label, big, small, title;
+        /// <summary>The help panel's text width (GUI units): wide enough that most of its lines fit whole, and the rest wrap once.</summary>
+        const float HelpTextW = 480;
         float helpTop = 190;
         Vector2 helpScroll;   // how far the help is scrolled when it is taller than the room above the throttle
 
@@ -2272,17 +2274,17 @@ namespace Ooda.Turn
                 // panel stops above it and the rest scrolls (the wheel over the panel, or drag its bar)
                 var helpStyle = Derive(small, "help"); helpStyle.wordWrap = true;
                 float leftTop = (ctl.pictures ? ctl.panelTop : ctl.quadrant.y) - 6;
-                float th = helpStyle.CalcHeight(new GUIContent(helpText), 425);
+                float th = helpStyle.CalcHeight(new GUIContent(helpText), HelpTextW);
                 float ph = Mathf.Clamp(leftTop - hy, 80f, th + 12);
-                Rect help = new Rect(10, hy, 440, ph);
+                Rect help = new Rect(10, hy, HelpTextW + 15, ph);
                 DrawChessCard(help);
                 guiRects.Add(help);
-                if (th + 12 <= ph) GUI.Label(new Rect(20, hy + 6, 425, th), helpText, helpStyle);
+                if (th + 12 <= ph) GUI.Label(new Rect(20, hy + 6, HelpTextW, th), helpText, helpStyle);
                 else
                 {
-                    float iw = 425 - 18;   // room for the scroll bar
+                    float iw = HelpTextW - 18;   // room for the scroll bar
                     th = helpStyle.CalcHeight(new GUIContent(helpText), iw);
-                    helpScroll = GUI.BeginScrollView(new Rect(20, hy + 6, 425, ph - 12), helpScroll, new Rect(0, 0, iw, th), false, true);
+                    helpScroll = GUI.BeginScrollView(new Rect(20, hy + 6, HelpTextW, ph - 12), helpScroll, new Rect(0, 0, iw, th), false, true);
                     GUI.Label(new Rect(0, 0, iw, th), helpText, helpStyle);
                     GUI.EndScrollView();
                 }
@@ -2295,14 +2297,13 @@ namespace Ooda.Turn
         /// are on the Controls page of the menu (Esc), FullControlsText.
         /// </summary>
         string ShortHelpText() =>
+            // one line for each idea, left to the panel to wrap: hand-made breaks fell in odd places when it wrapped again
             $"Plan where your nose points when the {turnSec:0.#} s turn ends.\n" +
-            "Drag the stick to steer (down pulls). It shakes at your hardest turn;\n" +
-            "past that you overpull: stall, maybe spin.\n" +
+            "Drag the stick to steer (down pulls). It shakes at your hardest turn; past that you overpull: stall, maybe spin.\n" +
             "Drag the throttle lever (left) to set your speed.\n" +
             "Blue: your path. Red: where the enemy may go, the bright one likeliest.\n" +
             (HasBombers ? "Green: the bombers' course. Keep the Bf 109s off them.\n" : "") +
-            "Drag on the gun screen's trigger bar to set a burst, or F to fire\n" +
-            "where hits are predicted. Lead the target.\n\n" +
+            "Drag on the gun screen's trigger bar to set a burst, or press F to fire where hits are predicted. Lead the target.\n\n" +
             "Enter flies the turn.  R replays it.  V changes the camera.\n" +
             "Esc, then Controls: every key and the gamepad.";
 

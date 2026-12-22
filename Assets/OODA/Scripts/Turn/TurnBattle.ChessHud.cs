@@ -380,7 +380,12 @@ namespace Ooda.Turn
             foeStyle.normal.textColor = new Color(1f, 0.55f, 0.48f);
             var foeOoda = OodaScoreOfLocal(focus);
             string foeOodaTag = foeOoda.HasValue ? $" · OODA {foeOoda.Value.score}" : "";
-            GUI.Label(new Rect(20, y, cardW - 24f, 20), $"{themName.ToUpperInvariant()}{foeOodaTag}  ·  {range:N0} FT  ·  {ata:F0}° ({aspect})", foeStyle);
+            // one line however long the bandit's call sign: the OODA score goes first (it is in the details), then the type shrinks
+            string foeText = $"{themName.ToUpperInvariant()}{(detail ? foeOodaTag : "")}  ·  {range:N0} FT  ·  {ata:F0}° ({aspect})";
+            float foeRoom = cardW - 24f;
+            if (foeStyle.CalcSize(new GUIContent(foeText)).x > foeRoom) foeText = $"{themName.ToUpperInvariant()}  ·  {range:N0} FT  ·  {ata:F0}° ({aspect})";
+            while (foeStyle.fontSize > 10 && foeStyle.CalcSize(new GUIContent(foeText)).x > foeRoom) foeStyle.fontSize--;
+            GUI.Label(new Rect(20, y, foeRoom, 20), foeText, foeStyle);
             y += 20f;
 
             if (detail)
