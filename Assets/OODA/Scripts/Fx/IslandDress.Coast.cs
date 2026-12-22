@@ -28,8 +28,6 @@ namespace Ooda.Fx
         static readonly Color32 CanopyC = C(0x4b8e49);
         static readonly Color32 StackRock = EastlandScape.Stone(EastlandScape.Hex(0x7a7878));
         static readonly Color32 StackMoss = C(0x477d42);
-        // the volcano's smoke: lit from below by the lava, dark ash low down, paler as it climbs
-        static readonly Color PlumeGlow = EastlandScape.Hex(0xc8673a), PlumeDark = EastlandScape.Hex(0x36323e), PlumeMid = EastlandScape.Hex(0x716e7a), PlumeTop = EastlandScape.Hex(0xbfc0ca);
 
         /// <summary>Finds the x coordinate where Harbour Town's shore, on its east, meets sea level at a given z.</summary>
         static bool FindHarbourShoreX(float z, out float shoreX)
@@ -157,7 +155,7 @@ namespace Ooda.Fx
             }
 
             Add("Volcano Lava & Sea Stacks", p, land, true);
-            BuildVolcanoPlume(land);
+            VolcanoSmoke.Make(transform, new Vector3((float)Island.VolcanoX, (float)Island.VolcanoTopM - 120f, (float)Island.VolcanoZ));
         }
 
         // the lava's colours: glowing (ToonLandModel lights orange vertex colours as molten rock, even in shade) and the
@@ -222,76 +220,6 @@ namespace Ooda.Fx
                     pL = L; pR = R; pCL = CL; pCR = CR; last = q; any = true;
                 }
             }
-        }
-
-        /// <summary>The smoke rising from the volcano's crater: lumpy balls sunk into one another in a column that leans with the
-        /// wind and swells as it climbs, in the toon land's own material, so it takes the same light, shade and ink as the
-        /// mountain it comes from (a cartoon's ash cloud, not one of the sky's white ones).</summary>
-        void BuildVolcanoPlume(Material land)
-        {
-            const float S = 2.4f;                   // the plume's size to the volcano's
-            const int Steps = 24, Round = 18, Rings = 12;
-            Vector3 crater = new Vector3((float)Island.VolcanoX, (float)Island.VolcanoTopM - 120f, (float)Island.VolcanoZ);
-            var verts = new System.Collections.Generic.List<Vector3>();
-            var colours = new System.Collections.Generic.List<Color32>();
-            var tris = new System.Collections.Generic.List<int>();
-
-            // one ball: u is how far up the column it is (0 the crater, 1 the top)
-            void Puff(Vector3 c, float r, float u, int seed)
-            {
-                int first = verts.Count;
-                for (int j = 0; j <= Rings; j++)
-                    for (int i = 0; i <= Round; i++)
-                    {
-                        float a = (i % Round) * Mathf.PI * 2f / Round, e = (j / (float)Rings - 0.5f) * Mathf.PI;
-                        var d = new Vector3(Mathf.Cos(e) * Mathf.Cos(a), Mathf.Sin(e), Mathf.Cos(e) * Mathf.Sin(a));
-                        float lump = (float)Eastland.Noise(d.x * 1.7 + d.y * 0.9 + seed * 3.1, d.z * 1.7 - d.y * 1.1 + seed * 5.7);
-                        verts.Add(c + d * (r * (0.86f + 0.30f * lump)));
-                        var col = Color.Lerp(Color.Lerp(PlumeDark, PlumeMid, u * 2f), PlumeTop, Mathf.Clamp01(u * 0.9f + d.y * 0.30f - 0.15f));
-                        col = Color.Lerp(col, PlumeGlow, Mathf.Clamp01(0.75f - u * 4.5f) * Mathf.Clamp01(0.6f - d.y));
-                        colours.Add(EastlandScape.Plain(col));
-                    }
-                for (int j = 0; j < Rings; j++)
-                    for (int i = 0; i < Round; i++)
-                    {
-                        int v = first + j * (Round + 1) + i, w = v + Round + 1;
-                        tris.Add(v); tris.Add(w); tris.Add(v + 1);
-                        tris.Add(v + 1); tris.Add(w); tris.Add(w + 1);
-                    }
-            }
-
-            for (int k = 0; k < Steps; k++)
-            {
-                float u = k / (float)(Steps - 1);
-                float lean = Mathf.Pow(u, 1.55f);
-                Vector3 c = crater + new Vector3(lean * 1750f + Mathf.Sin(u * 7.2f) * 40f, Mathf.Pow(u, 0.62f) * 640f, lean * 700f + Mathf.Cos(u * 6.4f) * 40f) * S;
-                // (it swells, then thins to a tail downwind)
-                float r = Mathf.Lerp(70f, 190f, Mathf.Pow(Mathf.Min(1f, u * 1.7f), 0.8f)) * S * Mathf.Lerp(1f, 0.42f, Mathf.InverseLerp(0.6f, 1f, u));
-                Puff(c, r, u, k);
-                for (int j = 0; j < 4; j++)
-                {
-                    float a = (j + (float)Eastland.Hash(k * 29 + j * 7, 97) * 0.8f) * Mathf.PI * 0.5f;
-                    float up = (float)Eastland.Hash(k * 17 + j, 131) * 0.9f - 0.25f, size = 0.42f + 0.22f * (float)Eastland.Hash(k * 11 + j, 59);
-                    Puff(c + new Vector3(Mathf.Cos(a) * 0.72f, up, Mathf.Sin(a) * 0.72f) * r, r * size, u, 100 + k * 5 + j);
-                }
-            }
-
-            var mesh = new Mesh { name = "Volcano Plume" };
-            mesh.SetVertices(verts);
-            mesh.SetColors(colours);
-            mesh.SetTriangles(tris, 0);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            meshes.Add(mesh);
-
-            var go = new GameObject("Volcano Plume");
-            go.transform.SetParent(transform, false);
-            go.isStatic = true;
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = land;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
         }
 
         /// <summary>A small harbour boat or sailboat sitting on the water.</summary>
