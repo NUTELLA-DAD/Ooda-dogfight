@@ -230,7 +230,7 @@ namespace Ooda.Fx
                           : cumStyle == 0 ? Rng(seed, 24, 720f, 1150f)
                           : Rng(seed, 24, 1150f, 1680f)) * cfg.CloudScaleMul;
                 float widthScale = congestus ? Rng(seed, 25, 1.05f, 1.32f) : (cumStyle == 0 ? 1.28f : 1.12f);
-                Vector3 cpos = new Vector3(center.x, shelfBase, center.z);
+                Vector3 cpos = ClearOfVolcano(new Vector3(center.x, shelfBase, center.z), cr, windDir);
                 if (Vector2.Distance(new Vector2(cpos.x, cpos.z), new Vector2(-2400f, -1400f)) < cr * 2.2f)
                     continue;
                 forms.Add(new CloudVolume.CloudForm
@@ -291,6 +291,24 @@ namespace Ooda.Fx
             Debug.Log($"OODA: volumetric island clouds ({WeatherSystem.CurrentName}, seed {wSeed}): {forms.Count} 3D formations ({kinds[0]} cumulus, {kinds[1]} anvil storms, {kinds[3]} valley mist) + high cirrus.");
         }
 
+        /// <summary>The room (m) kept round the volcano's crater for its own black smoke (VolcanoSmoke), and how far (m) the
+        /// clouds drift in the ten minutes or so a flight lasts.</summary>
+        const float VolcanoRoom = 900f, DriftAhead = 6000f;
+
+        /// <summary>Where to put a cloud so that it doesn't sit on the volcano's crater, or drift over it, and hide the smoke:
+        /// moved sideways to the wind until its path passes clear.</summary>
+        static Vector3 ClearOfVolcano(Vector3 pos, float r, Vector3 windDir)
+        {
+            var wind = new Vector2(windDir.x, windDir.z).normalized;
+            var side = new Vector2(-wind.y, wind.x);
+            var from = new Vector2(pos.x - (float)Ooda.Turn.Core.Island.VolcanoX, pos.z - (float)Ooda.Turn.Core.Island.VolcanoZ);
+            var closest = from + wind * Mathf.Clamp(-Vector2.Dot(from, wind), 0f, DriftAhead);
+            float room = r * 1.3f + VolcanoRoom;
+            if (closest.magnitude >= room) return pos;
+            float off = Vector2.Dot(from, side), to = off < 0f ? -room : room;
+            return pos + new Vector3(side.x, 0f, side.y) * (to - off);
+        }
+
         static void AddStormAnvil(List<CloudVolume.CloudForm> forms, List<Vector4> rain, Vector3 center, float horizR, int seed, float seed01, Vector3 windDir)
         {
             float baseY = Rng(seed, 21, 2150f, 2600f);
@@ -303,6 +321,7 @@ namespace Ooda.Fx
             Vector2 anvilXZ = posXZ + new Vector2(windDir.x, windDir.z) * (r * 2.2f);
             if (Vector2.Distance(posXZ, camXZ) < r * 2.8f || Vector2.Distance(anvilXZ, camXZ) < r * 2.4f)
                 pos += new Vector3(-windDir.z, 0f, windDir.x) * (r * 3.2f);
+            pos = ClearOfVolcano(pos, r * 1.6f, windDir);
             forms.Add(new CloudVolume.CloudForm
             {
                 posR = new Vector4(pos.x, pos.y, pos.z, r),

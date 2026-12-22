@@ -14,13 +14,13 @@ namespace Ooda.Fx
     public class VolcanoSmoke : MonoBehaviour
     {
         /// <summary>How far the plume climbs over the crater, and how far it is carried east and north by its end (m).</summary>
-        const float ClimbM = 1750f, EastM = 4300f, NorthM = 1700f;
+        const float ClimbM = 2500f, EastM = 4600f, NorthM = 1800f;
         /// <summary>The plume's radius (m) at the crater, and where it is widest.</summary>
-        const float CraterRadius = 210f, FullRadius = 640f;
+        const float CraterRadius = 270f, FullRadius = 880f;
         /// <summary>The balls along the line, and the smaller ones round each.</summary>
         const int Steps = 26, Lobes = 4;
-        /// <summary>The shape volume's size in cells: about 60 m each.</summary>
-        const int W = 96, H = 56, D = 64;
+        /// <summary>The shape volume's size in cells: about 65 m each.</summary>
+        const int W = 96, H = 64, D = 64;
         /// <summary>How fast the billows climb along the plume (m/s).</summary>
         static readonly Vector3 Rise = new Vector3(20f, 13f, 8f);
         /// <summary>Drawn just after the sky's clouds, which it covers when it is nearer.</summary>
@@ -86,7 +86,7 @@ namespace Ooda.Fx
             int n = 0;
             for (int k = 0; k < Steps; k++)
             {
-                float u = k / (float)(Steps - 1), lean = Mathf.Pow(u, 1.6f);
+                float u = k / (float)(Steps - 1), lean = Mathf.Pow(u, 2f);
                 Vector3 c = crater + new Vector3(lean * EastM + Mathf.Sin(u * 9f) * 110f * u, Mathf.Pow(u, 0.62f) * ClimbM, lean * NorthM + Mathf.Cos(u * 7f) * 110f * u);
                 float r = Mathf.Lerp(CraterRadius, FullRadius, Mathf.Pow(Mathf.Min(1f, u * 1.5f), 0.9f)) * Mathf.Lerp(1f, 0.62f, Mathf.InverseLerp(0.7f, 1f, u));
                 float thick = Mathf.Lerp(1f, 0.40f, Mathf.InverseLerp(0.45f, 1f, u));

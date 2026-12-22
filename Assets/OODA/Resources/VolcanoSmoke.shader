@@ -12,8 +12,8 @@ Shader "Ooda/VolcanoSmoke"
         _ShapeScale ("Large noise's tile (m)", Float) = 1550
         _DetailScale ("Fine noise's tile (m)", Float) = 290
         _DetailStrength ("How far the fine noise eats the edges", Range(0, 1)) = 0.42
-        _SunAlbedo ("How much sunlight the soot gives back", Range(0, 1)) = 0.23
-        _SkyAlbedo ("How much skylight the soot gives back", Range(0, 1)) = 0.12
+        _SunAlbedo ("How much sunlight the soot gives back", Range(0, 1)) = 0.18
+        _SkyAlbedo ("How much skylight the soot gives back", Range(0, 1)) = 0.075
         _FogAmount ("How much of the air's haze it takes", Range(0, 1)) = 0.42
         _GlowCol ("The lava's light on the smoke over the crater", Color) = (0.95, 0.34, 0.10, 1)
     }
@@ -175,7 +175,7 @@ Shader "Ooda/VolcanoSmoke"
                 float2 hit = HitBox(ro - drift, rd, _CloudShadowMin.xyz, _CloudShadowSize.xyz);
                 float t0 = max(hit.x, 0.0), t1 = min(hit.y, tSmoke);
                 if (t1 <= t0) return 1.0;
-                const int Steps = 40;
+                const int Steps = 96;   // (fewer show as dots along the edge of a cloud)
                 float dt = (t1 - t0) / Steps, tau = 0.0;
                 for (int k = 0; k < Steps && tau < 5.0; k++)
                 {
