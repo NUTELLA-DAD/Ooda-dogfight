@@ -23,6 +23,8 @@ namespace Ooda.Turn
         public bool showArrow = false;
         [Tooltip("How far (as a share of the stick picture's height) a drag moves the stick from centre to full over.")]
         public float stickDragSpan = 0.5f;
+        /// <summary>How fast the keys and the gamepad move the stick: share of full travel per second (the ring is at 0.8).</summary>
+        const float KeyStickPerSec = 0.8f;
         public Color rocketFlame = new Color(1f, 0.55f, 0.1f, 0.95f);
         public Color targetBracket = new Color(1f, 0.35f, 0.3f, 0.9f);
 

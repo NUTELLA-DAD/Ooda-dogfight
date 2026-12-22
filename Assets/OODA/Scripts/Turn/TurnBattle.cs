@@ -1143,8 +1143,12 @@ namespace Ooda.Turn
             }
             if (move.sqrMagnitude > 0.01f)
             {
-                double rate = 45 * Math.PI / 180 * dt;
-                SetAim(plan.aim + env.up * (move.y * rate) + env.right * (move.x * rate));
+                // Moved as the stick is (up = back, right = right), so a held pull runs on through the ring into the overpull
+                // band. (Nudging the arrow itself stopped a pull short once it passed 90 degrees: adding "up" to an arrow past
+                // square to the nose swings it back toward square.)
+                Vector2 st = StickFromPlan() + move * (KeyStickPerSec * dt);
+                if (st.magnitude > 1f) st = st.normalized;
+                SetAim(AimFromStick(st));
             }
             if (Pressed(Key.X) || (pad != null && pad.leftShoulder.wasPressedThisFrame)) { if (plan.HasMarks) ClearMarks(); else { SetAim(env.fwd); if (plan.rudder != 0) { plan.rudder = 0; dirty = true; } } }
 
