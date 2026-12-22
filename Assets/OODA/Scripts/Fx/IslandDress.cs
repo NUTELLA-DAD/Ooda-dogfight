@@ -41,7 +41,7 @@ namespace Ooda.Fx
         static readonly Color32 HangarWall = C(0x9aa0a0), HangarRoof = C(0x5d6f66), TowerWall = C(0xe6e2d6), TowerGlass = C(0x3e5c6a);
 
         /// <summary>The ground under a point: the Alps' terrain inside their square, else the lands round them.</summary>
-        static float GroundY(float x, float z)
+        internal static float GroundY(float x, float z)
         {
             if (Eastland.InAlps(x, z))
             {

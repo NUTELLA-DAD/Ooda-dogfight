@@ -15,14 +15,16 @@ namespace Ooda.Turn.Core
         /// <summary>The castle's crag on the map, metres (x east, z north): Horseshoe raises it.</summary>
         public const double X = Horseshoe.CastleX, Z = Horseshoe.CastleZ;
         /// <summary>How tall the castle stands over the rock it is built on (its keep's roof), m.</summary>
-        public const double TallM = 42;
+        public const double TallM = 42 * Scale;
+        /// <summary>How many times the size of its drawing (Fx/CastleShape) the castle stands, so that it can be seen from the lagoon.</summary>
+        public const double Scale = 1.8;
         /// <summary>How high over the castle's roof the bombers cross it, m.</summary>
         public const double CrossM = 380;
         /// <summary>
-        /// How near the castle's middle a bomb must land to hit it, ft: its curtain wall stands about 46 m out, and a
-        /// 500 lb bomb's blast reaches some 30 m past where it lands (the vic's wing bombers fly 220 ft out to each side).
+        /// How near the castle's middle a bomb must land to hit it, ft: its curtain wall stands about 83 m out, and a
+        /// 500 lb bomb's blast reaches some 15 to 30 m past where it lands (the vic's wing bombers fly 220 ft out to each side).
         /// </summary>
-        public const double BombHitFt = 260;
+        public const double BombHitFt = 330;
         /// <summary>How far past the castle each track runs on after the drop, m.</summary>
         public const double PastM = 3000;
         /// <summary>The bombers' clearance over the ground anywhere within CorridorM of a track, m.</summary>

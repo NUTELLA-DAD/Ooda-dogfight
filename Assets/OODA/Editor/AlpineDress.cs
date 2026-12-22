@@ -33,6 +33,10 @@ namespace Ooda.EditorTools
             float farmW = Step(0.22f, 0.72f, s) * (1 - Step(7, 13, slope)) * (1 - Step(320, 480, y)) * (1 - forestW) * (1 - rockW) * (1 - snowW);
             if (RiverNear(x, z)) farmW = 0;
             farmW *= Step(0f, 150f, (float)City.BoundaryM(x, z));
+            float inland = (float)Horseshoe.InlandM(x, z);
+            farmW *= Step(60f, 160f, inland);
+            // the patchwork gives way to plain meadow before the terrain's edge (the land past it has none), along a wandering line
+            farmW *= Step(250f, 900f, 10000f - Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) + 900f * (Mathf.PerlinNoise(x * 0.0011f + 7, z * 0.0011f + 3) - 0.5f));
             int patch = FieldPatch(x, z, out _);
             float meadowW = Mathf.Max(0, 1 - snowW - rockW - forestW - farmW);
             float ashW = (float)Horseshoe.AshAt(x, z);
@@ -44,6 +48,10 @@ namespace Ooda.EditorTools
             w[5] = patch == 2 ? farmW : 0;
             w[6] = ashW;
             w[7] = patch == 4 ? farmW : 0;
+            // low ground back from the beach is pasture, which the shader keeps green: the city and the lagoon's shore stand
+            // on land only a few metres up, and it would all be sand
+            float low = (1 - Step(14f, 24f, y)) * Step(90f, 200f, inland) * w[0];
+            w[0] -= low; w[5] += low;
         }
 
         /// <summary>The slope where bare rock starts (it is all rock 7 degrees steeper); lets pine blankets hug valley shoulders while sheer cliffs stay bare rock.</summary>

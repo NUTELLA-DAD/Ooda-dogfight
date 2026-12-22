@@ -42,11 +42,12 @@ namespace Ooda.EditorTools
             Shot(cam, rt, dir, "b_volcano", new Vector3(4500, 1500, -2500), new Vector3(8000, 1500, 8000));
             Shot(cam, rt, dir, "b2_crater", new Vector3(9600, 4300, 5600), new Vector3(8000, 3200, 8000));
             Shot(cam, rt, dir, "b3_lava_mouth", new Vector3(7400, 260, 700), new Vector3(8600, 500, 4200));
-            Shot(cam, rt, dir, "c_canyon_run", new Vector3(20100, 520, -2600), new Vector3(20600, 420, 900));
+            Shot(cam, rt, dir, "c_canyon_run", new Vector3(20560, 190, -2500), new Vector3(19950, 170, -900));
             Shot(cam, rt, dir, "c2_canyon_mouth", new Vector3(12500, 420, -7600), new Vector3(17500, 150, -6300));
             Shot(cam, rt, dir, "c3_canyon_to_castle", new Vector3(18300, 1500, 4300), new Vector3(11600, 1650, 6600));
-            Shot(cam, rt, dir, "d_castle", new Vector3(12500, 1950, 5900), new Vector3(11600, 1770, 6600));
+            Shot(cam, rt, dir, "d_castle", new Vector3(12080, 1900, 6240), new Vector3(11600, 1780, 6600));
             Shot(cam, rt, dir, "d2_castle_and_volcano", new Vector3(13800, 2300, 4300), new Vector3(10200, 2000, 7000));
+            Shot(cam, rt, dir, "d3_castle_from_the_canyon", new Vector3(14100, 800, 6260), new Vector3(11600, 1650, 6600));
             Shot(cam, rt, dir, "e_city_from_the_lagoon", new Vector3(5600, 900, -3600), new Vector3(-2500, 500, -500));
             Shot(cam, rt, dir, "e2_city_under_the_peaks", new Vector3(900, 1100, -6900), new Vector3(-3800, 700, 600));
             Shot(cam, rt, dir, "e3_city_edge", new Vector3(-3300, 900, -3900), new Vector3(-5200, 700, -1200));
@@ -69,7 +70,7 @@ namespace Ooda.EditorTools
             Shot(cam, rt, dir, "p_harbour_bridge", new Vector3(2300, 160, -6500), new Vector3(700, 60, -7200));
             Shot(cam, rt, dir, "q_rock_arch", new Vector3(-12650, 60, 700), new Vector3(-12650, 55, 1650));
             Shot(cam, rt, dir, "r_fleet", new Vector3(7300, 260, -2300), new Vector3(8900, 10, -700));
-            Shot(cam, rt, dir, "s_city_balloons", new Vector3(-3900, 700, 2900), new Vector3(-2600, 400, -1500));
+            Shot(cam, rt, dir, "s_city_balloons", new Vector3(-1700, 620, 2900), new Vector3(-1700, 330, -1200));
 
             cam.targetTexture = null;
             Object.DestroyImmediate(camGo);

@@ -219,7 +219,8 @@ Shader "Ooda/ToonTerrain"
 
                 // Sun-warmed storybook sandy shores: wet shoreline strip -> warm golden-ochre beach sand
                 half beachAlt = (1.0 - smoothstep(2.6, 13.5 + (sn - 0.5) * 6.0, i.positionWS.y)) * smoothstep(-6.0, 0.4, i.positionWS.y);
-                half beachMask = beachAlt * smoothstep(0.68, 0.86, Nw.y) * (1.0 - rockMask * 0.72) * _ToonGhibli * (1.0 - ash);
+                half beachMask = beachAlt * smoothstep(0.68, 0.86, Nw.y) * (1.0 - rockMask * 0.72) * _ToonGhibli * (1.0 - ash)
+                               * (1.0 - saturate(w1.x + w1.y + w1.w));      // (low fields and pasture are green to the beach's edge)
                 half wetShore = (1.0 - smoothstep(0.5, 2.7 + (sn - 0.5) * 1.1, i.positionWS.y)) * smoothstep(-2.0, 0.2, i.positionWS.y) * beachMask;
                 half3 drySand = lerp(half3(0.68, 0.56, 0.36), half3(0.78, 0.66, 0.44), smoothstep(0.35, 0.65, det.a));
                 half3 wetSand = drySand * half3(0.64, 0.58, 0.48);

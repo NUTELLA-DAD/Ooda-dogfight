@@ -24,13 +24,13 @@ namespace Ooda.Turn.Core
         /// <summary>The volcano: its middle, how far out its foot is, its rim's height, and its crater.</summary>
         public const double VolcanoX = 8000, VolcanoZ = 8000, VolcanoRadiusM = 4800, VolcanoTopM = 3400, CraterRadiusM = 380, LavaLakeM = 3200;
         /// <summary>The castle's crag: where it is, how high its top is and how far out its foot.</summary>
-        public const double CastleX = 11600, CastleZ = 6600, CastleTopM = 1750, CastleCragM = 1000;
+        public const double CastleX = 11600, CastleZ = 6600, CastleTopM = 1750, CastleCragM = 1000, CastleFlatM = 125;
         /// <summary>The city's middle, how far it reaches east and north of it, and the height of its streets.</summary>
         public const double CityX = -1700, CityZ = -1600, CityHalfX = 3050, CityHalfZ = 4200, CityStreetM = 4;
         /// <summary>Half the canyon's floor, how far its walls take to rise, and how high its rims stand over the floor.</summary>
         public const double CanyonHalfFloorM = 95, CanyonWallM = 130, CanyonDeepM = 430;
         /// <summary>Half the width of a river, and of the lava's glowing stream.</summary>
-        public const double RiverHalfM = 45, LavaHalfM = 55;
+        public const double RiverHalfM = 45, LavaHalfM = 80;
 
         // ---------- the kinds of country ----------
 
@@ -176,7 +176,7 @@ namespace Ooda.Turn.Core
         }, new double[] { -6, 4, 10, 20, 35, 60, 100, 180, 320, 520, 800 });
 
         /// <summary>The lava, from the crater's south lip to the lagoon.</summary>
-        static readonly Line Lava = new Line(new double[] { 8000, 7850, 8250, 7000, 8900, 6200, 8300, 5000, 8900, 3900, 8700, 2900 }, new double[] { 0, 0 });
+        static readonly Line Lava = new Line(new double[] { 8000, 7850, 8120, 7100, 8450, 6300, 8420, 5500, 8250, 4700, 8380, 3800, 8750, 2800 }, new double[] { 0, 0 });
 
         /// <summary>The islets: middle, half axes, and how high they stand.</summary>
         static readonly (double x, double z, double rx, double rz, double topM)[] Islets =
@@ -265,13 +265,14 @@ namespace Ooda.Turn.Core
             return Math.Sqrt(ex * ex + ez * ez) + 0.35 * (N(x, z, 520, 10) - 0.5);
         }
 
-        /// <summary>How much of the ground is the volcano's own black rock and ash, 0 to 1: its cone, and the land round the lava.
+        /// <summary>How much of the ground is the volcano's own black rock and ash, 0 to 1: its cone, the castle's crag, and the land round the lava.
         /// Both terrains (the Alps' and Eastland's) colour the volcano by this, so it is one mountain across their seam.</summary>
         public static double AshAt(double x, double z)
         {
             double dx = x - VolcanoX, dz = z - VolcanoZ, r = Math.Sqrt(dx * dx + dz * dz);
             if (r > VolcanoRadiusM + 1500) return 0;
-            double cone = Smooth(4300, 3000, r + 1200 * (N(x, z, 620, 22) - 0.5));
+            double wander = 1200 * (N(x, z, 620, 22) - 0.5), cx = x - CastleX, cz = z - CastleZ;
+            double cone = Math.Max(Smooth(4300, 3000, r + wander), Smooth(1150, 700, Math.Sqrt(cx * cx + cz * cz) + 0.5 * wander));
             return Math.Max(cone, Smooth(1100, 450, LavaDistanceM(x, z) + 500 * (N(x, z, 600, 8) - 0.5)));
         }
 
@@ -351,7 +352,7 @@ namespace Ooda.Turn.Core
             double cx = x - CastleX, cz = z - CastleZ, c = Math.Sqrt(cx * cx + cz * cz);
             if (c < CastleCragM)
             {
-                double crag = CastleTopM * (c < 90 ? 1 : 1 - 0.72 * Math.Pow((c - 90) / (CastleCragM - 90), 0.8) * (0.85 + 0.3 * fine));
+                double crag = CastleTopM * (c < CastleFlatM ? 1 : 1 - 0.72 * Math.Pow((c - CastleFlatM) / (CastleCragM - CastleFlatM), 0.8) * (0.85 + 0.3 * fine));
                 double hold = Smooth(CastleCragM, CastleCragM * 0.6, c);
                 h = Math.Max(h * (1 - hold) + Math.Min(h, crag) * hold, crag * Smooth(CastleCragM, CastleCragM * 0.75, c));
             }

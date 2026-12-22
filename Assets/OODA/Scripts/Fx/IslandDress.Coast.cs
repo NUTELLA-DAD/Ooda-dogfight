@@ -187,7 +187,8 @@ namespace Ooda.Fx
         }
 
         /// <summary>The lava's stream from the crater's lip down to the lagoon, along the bed the land has for it
-        /// (Horseshoe.LavaLine): a glowing channel that widens on its way, with rafts of dark crust on it, between black banks.
+        /// (Horseshoe.LavaLine): a glowing channel that widens on its way and spreads where it meets the water, between black banks.
+        /// The crust that floats on it is the shader's (ToonLandModel paints it on lava-coloured ground).
         /// It lies on the ground as it is, both terrains', so it follows every step of the slope.</summary>
         static void LavaStream(EastlandScape.Part p)
         {
@@ -204,7 +205,7 @@ namespace Ooda.Fx
                 {
                     Vector2 q = Vector2.Lerp(a, b, s / (float)n), dir = (b - a).normalized, side = new Vector2(dir.y, -dir.x);
                     if (GroundY(q.x, q.y) < -8f) return;          // it has met the lagoon
-                    float down = step / 420f, core = (float)Horseshoe.LavaHalfM * Mathf.Lerp(0.6f, 1.15f, down) * (0.85f + 0.3f * (float)Eastland.Noise(step * 0.09, 4.2)), half = core * 1.5f;
+                    float down = step / 400f, core = (float)Horseshoe.LavaHalfM * Mathf.Lerp(0.55f, 1.05f, down) * (1f + 1.1f * Mathf.InverseLerp(0.86f, 1.05f, down)) * (0.85f + 0.3f * (float)Eastland.Noise(step * 0.09, 4.2)), half = core * 1.5f;
                     Vector2 L = q - side * half, R = q + side * half, CL = q - side * core, CR = q + side * core;
                     if (any)
                     {
@@ -216,10 +217,9 @@ namespace Ooda.Fx
                         for (int c = 0; c < 4; c++)
                         {
                             float u0 = c / 4f, u1 = (c + 1) / 4f;
-                            bool raft = Eastland.Hash(step / 2 * 7 + c, 311) < 0.10f + 0.16f * down;
                             p.Quad(On(Vector2.Lerp(pCL, pCR, u0), lift + 0.4f), On(Vector2.Lerp(pCL, pCR, u1), lift + 0.4f),
                                    On(Vector2.Lerp(CL, CR, u1), lift + 0.4f), On(Vector2.Lerp(CL, CR, u0), lift + 0.4f), Vector3.up,
-                                   raft ? LavaCrust : c == 1 || c == 2 ? LavaHot : LavaRed);
+                                   c == 1 || c == 2 ? LavaHot : LavaRed);
                         }
                     }
                     pL = L; pR = R; pCL = CL; pCR = CR; last = q; any = true;
@@ -227,7 +227,7 @@ namespace Ooda.Fx
             }
         }
 
-        /// <summary>Billowing Ghibli volcanic smoke & steam plume rising from the volcano's crater on Ooda/ToonCloud.</summary>
+        /// <summary>The smoke rising from the volcano's crater on Ooda/ToonCloud.</summary>
         void BuildVolcanoPlume()
         {
             var sh = Shader.Find("Ooda/ToonCloud");
@@ -235,14 +235,6 @@ namespace Ooda.Fx
             plumeMat = new Material(sh) { name = "Volcano Plume" };
             plumeMat.SetFloat("_Still", 1f);
             plumeMat.SetFloat("_NearFill", 1.1f);
-            // warm volcanic ivory-ash lit side with deep slate-violet shadow bellies (harmonizes with ToonSky clouds)
-            plumeMat.SetColor("_Lit", new Color(0.95f, 0.90f, 0.84f, 1f));
-            plumeMat.SetColor("_Mid", new Color(0.75f, 0.72f, 0.74f, 1f));
-            plumeMat.SetColor("_Shade", new Color(0.50f, 0.50f, 0.58f, 1f));
-            plumeMat.SetColor("_StormLit", new Color(0.86f, 0.78f, 0.74f, 1f));
-            plumeMat.SetColor("_StormMid", new Color(0.62f, 0.59f, 0.64f, 1f));
-            plumeMat.SetColor("_StormShade", new Color(0.39f, 0.39f, 0.47f, 1f));
-
             const float S = 2.4f;   // the plume's size to the volcano's
             Vector3 crater = new Vector3((float)Island.VolcanoX, (float)Island.VolcanoTopM - 120f, (float)Island.VolcanoZ);
             float baseY = crater.y - 35f * S, topY = crater.y + 620f * S;
@@ -311,6 +303,15 @@ namespace Ooda.Fx
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = plumeMat;
+            // dark ash smoke, not cloud: warm grey where the sun is on it, slate below. The cloud shader takes its colours from
+            // the sky's own set (ToonSky), so the plume carries a set of its own (every kind of puff the same).
+            bool lin = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            Vector4[] Four(int rgb) { var c = EastlandScape.Hex(rgb); Vector4 v = lin ? c.linear : c; return new[] { v, v, v, v }; }
+            var smoke = new MaterialPropertyBlock();
+            smoke.SetVectorArray("_KindLit", Four(0x9c8f8e));
+            smoke.SetVectorArray("_KindShade", Four(0x655d69));
+            smoke.SetVectorArray("_KindBelly", Four(0x413a48));
+            mr.SetPropertyBlock(smoke);
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
             mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;

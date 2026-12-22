@@ -79,8 +79,8 @@ namespace Ooda.EditorTools
 
             // 6. Red Canyon vertical dogfighting slot: blazing Zion/Navajo terracotta walls + warm canyon bounce!
             Shot(cam, rt, dir, "06_red_canyon_vertical",
-                new Vector3(20300f, 260f, -2700f),
-                new Vector3(20500f, 260f, 200f));
+                new Vector3(20560f, 190f, -2500f),
+                new Vector3(19950f, 170f, -900f));
 
             // 7. The volcano from over the lagoon: the cone, the lava running down it, its smoke.
             Shot(cam, rt, dir, "07_volcano_vertical",

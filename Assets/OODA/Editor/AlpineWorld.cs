@@ -775,7 +775,7 @@ namespace Ooda.EditorTools
             var mb = new MeshBuilder(4);           // 0 steel, 1 wood, 2 roof, 3 the car
             // where to try (a leg of the main line and how far along it), in order: clear of the gorge and the railway's crossing,
             // and the first one between the Valley Run's start and the Bf 109s ahead of it
-            var spots = new[] { (11, 0.45f), (8, 0.60f), (9, 0.30f), (11, 0.75f), (8, 0.25f), (9, 0.55f) };   // the valley: not leg 10, where the viaduct crosses
+            var spots = new[] { (11, 0.45f), (8, 0.60f), (9, 0.30f), (11, 0.75f), (8, 0.25f), (9, 0.55f), (10, 0.80f), (9, 0.80f), (8, 0.85f) };
             int made = 0;
             foreach (var (s, u0) in spots)
             {
@@ -795,7 +795,7 @@ namespace Ooda.EditorTools
                 {
                     float side = e == 0 ? -1f : 1f;
                     ok = false;
-                    for (float d = 60f; d < 900f; d += 4f)
+                    for (float d = 60f; d < 1500f; d += 4f)
                     {
                         Vector2 q = c + across * side * d;
                         float g = SampleArr(h, q.x, q.y);
@@ -819,7 +819,7 @@ namespace Ooda.EditorTools
                     return pts;
                 }
                 var ropes = new[] { Rope(-3f), Rope(3f) };
-                bool clear = span < 1600f;
+                bool clear = span < 2600f;
                 foreach (var r in ropes)
                     for (int k = 0; k < segs && clear; k++)
                         clear = ClearOfRoute(r[k], r[k + 1], WireThick / 2 + 8f)             // the car hangs 8 m under them

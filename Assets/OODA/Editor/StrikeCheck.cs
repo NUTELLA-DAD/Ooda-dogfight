@@ -173,7 +173,7 @@ namespace Ooda.EditorTools
             Shot("strike_factory", factory + new Vector3(250, 160, -330), factory);
             Shot("strike_runway", rs + new Vector3(-220, 90, -260), Vector3.Lerp(rs, re, 0.5f));
             Shot("strike_from_south", factory + new Vector3(0, 900, -9000), factory);
-            for (int k = 0; k < radars.Length; k++) Shot($"strike_radar{k}", radars[k] + new Vector3(60, 25, -80), radars[k] + Vector3.down * 10);
+            for (int k = 0; k < radars.Length; k++) Shot($"strike_radar{k}", radars[k] + new Vector3(90, 140, -160), radars[k] + Vector3.down * 10);
             cam.targetTexture = null;
             Object.DestroyImmediate(camGo);
             Debug.Log($"OODA strike: shots saved to {dir}.");

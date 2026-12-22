@@ -32,10 +32,10 @@ namespace Ooda.EditorTools
                     mb.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.Invoke(mb, null);
             var battle = (Battle)typeof(TurnBattle).GetField("battle", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(tb);
 
-            // the long stone viaduct across the main valley above the village (it crosses at about z = 300)
+            // the long stone viaduct across the main valley above the village (it crosses at about (-1880, 6085))
             var mark = Object.FindObjectsByType<Transform>(FindObjectsSortMode.None)
                 .Where(t => t.name.StartsWith("Bridge ") && t.name.EndsWith(" centre"))
-                .OrderBy(t => Vector2.Distance(new Vector2(t.position.x, t.position.z), new Vector2(0, 300))).First();
+                .OrderBy(t => Vector2.Distance(new Vector2(t.position.x, t.position.z), new Vector2(-1880, 6085))).First();
             Vector3 deck = mark.position;   // the rail top, over the middle of the bridge
             Debug.Log($"OODA check: target {mark.parent.name}, rail top at ({deck.x:F0}, {deck.y:F0}, {deck.z:F0}).");
 

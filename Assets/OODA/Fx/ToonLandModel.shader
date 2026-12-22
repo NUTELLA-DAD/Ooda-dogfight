@@ -130,7 +130,13 @@ Shader "Ooda/ToonLandModel"
                     half steep = 1 - smoothstep(0.76, 0.93, N.y);
                     half grey = 1 - saturate((hi - lo) * 9);                             // ash, volcanic basalt, sea stacks
                     half rock = saturate(max(steep, grey) * (1 - green));
-                    half sand = (1 - green) * (1 - rock) * (1 - lavaMask);
+                    // the volcano's basalt (the only ground that is dark and bluer than it is green): painted exactly as
+                    // ToonTerrain paints its ash layer, because the volcano is half on each and the join must not show
+                    half basalt = ground * (1 - lavaMask) * saturate((i.color.b - i.color.g - 0.02) * 34) * (1 - smoothstep(0.36, 0.46, hi));
+                    half sand = (1 - green) * (1 - rock) * (1 - lavaMask) * (1 - basalt);
+                    half basaltCliff = 0;
+                    half3 basaltTurn = 0;
+                    float metresPx = max(length(ddx(p)), length(ddy(p)));     // (taken here: no gradients inside a branch)
 
                     if (_ToonGhibli > 0.5)
                     {
@@ -193,6 +199,18 @@ Shader "Ooda/ToonLandModel"
                         vc *= lerp(1, 0.86, stone * step(course, 0.1));
                     }
 
+                    if (basalt > 0.01 && _ToonGhibli > 0.5)
+                    {
+                        float wobble = (LandNoise2(p.xz / 160.0) - 0.5) * 0.14 + (detMacro.r - 0.5) * 0.08;
+                        float zone = (LandNoise2(p.xz / 340.0) - 0.5) * 220.0 + (LandNoise2(p.xz / 130.0) - 0.5) * 90.0;
+                        float bias = smoothstep(680.0, 1800.0, p.y + zone * 0.45) * 0.16;
+                        basaltCliff = smoothstep(0.77 + bias, 0.57 + bias, N.y + wobble);
+                        half basaltTone;
+                        half3 block = StoryRock(p, metresPx, smoothstep(0.24, 0.76, det.r), basaltTurn, basaltTone);
+                        half3 black = lerp(half3(0.265, 0.242, 0.282), dot(block, 0.333) * half3(0.44, 0.38, 0.46), basaltCliff);
+                        vc = lerp(vc, black, basalt);
+                    }
+
                     // Stylized faceted normal perturbation (softer than photoreal noise so cel shadows stay graphic & crisp!)
                     half3 Nlit = N;
                     half ao = 1.0;
@@ -200,12 +218,14 @@ Shader "Ooda/ToonLandModel"
                     half roughness = 0.85;
                     if (_ToonGhibli > 0.5 && _TerrainDetailReady > 0.5)
                     {
-                        float rockStr = saturate(rock * 0.55 + red * steep * 0.48 + stone * 0.22) * max(ground, stone);
+                        float rockStr = saturate(rock * 0.55 + red * steep * 0.48 + stone * 0.22) * max(ground, stone) * (1 - basalt * 0.7);
                         float sandStr = sand * ground * 0.28;
                         float grassStr = green * ground * 0.12;
                         float3 nOff = (rockNMacro * 0.58 * macroVis + rockNFine * 0.36 * fineVis) * rockStr
-                                    + (softNMacro * 0.45 * macroVis + softNFine * 0.38 * fineVis) * (sandStr + grassStr);
+                                    + (softNMacro * 0.45 * macroVis + softNFine * 0.38 * fineVis) * (sandStr + grassStr)
+                                    + basaltTurn * (basalt * basaltCliff);
                         Nlit = normalize(N + nOff);
+                        vc *= lerp(1.0, StoryPlane(Nlit, GetMainLight().direction), basalt * basaltCliff);
                         ao = lerp(1.0, saturate(0.72 + det.r * 0.36), rockStr * 0.72);
                         half wetCoast = (1.0 - smoothstep(0.4, 2.4, p.y)) * smoothstep(-1.5, 0.1, p.y) * ground * (1.0 - steep);
                         specStrength = max(wetCoast * 0.40, max(sand * ground * 0.06, grey * ground * 0.06));
@@ -224,8 +244,15 @@ Shader "Ooda/ToonLandModel"
                     // Glowing molten lava inside Volcano Isle's caldera stays vividly emissive even in shadow/twilight!
                     if (lavaMask > 0.02)
                     {
-                        float pulse = 0.82 + 0.36 * sin(_Time.y * 1.6 + det.r * 6.2832);
-                        half3 magma = lerp(half3(1.25, 0.32, 0.05), half3(1.95, 0.98, 0.22), smoothstep(0.28, 0.82, det.r)) * pulse;
+                        float pulse = 0.88 + 0.20 * sin(_Time.y * 1.3 + det.r * 6.2832);
+                        // brightest along the middle of the stream (its vertices are yellower there), with plates of dark
+                        // crust floating on it, glowing cracks between them, more of them toward the edges
+                        half mid = saturate((i.color.g - 0.52) * 5.6);
+                        float2 lp = p.xz + (float2(LandNoise2(p.xz / 60.0), LandNoise2(p.xz / 60.0 + 7.3)) - 0.5) * 50.0;
+                        float plates = LandNoise2(lp / 42.0) * 0.65 + LandNoise2(lp / 17.0 + 3.1) * 0.35;
+                        half3 magma = lerp(half3(1.15, 0.24, 0.03), half3(1.95, 0.98, 0.20), smoothstep(0.30, 0.62, plates * 0.6 + mid * 0.4)) * pulse;
+                        half crust = smoothstep(0.60, 0.66, plates + (1 - mid) * 0.05);
+                        magma = lerp(magma, half3(0.16, 0.05, 0.04), crust * 0.85);
                         vlit = lerp(vlit, magma, lavaMask * 0.92);
                     }
                     if (AnyIsNaN(vlit) || AnyIsInf(vlit)) vlit = vc * 0.6;

@@ -47,12 +47,8 @@ namespace Ooda.Fx
             foreach (var m in meshes) if (m != null) Destroy(m);
         }
 
-        /// <summary>The ground at a point (m): the Alps' terrain (just under the mountain models' faces there).</summary>
-        static float GroundY(float x, float z)
-        {
-            var t = Terrain.activeTerrain;
-            return t != null ? t.SampleHeight(new Vector3(x, 0, z)) + t.transform.position.y : 0f;
-        }
+        /// <summary>The ground at a point (m): the crag is in the east lands, just past the Alps' terrain.</summary>
+        static float GroundY(float x, float z) => IslandDress.GroundY(x, z);
 
         static Material MakeMaterial()
         {
@@ -70,23 +66,24 @@ namespace Ooda.Fx
         {
             mat = MakeMaterial();
             float x = (float)Castle.X, z = (float)Castle.Z;
-            // the floor: over the highest ground under the courtyard, so no rock pokes through it (the mountain model's face
-            // is about 6 m over the terrain there); the crag reaches down past the lowest ground round it
+            // the floor: over the highest ground under the courtyard, so no rock pokes through it (a few metres to spare); the crag reaches down past the lowest ground round it
+            const float Big = (float)Castle.Scale;
             float hi = float.MinValue, lo = float.MaxValue;
             for (int a = 0; a < 360; a += 20)
-                for (float r = 0; r <= 60f; r += 15f)
+                for (float r = 0; r <= 60f * Big; r += 15f)
                 {
                     float g = GroundY(x + r * Mathf.Cos(a * Mathf.Deg2Rad), z + r * Mathf.Sin(a * Mathf.Deg2Rad));
-                    if (r <= 46f) hi = Mathf.Max(hi, g);
+                    if (r <= 46f * Big) hi = Mathf.Max(hi, g);
                     lo = Mathf.Min(lo, g);
                 }
-            Floor = new Vector3(x, hi + 7f, z);
+            Floor = new Vector3(x, hi + 3f, z);
             transform.position = Floor;
+            transform.localScale = Vector3.one * Big;
             // the hall and the gate look east-south-east, down onto the main valley
             transform.rotation = Quaternion.Euler(0, 110f, 0);
 
             var part = new EastlandScape.Part();
-            CastleShape.Build(part, Floor.y - lo + 25f, poles);
+            CastleShape.Build(part, (Floor.y - lo + 25f) / Big, poles);
             Add("Castle", part, true);
 
             int layer = LayerMask.NameToLayer("Obstacles");

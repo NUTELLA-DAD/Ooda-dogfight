@@ -122,6 +122,9 @@ namespace Ooda.Fx
                               : Color.Lerp(RedRockPale, RedRock, patch * 0.55f + detail * 0.25f);
             Color ash = Color.Lerp(Ash, Basalt, Mathf.Clamp01(0.25f + macro * 0.5f + Mathf.InverseLerp(0.95f, 0.62f, n.y) * 0.5f));
 
+            // (the Alps' terrain has grass, not ash, outside the volcano's own ground: the same here at the seam, ash further east)
+            ash = Color.Lerp(meadow, ash, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(10000f, 12000f, (float)x)));
+
             Color c = Color.Lerp(Woods, WoodsDark, patch) * Share(Horseshoe.Pine) + meadow * (Share(Horseshoe.Meadow) + Share(Horseshoe.Alpine))
                     + Color.Lerp(meadow, crop, 0.7f) * Share(Horseshoe.Farm) + ash * Share(Horseshoe.Ash) + red * Share(Horseshoe.Mesa)
                     + sand * Share(Horseshoe.Desert) + scrub * Share(Horseshoe.Scrub);
@@ -137,7 +140,7 @@ namespace Ooda.Fx
             // the volcano's black flanks, rusty and sulphur-stained at the rim, and the lava itself
             c = Color.Lerp(c, Color.Lerp(Basalt, Hex(0x302c3a), Mathf.InverseLerp(0.95f, 0.6f, n.y)), cone);
             float rimBand = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(1300f, 500f, (float)vr));
-            c = Color.Lerp(c, Color.Lerp(Hex(0x9a4828), SulfurRim, detail * 0.6f), rimBand * 0.5f);
+            c = Color.Lerp(c, Color.Lerp(Hex(0x9a4828), SulfurRim, detail * 0.6f), rimBand * 0.35f);
             float glow = Mathf.InverseLerp((float)Horseshoe.LavaHalfM * 1.7f, (float)Horseshoe.LavaHalfM * 0.7f, (float)Horseshoe.LavaDistanceM(x, z));
             if (Island.InCrater(x, z)) glow = 1;
             if (h > -2f) c = Color.Lerp(c, Color.Lerp(Lava, Hex(0xffd054), detail * 0.6f), glow);
@@ -149,7 +152,7 @@ namespace Ooda.Fx
                 if (h < 4.2f) c = Color.Lerp(Shore, c, Mathf.InverseLerp(1.4f, 4.2f, h));
                 if (h < 0.3f) c = Color.Lerp(Shore, SeaBed * 0.86f, Mathf.InverseLerp(0.3f, -30f, h));
             }
-            if (cliff && Share(Horseshoe.Mesa) > 0.55f && h > 14f) return Stone(c);     // the mesas' cliffs are cut in courses
+            if (cliff && Share(Horseshoe.Mesa) > 0.55f && h > 14f && cone < 0.5f) return Stone(c);     // the mesas' cliffs are cut in courses
             return city ? Plain(c) : Land(c);
         }
 
