@@ -10,6 +10,7 @@
 
 #include "LandNoise.hlsl"
 #include "ToonAtmosphere.hlsl"
+#include "ToonCloudShadow.hlsl"
 
 TEXTURE2D(_TerrainDetailTex); SAMPLER(sampler_TerrainDetailTex);
 TEXTURE2D(_TerrainNormTex);   SAMPLER(sampler_TerrainNormTex);
@@ -79,7 +80,8 @@ half3 ToonLandLightEx(half3 base, float3 positionWS, half3 N, half ao, half spec
 
     // ---- Crisp 3-band storybook toon cel-shading (warm sunlit planes snapping cleanly into luminous cobalt-periwinkle shadows) ----
     // Step 1: crisp cel shadow terminator with real cast-shadow cutoff
-    half castShad = smoothstep(0.30, 0.68, shadow);
+    // (a cloud takes most of the sun but not all of it, so land under one is cooler and quieter, not in the dark)
+    half castShad = smoothstep(0.30, 0.68, shadow) * ToonCloudShadow(positionWS, sun.direction);
     half litBand  = smoothstep(0.02, 0.13, ndl) * castShad;
     // Step 2: bright sun-facing crown highlight band for chiseled peaks, ridges, and rolling hilltops
     half crownBand = smoothstep(0.54, 0.72, ndl) * castShad;
@@ -92,7 +94,8 @@ half3 ToonLandLightEx(half3 base, float3 positionWS, half3 N, half ao, half spec
     half sunLuma = saturate(dot(sun.color, half3(0.30, 0.55, 0.15)));
     half3 skyRef = max(sh, half3(0.32, 0.46, 0.78) * max(sunLuma, 0.35)) * max(_Ambient, 0.72);
     half3 shadeTint = lerp(half3(0.42, 0.54, 0.88), half3(0.58, 0.72, 0.98), skyUp * 0.58);
-    half3 minCobalt = half3(0.18, 0.25, 0.48) * max(sunLuma, 0.22);
+    // (light enough that a shaded cliff is a soft blue-grey, as in the concept art, and not navy)
+    half3 minCobalt = half3(0.43, 0.48, 0.65) * max(sunLuma, 0.16);
     half3 shadowLight = max(skyRef * shadeTint, minCobalt) * lerp(0.76, 1.0, ao);
 
     // Balanced warm storybook sunlight (preserves saturated apricot desert sand and lush spring-emerald meadows without neon clipping)

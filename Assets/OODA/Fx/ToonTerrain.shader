@@ -179,26 +179,20 @@ Shader "Ooda/ToonTerrain"
                 half screeSlope = smoothstep(0.84, 0.68, Nw.y + cliffWobble * 0.5) * (1.0 - rockMask * 0.65)
                                 * smoothstep(480.0, 1020.0, i.positionWS.y + zoneWarp * 0.6);
 
-                // Storybook sunlit warm sandstone-limestone Alpine cliffs (Images 6, 7, 8): warm apricot-buff faces vs cool lavender-slate crevices!
-                float rockBroad = LandNoise2(float2(p.x * 0.68 + p.y * 0.73, i.positionWS.y * 0.95) / 360.0);
-                float rockMid   = LandNoise2(float2(p.x * 0.52 - p.y * 0.85, i.positionWS.y * 1.15) / 145.0);
-                float rockStreak = LandNoise2(float2(p.x * 0.95 - p.y * 0.31, i.positionWS.y * 0.22) / 95.0);
-                float rockTone  = saturate(rockBroad * 0.48 + rockMid * 0.28 + (det.r - 0.5) * 0.30 + (rockStreak - 0.5) * 0.14);
-                // Crisp 3-step illustrated rock tone bands (cool lavender-slate -> warm buff granite -> sun-kissed apricot sandstone)
-                half3 cliffSlate = half3(0.32, 0.35, 0.48);
-                half3 cliffMid   = half3(0.54, 0.45, 0.40);
-                half3 cliffWarm  = half3(0.74, 0.58, 0.44);
-                half3 cliffCol   = lerp(cliffSlate, cliffMid, smoothstep(0.28, 0.42, rockTone));
-                cliffCol = lerp(cliffCol, cliffWarm, smoothstep(0.56, 0.70, rockTone));
-                cliffCol *= lerp(0.84, 1.09, smoothstep(0.24, 0.76, det.r));
+                // Storybook cliffs: chiselled blocks, each a warm or cool grey (StoryRock), matching the mountain models
+                float px = max(length(ddx(i.positionWS)), length(ddy(i.positionWS)));
+                float rockMid = LandNoise2(float2(p.x * 0.52 - p.y * 0.85, i.positionWS.y * 1.15) / 145.0);
+                half3 rockTurn;
+                half rockTone;
+                half3 cliffCol = StoryRock(i.positionWS, px, smoothstep(0.24, 0.76, det.r), rockTurn, rockTone);
                 half ledgeMoss = smoothstep(0.56, 0.76, Nw.y) * (1.0 - smoothstep(680.0, 1280.0, i.positionWS.y)) * smoothstep(0.30, 0.64, det.b);
-                cliffCol = lerp(cliffCol, half3(0.18, 0.40, 0.06), ledgeMoss * 0.78);
+                cliffCol = lerp(cliffCol, StoryMeadow(p), ledgeMoss * 0.78);
 
                 if (_ToonGhibli > 0.5)
                 {
                     half3 heatherCol = lerp(half3(0.22, 0.36, 0.06), half3(0.32, 0.30, 0.08), smoothstep(0.28, 0.74, det.b));
                     base = lerp(base, heatherCol, heatherZone * (1.0 - rockMask) * smoothstep(0.26, 0.72, detMacro.b) * 0.48 * _ToonPaintOn());
-                    half3 screeCol = lerp(half3(0.42, 0.40, 0.44), half3(0.62, 0.52, 0.43), smoothstep(0.35, 0.65, det.g));
+                    half3 screeCol = lerp(StoryRockCool * 1.1, StoryRockWarm, smoothstep(0.35, 0.65, det.g));
                     base = lerp(base, screeCol, screeSlope * 0.62 * _ToonPaintOn());
                     base = lerp(base, cliffCol, rockMask * _ToonPaintOn());
                 }
@@ -239,7 +233,14 @@ Shader "Ooda/ToonTerrain"
                 half crops = (w1.x + w1.z + w1.w) * (1.0 - rockMask) * (1.0 - beachMask);
                 half grassW = (w0.x + w1.y) * (1.0 - rockMask) * (1.0 - snowMask) * (1.0 - beachMask);
                 half forestW = w0.y * (1.0 - rockMask) * (1.0 - snowMask) * (1.0 - beachMask);
-                base = PaintGround(base, i.positionWS, grassW, forestW, rockMask, snowMask, crops);
+                if (_ToonGhibli > 0.5)
+                {
+                    // the sweeps of the meadow, with a little of the layer's own colour kept; the woods' floor in the same greens, deeper
+                    half3 meadow = StoryMeadow(p) * lerp(1.0, 0.86, heatherZone);
+                    base = lerp(base, meadow, grassW * 0.85 * _ToonPaintOn());
+                    base = lerp(base, meadow * half3(0.62, 0.78, 0.80), forestW * 0.70 * _ToonPaintOn());
+                }
+                base = PaintGround(base, i.positionWS, grassW, forestW, rockMask * (1.0 - _ToonGhibli), snowMask, crops);
                 half hedge = max(PaintEdge(crops, i.positionWS, 2.6), 0.6 * max(PaintEdge(w1.x, i.positionWS, 1.3), max(PaintEdge(w1.z, i.positionWS, 1.3), PaintEdge(w1.w, i.positionWS, 1.3))));
                 half3 hedgeCol = lerp(half3(0.13, 0.27, 0.17), half3(0.16, 0.32, 0.18), _ToonGhibli);
                 base = lerp(base, hedgeCol, hedge * lerp(0.9, 0.55, _ToonGhibli) * (1 - _ToonPaintOff));
@@ -251,15 +252,17 @@ Shader "Ooda/ToonTerrain"
                 half roughness = 0.85;
                 if (_ToonGhibli > 0.5 && _TerrainDetailReady > 0.5)
                 {
-                    float rockStr = (rockMask * 0.74 + screeSlope * 0.42);
+                    float rockStr = rockMask * 0.18 + screeSlope * 0.30;
                     float softStr = (snowMask * 0.24 + beachMask * 0.22 + (grassW + forestW) * 0.18);
                     float3 nOff = (rockNMacro * 0.72 * macroVis + rockNFine * 0.60 * fineVis) * rockStr
-                                + (softNMacro * 0.52 * macroVis + softNFine * 0.50 * fineVis) * softStr;
+                                + (softNMacro * 0.52 * macroVis + softNFine * 0.50 * fineVis) * softStr
+                                + rockTurn * (rockMask * (1.0 - snowMask * 0.6));
                     Nlit = normalize(Nw + nOff);
-                    ao = lerp(1.0, saturate(0.64 + det.r * 0.44), rockMask * 0.78 + screeSlope * 0.40);
+                    ao = lerp(1.0, saturate(0.64 + det.r * 0.44), rockMask * 0.35 + screeSlope * 0.35);
                     ao *= lerp(1.0, saturate(0.80 + det.g * 0.26), (grassW + forestW) * 0.40);
                     specStrength = max(wetShore * 0.40, max(snowMask * 0.18, rockMask * 0.05));
                     roughness = lerp(0.82, 0.26, saturate(wetShore * 1.15 + snowMask * 0.45));
+                    base *= lerp(1.0, StoryPlane(Nlit, GetMainLight().direction), rockMask * (1.0 - snowMask));
                 }
 
                 half3 col = ToonLandLightEx(base, i.positionWS, Nlit, ao, specStrength, roughness);

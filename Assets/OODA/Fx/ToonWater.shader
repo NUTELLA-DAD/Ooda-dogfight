@@ -63,6 +63,7 @@ Shader "Ooda/ToonWater"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "LandNoise.hlsl"
             #include "ToonAtmosphere.hlsl"
+            #include "ToonCloudShadow.hlsl"   // (also declares _ToonTime and _ToonWind)
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -79,8 +80,6 @@ Shader "Ooda/ToonWater"
             float4 _WaterShoreBounds; // xy = minXZ, zw = 1 / sizeXZ
             float _WaterTexturesReady;
             float _WaterOpaqueOn;
-            float _ToonTime;
-            float4 _ToonWind;
             float4 _ToonSunDir;
 
             half4 _WaterShallowCol, _WaterMidCol, _WaterDeepCol, _WaterSssCol, _WaterFoamCol;
@@ -494,7 +493,7 @@ Shader "Ooda/ToonWater"
                 // ---- 5. Main Sunlight & Shadow ----
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p));
                 float3 sunDir = normalize(length(sun.direction) > 0.01 ? sun.direction : _ToonSunDir.xyz);
-                half lit = smoothstep(0.30, 0.68, sun.shadowAttenuation * sun.distanceAttenuation);
+                half lit = smoothstep(0.30, 0.68, sun.shadowAttenuation * sun.distanceAttenuation) * ToonCloudShadow(p, sunDir);
                 half sunLuma = saturate(dot(sun.color, half3(0.2126, 0.7152, 0.0722)));
                 half3 waterShade = lerp(_ShadeColor.rgb * 0.72, lerp(half3(0.36, 0.46, 0.72), skyHigh * 1.15 + 0.12, sunset), _ToonGhibli);
                 half3 directLight = lerp(waterShade, half3(1, 1, 1), lit) * lerp(0.55, 1.08, sunLuma);
@@ -511,8 +510,8 @@ Shader "Ooda/ToonWater"
                 if (!isSea && _ToonGhibli > 0.5)
                 {
                     // Luminous storybook Alpine glacier-turquoise for Chalet Lake, rivers, and reservoirs (Images 6, 7, 8)
-                    half3 glacierTurq = lerp(half3(0.14, 0.86, 0.84), half3(0.03, 0.46, 0.62), smoothstep(0.15, 0.85, d01));
-                    volumeCol = lerp(volumeCol, glacierTurq, 0.62 * (1.0 - sunset * 0.65));
+                    half3 glacierTurq = lerp(half3(0.12, 0.64, 0.72), half3(0.03, 0.42, 0.58), smoothstep(0.15, 0.85, d01));
+                    volumeCol = lerp(volumeCol, glacierTurq, 0.80 * (1.0 - sunset * 0.65));
                 }
 
                 // Velvety deep ocean troughs vs brighter sunlit upper wave swells up close, cross-fading smoothly
@@ -680,7 +679,10 @@ Shader "Ooda/ToonWater"
                     if (speed > 0.08)
                     {
                         float fast = saturate((speed - 1.05) / 1.45);
-                        float frothy = smoothstep(0.42 - 0.18 * fast, 0.78 - 0.18 * fast, foamLace * 0.82 + chopPeak * 0.28);
+                        float frothy = smoothstep(0.46 - 0.12 * fast, 0.78 - 0.12 * fast, foamLace * 0.82 + chopPeak * 0.28);
+                        // white water comes in patches with turquoise between, and thins from far off, where the lace
+                        // blurs to one tone: without this a steep reach was a solid white strip
+                        frothy *= smoothstep(0.34, 0.64, LandNoise2(p.xz / 24.0)) * lerp(1.0, 0.75, smoothstep(1.5, 9.0, pxm));
                         float bankFoam = (1.0 - smoothstep(0.15, 0.85, depth)) * smoothstep(0.32, 0.70, foamLace) * 0.55;
                         rapids = max(frothy * saturate(_Streak * 0.28 + fast * 0.72), bankFoam);
                     }

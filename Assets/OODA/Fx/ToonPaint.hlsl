@@ -6,6 +6,9 @@
 //   pixels to a few dozen pixels big;
 // - flowers: dots of white, yellow and pink in the meadows, close to;
 // - rock: angular facets a tone apart with an inked crack between them;
+// - cliffs (StoryRock): big leaning blocks like chiselled stone, each its own warm or cool grey and turned its own way
+//   to the sun, so a cliff breaks into clean lit and shaded planes;
+// - meadows (StoryMeadow): broad sweeps of sunlit yellow-green and deeper green, as if the ground rolled;
 // - snow: blue drift shadows;
 // - hedges: a dark green line along every field's edge, and a track between two crops.
 // Everything fades out before it gets smaller than a pixel, so nothing shimmers. _ToonPaintOff = 1 turns it off.
@@ -87,6 +90,78 @@ float2 PaintFacets(float2 p, float cell, float px)
     return float2(tone * (1.0 - smoothstep(0.18, 0.55, w)), crack * (1.0 - smoothstep(0.05, 0.15, w)));
 }
 
+// ---- the storybook cliffs and meadows (colours are linear, not sRGB) ----
+static const half3 StoryRockCool = half3(0.40, 0.40, 0.46);      // blue-grey granite
+static const half3 StoryRockMid  = half3(0.52, 0.485, 0.46);     // the grey most of a cliff is
+static const half3 StoryRockWarm = half3(0.68, 0.59, 0.50);      // sun-bleached buff
+static const float3 StoryBlock = float3(105.0, 440.0, 105.0);    // a big block, m (much taller than wide: buttresses)
+static const float3 StoryChip  = float3(38.0, 105.0, 38.0);      // a chip off one, m
+static const half StoryBlockTurn = 0.80;                         // how far a big block's face turns from the hill's own
+static const half StoryChipTurn = 0.34;                          // the same for a chip
+static const half3 StoryMeadowDeep = half3(0.210, 0.390, 0.060); // grass in the hollows
+static const half3 StoryMeadowSun  = half3(0.480, 0.620, 0.100); // grass on the sunny swells
+
+float3 PaintHash3(float3 c)
+{
+    return frac(sin(float3(dot(c, float3(127.1, 311.7, 74.7)), dot(c, float3(269.5, 183.3, 246.1)), dot(c, float3(113.5, 271.9, 124.6)))) * 43758.5453);
+}
+
+// Solid blocks, a random number set (0..1) to each. Where two meet inside one pixel their numbers are mixed, so the
+// edges don't crawl. crease: 1 in the narrow gap between two blocks. All of it goes before a block is a few pixels big.
+// (Only the eight nearest cells are looked in: the centres stay near the middles of their cells, so that is enough.)
+void StoryBlocks(float3 ws, float3 size, float px, out half3 rnd, out half crease)
+{
+    float3 q = ws / size;
+    q.x += q.y * 0.31; q.z -= q.y * 0.22;             // (the blocks lean, as beds of rock do)
+    float w = px / size.x;
+    float3 b = floor(q - 0.5);
+    float f1 = 8.0, f2 = 8.0;
+    float3 r1 = 0.5, r2 = 0.5;
+    for (int k = 0; k < 8; k++)
+    {
+        float3 c = b + float3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+        float3 h = PaintHash3(c);
+        float d = length(c + 0.5 + (h - 0.5) * 0.6 - q);
+        if (d < f1) { f2 = f1; r2 = r1; f1 = d; r1 = h.zxy; }
+        else if (d < f2) { f2 = d; r2 = h.zxy; }
+    }
+    float gap = f2 - f1;
+    half shown = 1.0 - smoothstep(0.12, 0.45, w);
+    rnd = lerp(0.5, lerp(r2, r1, 0.5 + 0.5 * saturate(gap / max(w * 1.5, 0.004))), shown);
+    crease = (1.0 - smoothstep(0.02, 0.06 + w, gap)) * (1.0 - smoothstep(0.02, 0.10, w));
+}
+
+// A cliff's colour, and which way to turn its normal (add to the normal, by how much of the pixel is rock).
+// px: metres a pixel covers. grain: the fine rock texture, 0..1.
+half3 StoryRock(float3 ws, float px, half grain, out half3 turn, out half tone)
+{
+    half3 big, small;
+    half bigGap, smallGap;
+    StoryBlocks(ws, StoryBlock, px, big, bigGap);
+    StoryBlocks(ws + 37.0, StoryChip, px, small, smallGap);
+    // whole faces lean warm or cool together, then block by block
+    half broad = LandNoise(float2(ws.x * 0.7 + ws.z * 0.7, ws.y * 0.8) / 620.0);
+    tone = saturate(0.5 + (broad - 0.5) * 0.7 + (big.x - 0.5) * 0.55 + (small.x - 0.5) * 0.28);
+    half3 col = lerp(StoryRockCool, StoryRockMid, smoothstep(0.12, 0.48, tone));
+    col = lerp(col, StoryRockWarm, smoothstep(0.52, 0.90, tone));
+    col *= lerp(0.94, 1.05, grain);
+    col *= lerp(half3(1, 1, 1), half3(0.66, 0.68, 0.78), bigGap * 0.22);
+    turn = (big - 0.5) * half3(1, 0.7, 1) * (2.0 * StoryBlockTurn) + (small - 0.5) * half3(1, 0.7, 1) * (2.0 * StoryChipTurn);
+    return col;
+}
+
+// Inside the sunlit band the toon light is one flat tone, which would hide the blocks; this gives each turned face its
+// own tone, by how squarely it meets the sun. N: the turned normal. Multiply the rock's colour by it.
+half StoryPlane(half3 N, half3 toSun) { return lerp(0.70, 1.16, smoothstep(0.05, 0.90, dot(N, toSun))); }
+
+// Meadow grass: sweeps a few hundred metres across with soft edges, and smaller ones inside them.
+half3 StoryMeadow(float2 p)
+{
+    float2 q = p + (float2(LandNoise(p / 310.0 + 5.3), LandNoise(p / 310.0 + 41.9)) - 0.5) * 260.0;
+    half t = LandNoise(q / 520.0) * 0.62 + LandNoise(q / 170.0 + 8.7) * 0.38;
+    return lerp(StoryMeadowDeep, StoryMeadowSun, smoothstep(0.28, 0.66, t));
+}
+
 // A line along where a layer's weight crosses a half: halfWidth in metres.
 float PaintEdge(float wgt, float3 ws, float halfWidth)
 {
@@ -118,11 +193,9 @@ half3 PaintGround(half3 base, float3 ws, half grass, half forest, half rock, hal
         // Sun-drenched lush storybook spring Alpine meadows (Images 2, 3, 6, 7, 8): rich emerald-meadow greens & sunlit sage sweeps
         if (grass > 0.02)
         {
-            half3 springBase = half3(base.r * 0.78, base.g * 0.94, base.b * 0.68);
-            base = lerp(base, springBase, grass * 0.58);
-            half3 sunMeadow = base * half3(1.08, 1.12, 0.82);
-            half3 coolMeadow = base * half3(0.62, 0.88, 0.76);
-            base = lerp(base, dabTone > 0.0 ? sunMeadow : coolMeadow, abs(dabTone) * grass * 0.72);
+            half3 sunMeadow = base * half3(1.12, 1.08, 0.88);
+            half3 coolMeadow = base * half3(0.74, 0.86, 0.82);
+            base = lerp(base, dabTone > 0.0 ? sunMeadow : coolMeadow, abs(dabTone) * grass * 0.60);
         }
         // Deep lush emerald-pine woodland floor under conifer forests
         if (forest > 0.02)
