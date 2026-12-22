@@ -195,7 +195,8 @@ namespace Ooda.EditorTools
                     }
                     else if ((k.zMin != 0 && pos.y < k.zMin) || (k.zMax != 0 && pos.y > k.zMax)) continue;
                     // Keep big Mountain spires back from the eastern foothill taper so peaks descend naturally into Eastland
-                    if (k.model == MountainModel && pos.x > 6500f + 0.22f * (pos.y - 2500f)) continue;
+                    // (north of the farmland they may stand right out to the edge: the range runs on into the Front Range)
+                    if (k.model == MountainModel && pos.x > (pos.y > 2200f ? 7400f : 6500f + 0.22f * (pos.y - 2500f))) continue;
                     float s = w / k.model.size;
                     var p = new Peak
                     {

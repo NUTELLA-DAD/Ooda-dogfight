@@ -149,6 +149,17 @@ namespace Ooda.EditorTools
                 new Vector3((float)Castle.X - 310f, castleY + 135f, (float)Castle.Z - 340f),
                 new Vector3((float)Castle.X, castleY + 26f, (float)Castle.Z));
 
+            // 02b. Skyline City under the Front Range: from over the east of the city, the towers on the plain and the
+            // mountains rising straight off it behind, the Alps beyond (Denver and the Rockies).
+            Shot(cam, rt, dir, "02b_city_front_range",
+                new Vector3(City.CentreX + 1200f, 420f, City.CentreZ - 2400f),
+                new Vector3(10600f, 1100f, City.CentreZ + 900f));
+
+            // 06b. The run in up Red Canyon: low in the slot, looking up it to the enemy depot at its head.
+            Shot(cam, rt, dir, "06b_canyon_run_in",
+                new Vector3((float)Eastland.CanyonX[1] + 260f, 300f, (float)Eastland.CanyonZ[1] - 120f),
+                new Vector3((float)Eastland.CanyonX[0], 20f, (float)Eastland.CanyonZ[0]));
+
             // 16b. The villain's keep under the volcano: from the north-east, the black castle on its crag with the smoking
             // cone and its lava towering behind it.
             Shot(cam, rt, dir, "16b_keep_under_volcano",

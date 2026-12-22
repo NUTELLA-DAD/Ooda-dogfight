@@ -75,6 +75,7 @@ namespace Ooda.Fx
 
             HarbourWaterfront(land);
             VolcanoAndStacks(land);
+            CanyonDepot(land);
             StorybookLandmarks(land);
             Reservoir();
             IslandSights.Ensure(transform, land);

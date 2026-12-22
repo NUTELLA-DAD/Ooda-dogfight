@@ -227,6 +227,23 @@ namespace Ooda.Turn.Core
             return Smooth(13400, 9600, wx) * Smooth(-1900, 1200, wz);
         }
 
+        /// <summary>How much of the Front Range a point is in, 0 to 1: from the Alps' east edge to the mountain front behind
+        /// Skyline City, from north of the Crossroads road to the north coast; it opens round the reservoir's basin.</summary>
+        public static double FrontRangeWeight(double x, double z)
+        {
+            if (x < 8000 || x > 13300 || z < 300) return 0;
+            double wx = x + 380 * (Noise(x / 2300 + 2.2, z / 2300 + 6.1) - 0.5);
+            double wz = z + 500 * (Noise(x / 2000 + 5.5, z / 2000 + 1.4) - 0.5);
+            double w = Smooth(12950, 12350, wx) * Smooth(800, 2600, wz);
+            if (w <= 0) return 0;
+            return w * Smooth(1.5, 4.6, ReservoirR(x, z));
+        }
+
+        static double Frac(double v) => v - Math.Floor(v);
+
+        /// <summary>max(0, t) with its corner rounded over k either side, so a slope bending there has no crease.</summary>
+        static double SoftPos(double t, double k) => t >= k ? t : t <= -k ? 0 : (t + k) * (t + k) / (4 * k);
+
         /// <summary>The reservoir's shore: 1 on it, less in the water.</summary>
         public static double ReservoirR(double x, double z)
         {
@@ -305,6 +322,24 @@ namespace Ooda.Turn.Core
                 green += fw * (36 + 245 * Math.Pow(r, 1.35) + 34 * n2 + crestBoost * (150 * Math.Pow(r, 1.2) + 55 * Math.Pow(r2, 1.45)));
             }
 
+            // The Front Range: the Alps run on east right up behind Skyline City, the way the Rockies rise straight off the
+            // plain behind Denver; high snowy ridges at the Alps' edge stepping down through rocky foothills and tilted
+            // sandstone hogbacks to an abrupt mountain front a few hundred metres short of the city's west edge.
+            double front = FrontRangeWeight(x, z);
+            if (front > 0)
+            {
+                // ridges with rounded crests (no sharp crease), so the Alps' terrain and these lands sample them alike
+                double q1 = 2 * Noise(x / 1700 + 31.7, z / 1700 + 12.9) - 1, q2 = 2 * Noise(x / 620 + 7.3, z / 620 + 40.1) - 1;
+                double r = 1 - q1 * q1, r2 = 1 - q2 * q2;
+                double rise = Smooth(12900, 10500, x);                     // 0 at the mountain front, 1 at the Alps' edge
+                double ridge = 340 + 2000 * Math.Pow(rise, 1.15) * (0.45 + 0.75 * Math.Pow(r, 1.3)) + 180 * Math.Pow(r2, 1.6) * (0.3 + rise) * Smooth(10200, 11000, x);   // (calmer at the Alps' edge, where the two grids meet)
+                // the hogbacks: steep-faced ridges tilted up against the front, like the Flatirons over Boulder
+                double hog = Smooth(12950, 12500, x) * Smooth(11500, 12100, x) * Smooth(0.55, 0.85, 1 - Math.Abs(2 * Frac((x + 160 * Noise(z / 900, 3.3)) / 230) - 1));
+                ridge += 210 * hog;
+                double k = 120, hm = Math.Max(k - Math.Abs(green - ridge), 0) / k;   // a smooth maximum: no crease where they cross
+                green += (Math.Max(green, ridge) + hm * hm * k * 0.25 - green) * front;
+            }
+
             double plateau = 36 + 32 * n1 + 7 * n2;
             double h = green + (plateau - green) * dw;
 
@@ -360,18 +395,22 @@ namespace Ooda.Turn.Core
                 h = Math.Max(h, (ReservoirLevelM + 38 + 24 * n2) * (1 - Smooth(1.5, 2.6, rr)));
                 if (rr < 1.7 && z < DamZ + 20) h = Math.Min(h, rr < 1 ? ReservoirLevelM - 24 * (1 - rr * rr) : ReservoirLevelM + (rr - 1) * 155);
             }
-            if (z > DamRiverFromZ && Math.Abs(x - ReservoirX) < 2800)
+            if (z > DamRiverFromZ - 2600 && Math.Abs(x - ReservoirX) < 2800)
             {
                 double d = Math.Abs(x - DamRiverX(z));
                 double slope = 0.30 + (0.12 - 0.30) * Smooth(DamRiverFromZ, DamRiverFromZ + 2000, z);
-                h = Math.Min(h, d < DamRiverHalfM ? RiverBedM : -1.5 + (d - DamRiverHalfM) * slope);
+                // past its banks the gorge's walls steepen into cliffs, so they meet the Front Range's slopes well inside this
+                // strip; and it ends at the dam in a cliff (it rises 4 m a metre south of the dam's foot), not a step
+                double cut = (d < DamRiverHalfM ? RiverBedM : -1.5 + (d - DamRiverHalfM) * slope + 1.2 * SoftPos(d - 450, 150)) + (4 - 2.8 * Smooth(300, 700, d)) * SoftPos(DamRiverFromZ - z, 150);
+                double k = d < DamRiverHalfM + 60 ? 1e-3 : 90, hm = Math.Max(k - Math.Abs(h - cut), 0) / k;   // a smooth minimum: no crease
+                h = Math.Min(h, cut) - hm * hm * k * 0.25;
             }
 
             // Oasis River channel & Oasis Lake
             if (z > LakeZ)
             {
                 double d = Math.Abs(x - RiverX(z)), half = RiverHalf(z);
-                h = Math.Min(h, d < half ? RiverBedM : -1.5 + (d - half) * 0.12);
+                h = Math.Min(h, d < half ? RiverBedM : -1.5 + (d - half) * 0.12 + 1.2 * Math.Max(0, d - half - 1500));   // (its banks, not the mountains kilometres off)
             }
             {
                 double ex = (x - LakeX) / LakeRx, ez = (z - LakeZ) / LakeRz;

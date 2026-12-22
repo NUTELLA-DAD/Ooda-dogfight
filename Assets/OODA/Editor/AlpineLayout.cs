@@ -785,7 +785,8 @@ namespace Ooda.EditorTools
             float eastLine = x + 1650f * (Mathf.PerlinNoise(x / 4200f + 7.2f, z / 4200f + 19.4f) - 0.5f)
                                + 650f * (Mathf.PerlinNoise(x / 1800f + 23.1f, z / 1800f + 5.8f) - 0.5f)
                                - 0.22f * (z - 2500f);   // mountain range reaches further east in the snowy NE, recedes sooner in the SE
-            float eastFoothill = Step(4900f, 8750f, eastLine);
+            // (north of the farmland the range runs on east instead, into the Front Range behind the city: Eastland.FrontRangeWeight)
+            float eastFoothill = Step(4900f, 8750f, eastLine) * (1f - Step(300f, 2200f, z));
             if (eastFoothill > 0f)
             {
                 float foothillTarget = 88f + 245f * Mathf.Pow(r, 1.35f) + 75f * swell;

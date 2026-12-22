@@ -52,8 +52,8 @@ namespace Ooda.Turn.Core
                         x = Skyscape.CentreX, z = Skyscape.CentreZ, altFt = Skyscape.StartAltFt, axisDeg = Skyscape.AxisDeg, halfLengthM = 3000, halfWidthM = 900 },
             new Arena { name = "Pyramid Valley", blurb = "Up the river through the desert, pyramids on the plateaus either side and obelisks down the banks.",
                         x = City.CentreX, z = -4350, altFt = 1850, axisDeg = 0, halfLengthM = 2900, halfWidthM = 900 },
-            new Arena { name = "Red Canyon", blurb = "A deep 450 m slot canyon through towering Navajo mesas, from the desert out to the sea. Fly the rim, or drop into the slot and hope it bends your way.",
-                        x = 22450, z = -3200, altFt = 3150, axisDeg = 118, halfLengthM = 2600, halfWidthM = 900 },
+            new Arena { name = "Red Canyon", blurb = "The run in: up a deep 450 m slot canyon through towering Navajo mesas from the sea, to the enemy's fuel depot at its head. Fly the rim, or drop into the slot and hope it bends your way.",
+                        x = 22450, z = -3200, altFt = 3150, axisDeg = 298, halfLengthM = 2600, halfWidthM = 900 },
             new Arena { name = "Volcano Peak", blurb = "Round the volcano crowning the Alps, 4,600 m high, lava running down its face. Go round the cone, or over the smoking crater.",
                         x = Island.VolcanoX, z = Island.VolcanoZ, altFt = 17000, axisDeg = 20, halfLengthM = 3000, halfWidthM = 900 },
         };
