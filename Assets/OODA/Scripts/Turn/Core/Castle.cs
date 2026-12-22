@@ -4,16 +4,18 @@ using Ooda.Flight.Core;
 namespace Ooda.Turn.Core
 {
     /// <summary>
-    /// The Squadron's target: the Adlerhorst, an enemy castle flying red flags on a summit in the snowy north, perched
-    /// over the head of the main valley the way the Eagle's Nest sits over Berchtesgaden, with higher peaks round it.
+    /// The Squadron's target: the Adlerhorst, the enemy's black keep flying red flags on a crag on the volcano's
+    /// north-east shoulder, its windows glowing like the lava, perched over the head of the main valley with the
+    /// smoking cone towering behind it.
     /// The bombers must drop on it (see Bombing); the player picks the run-in track they fly to it (RunIn), and heavy flak
     /// rings it. Pure C#, no Unity: the places are metres on the map (x east, z north) like Arena's, and the routes come
     /// out in the flight core's feet, their heights worked out from the ground they cross.
     /// </summary>
     public static class Castle
     {
-        /// <summary>The castle's summit on the map, metres (x east, z north): 1.9 km up, 1.4 km east of the main valley's upper pass.</summary>
-        public const double X = 1836, Z = 5312;
+        /// <summary>The castle's crag on the map, metres (x east, z north): on the volcano's north-east shoulder, 2.1 km from
+        /// its crater and 1.4 km west of the main valley's upper pass.</summary>
+        public const double X = -800, Z = 5300;
         /// <summary>How tall the castle stands over the rock it is built on (its keep's roof), m.</summary>
         public const double TallM = 42;
         /// <summary>How high over the castle's roof the bombers cross it, m.</summary>
@@ -44,7 +46,7 @@ namespace Ooda.Turn.Core
         /// </summary>
         public static readonly RunIn[] Tracks =
         {
-            new RunIn { name = "Up the Valley", blurb = "From the chalet lake straight up the main valley, then a hard turn east onto the castle. The longest way in, over the valley's flak the whole way.",
+            new RunIn { name = "Up the Valley", blurb = "From the chalet lake straight up the main valley, then a hard turn west onto the castle under the volcano. The longest way in, over the valley's flak the whole way.",
                         points = new[] { (0.0, -2800.0), (0.0, -600.0), (513.0, 810.0), (0.0, 2219.0), (0.0, 3719.0), (X, Z) } },
             new RunIn { name = "Over the Glacier", blurb = "In from the north-east over the snowfields behind the great massif. The shortest run and the highest, with no flak until the castle's own.",
                         points = new[] { (8800.0, 7600.0), (5600.0, 6700.0), (3600.0, 6200.0), (X, Z) } },

@@ -139,10 +139,10 @@ namespace Ooda.EditorTools
                         }
             }
 
-            // keep Adlerhorst Castle's eagle's-nest crag (1836, 5312) clear of mountain model skirts so the castle
+            // keep Adlerhorst Castle's crag (Castle.X, Castle.Z) clear of mountain model skirts so the castle
             // stays proudly on the highest ground within 300 m
             {
-                const float cx = 1836f, cz = 5312f, cr = 550f;
+                float cx = (float)Castle.X, cz = (float)Castle.Z; const float cr = 550f;
                 int ci = Idx(cx), cj = Idx(cz), rc = Mathf.CeilToInt(cr / Cell) + 1;
                 for (int j = Mathf.Max(0, cj - rc); j <= Mathf.Min(Res - 1, cj + rc); j++)
                     for (int i = Mathf.Max(0, ci - rc); i <= Mathf.Min(Res - 1, ci + rc); i++)

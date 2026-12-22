@@ -18,9 +18,11 @@ namespace Ooda.Fx
         static Color32 D(int rgb) { var k = C(rgb); k.a = 255; return k; }
 
         // Storybook fairytale Alpine castle palette (Image 8): sunlit warm limestone masonry & vivid crimson turret roofs
-        internal static readonly Color32 Stone = D(0xc8b99c), StoneDark = D(0xa09176), StoneLight = D(0xdfd3ba), Paving = C(0xb4a78e);
+        static Color32 G(int rgb) { var k = C(rgb); k.a = 100; return k; }   // lit as ground: an orange one glows like the lava
+        // the villain's keep: black basalt walls, near-black slate roofs, windows glowing with the volcano's fire
+        internal static readonly Color32 Stone = D(0x4a4550), StoneDark = D(0x34303a), StoneLight = D(0x625c66), Paving = C(0x3e3a40);
         internal static readonly Color32 Rock = C(0x887462), RockDark = C(0x695a52), Snow = C(0xf0f4f8);
-        internal static readonly Color32 Roof = C(0xc43c2b), RoofDark = C(0x96271d), Slate = C(0x4a5c78), Window = C(0x1f2536), Wood = C(0x7c5434);
+        internal static readonly Color32 Roof = C(0x2b2630), RoofDark = C(0x1d1a22), Slate = C(0x2a2a36), Window = G(0xff841c), Wood = C(0x4a3226);
         internal static readonly Color32 Red = C(0xd9251e), RedDark = C(0x9e1812), Gold = C(0xe5b23a);
         internal static readonly Color32 FieldGrey = C(0x5e6357), GunDark = C(0x3e413a), Sandbag = C(0xb29e74), SandbagDark = C(0x917f59);
 

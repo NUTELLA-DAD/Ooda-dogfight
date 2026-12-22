@@ -145,7 +145,8 @@ namespace Ooda.Fx
             LavaLake(p);
             int run = LavaFlow(p, (float)Island.LavaBearingDeg, 0f, 300, 7);
             int tongue = LavaFlow(p, (float)Island.LavaBearingDeg + 38f, 0f, 150, 19);   // a younger tongue off to the south-west
-            Debug.Log($"OODA: the volcano's lava: the crater lake at {GroundY((float)Island.VolcanoX, (float)Island.VolcanoZ):F0} m, flows of {run * 16} m and {tongue * 16} m.");
+            int moat = LavaFlow(p, 12f, 0f, 140, 31);   // and one down the north-east shoulder, past the castle's crag
+            Debug.Log($"OODA: the volcano's lava: the crater lake at {GroundY((float)Island.VolcanoX, (float)Island.VolcanoZ):F0} m, flows of {run * 16} m, {tongue * 16} m and {moat * 16} m.");
 
             // 2. Eight towering offshore sea stack spires off Volcano Isle & Harbour Bay headlands (outside start corridors)
             (float x, float z, float r, float h)[] stacks =

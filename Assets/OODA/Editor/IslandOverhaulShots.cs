@@ -149,6 +149,12 @@ namespace Ooda.EditorTools
                 new Vector3((float)Castle.X - 310f, castleY + 135f, (float)Castle.Z - 340f),
                 new Vector3((float)Castle.X, castleY + 26f, (float)Castle.Z));
 
+            // 16b. The villain's keep under the volcano: from the north-east, the black castle on its crag with the smoking
+            // cone and its lava towering behind it.
+            Shot(cam, rt, dir, "16b_keep_under_volcano",
+                new Vector3((float)Castle.X + 420f, castleY + 230f, (float)Castle.Z + 760f),
+                Vector3.Lerp(new Vector3((float)Castle.X, castleY, (float)Castle.Z), new Vector3((float)Island.VolcanoX, (float)Island.VolcanoTopM, (float)Island.VolcanoZ), 0.11f));
+
             // 17. Monument Valley sandstone buttes, Ruined Desert Oasis Citadel, date palms & saguaro cacti.
             Shot(cam, rt, dir, "17_storybook_monument_desert",
                 new Vector3(17680f, 185f, -4720f),
