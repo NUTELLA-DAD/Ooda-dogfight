@@ -10,7 +10,7 @@ namespace Ooda.Turn
 {
     /// <summary>
     /// Streamlined dogfighting-chess HUD, energy telemetry, 3D threat cues, and turn-playback polish:
-    /// - Replaces the 11-button right-hand tower with a single hero FLY TURN CTA and 3 compact top-right pills
+    /// - Replaces the 11-button right-hand tower with a single hero FLY TURN CTA and 2 compact top-right pills
     ///   (moving utility toggles into the Esc Pause Menu).
     /// - Adds an Energy Duel telemetry card (your planned start -> end KIAS &amp; Altitude deltas, corner-speed cue,
     ///   enemy KIAS/Alt, and specific-energy advantage) plus a live CORNER TURN / OVERPULL badge over the stick.
@@ -298,12 +298,20 @@ namespace Ooda.Turn
             bool ownRow = !ctl.pictures || ctl.lights.width <= 0;
             bool havePlanEnd = planning && preview != null && preview.frames != null && preview.frames.Length > 0 && preview.frames[0] != null && preview.frames[0].Length > 1;
 
+            // Compact by default: your speed and the planned end of the turn, ammo, and one line on the bandit with who
+            // has the energy. A click on the card opens the details (the bandit's speed and height, its damage), kept.
+            bool detail = Ooda.App.Progress.HudDetail;
             float cardW = 412f;
             float y = 16f;
-            float cardH = 200f + (ownRow ? 20f : 0f) + (havePlanEnd ? 22f : 0f);
+            float cardH = 6f + 28f + 21f + (havePlanEnd ? 22f : 0f) + (ownRow ? 20f : 0f) + 23f + 6f + 20f + 22f
+                        + (detail ? 19f + 20f + 12f : 0f) + 8f;   // (the details end with a row as wide as the card: room under it for the "less")
             Rect card = new Rect(10, 10, cardW, cardH);
             guiRects.Add(card);
             DrawChessCard(card);
+            if (GUI.Button(card, GUIContent.none, GUIStyle.none)) Ooda.App.Progress.HudDetail = !detail;
+            var moreStyle = Kept(small, "chessMore", gs => { gs.alignment = TextAnchor.LowerRight; gs.fontSize = 11; gs.wordWrap = false; });
+            moreStyle.normal.textColor = ChessMuted;
+            GUI.Label(new Rect(card.x, card.yMax - 18f, card.width - 8f, 16f), detail ? "click: less" : "click: more", moreStyle);
 
             var line = Kept(label, "chessLine", gs => { gs.wordWrap = false; gs.fontSize = 15; gs.clipping = TextClipping.Clip; });
             var subLine = Kept(small, "chessSubLine", gs => { gs.wordWrap = false; gs.fontSize = 13; gs.clipping = TextClipping.Clip; });
@@ -375,10 +383,13 @@ namespace Ooda.Turn
             GUI.Label(new Rect(20, y, cardW - 24f, 20), $"{themName.ToUpperInvariant()}{foeOodaTag}  ·  {range:N0} FT  ·  {ata:F0}° ({aspect})", foeStyle);
             y += 20f;
 
-            double dFoeAlt = them.AltFt - me.AltFt;
-            string altRel = Math.Abs(dFoeAlt) < 150 ? "CO-ALT" : dFoeAlt > 0 ? $"+{dFoeAlt:F0} FT HIGH" : $"{-dFoeAlt:F0} FT LOW";
-            GUI.Label(new Rect(20, y, cardW - 24f, 19), $"BANDIT: {them.Kias:F0} KT  ·  {them.AltFt:N0} FT  ({altRel})", subLine);
-            y += 19f;
+            if (detail)
+            {
+                double dFoeAlt = them.AltFt - me.AltFt;
+                string altRel = Math.Abs(dFoeAlt) < 150 ? "CO-ALT" : dFoeAlt > 0 ? $"+{dFoeAlt:F0} FT HIGH" : $"{-dFoeAlt:F0} FT LOW";
+                GUI.Label(new Rect(20, y, cardW - 24f, 19), $"BANDIT: {them.Kias:F0} KT  ·  {them.AltFt:N0} FT  ({altRel})", subLine);
+                y += 19f;
+            }
 
             // Specific Energy Duel indicator
             double energyDiff = SpecificEnergyFt(me) - SpecificEnergyFt(them);
@@ -387,10 +398,10 @@ namespace Ooda.Turn
             if (energyDiff >= EnergyEdgeFt) { edgeText = $"+ ENERGY EDGE (+{energyDiff:F0} FT He)"; edgeStyle.normal.textColor = ChessGreen; }
             else if (energyDiff <= -EnergyEdgeFt) { edgeText = $"- BANDIT ENERGY EDGE ({energyDiff:F0} FT He)"; edgeStyle.normal.textColor = ChessRed; }
             else { edgeText = "= EVEN ENERGY - POSITION DECIDES"; edgeStyle.normal.textColor = ChessAmber; }
-            GUI.Label(new Rect(20, y, cardW - 24f, 19), edgeText, edgeStyle);
+            GUI.Label(new Rect(20, y, cardW - 110f, 19), edgeText, edgeStyle);
             y += 22f;
 
-            SystemsRow(new Rect(20, y, cardW - 24f, 14), Shown(focus), battle.Out(focus), themName);
+            if (detail) SystemsRow(new Rect(20, y, cardW - 24f, 14), Shown(focus), battle.Out(focus), themName);
             return card.yMax + 8f;
         }
 
@@ -398,7 +409,7 @@ namespace Ooda.Turn
 
         /// <summary>
         /// Replaces the 11-button top-right utility tower:
-        /// - Top-right has just 3 compact pills: Camera, Replay (when available), and Menu (Esc).
+        /// - Top-right has just 2 compact pills: Camera and Menu (Esc); replaying the last turn is R or the menu.
         /// - Lower-right above the MFD has the hero gold FLY TURN (Enter) CTA and a contextual 1-click LOCK BURST pill
         ///   whenever your planned path crosses a firing window.
         /// </summary>
@@ -407,7 +418,7 @@ namespace Ooda.Turn
             EnsureChessStyles();
             bool planning = phase == Phase.Planning;
 
-            // Compact top-right strip: Menu (Esc), Camera (V), Replay (R)
+            // Compact top-right strip: Menu (Esc) and Camera (V). Replaying the last turn is R, or in the menu.
             float topY = 12f, pillH = 32f, gap = 8f;
             float rx = sw - 12f;
 
@@ -421,14 +432,6 @@ namespace Ooda.Turn
                 Rect camBtn = new Rect(rx - 134f, topY, 134f, pillH);
                 guiRects.Add(camBtn);
                 if (GUI.Button(camBtn, $"CAM: {view.focus}", chessPillBtn)) view.NextFocus();
-                rx = camBtn.x - gap;
-            }
-
-            if (last != null && phase != Phase.Playing)
-            {
-                Rect repBtn = new Rect(rx - 118f, topY, 118f, pillH);
-                guiRects.Add(repBtn);
-                if (GUI.Button(repBtn, "REPLAY (R)", chessPillBtn)) Replay();
             }
 
             // Hero FLY TURN CTA anchored right above the MFD / weapon switches (where planning finishes)

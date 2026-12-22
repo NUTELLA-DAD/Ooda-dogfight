@@ -13,8 +13,9 @@ namespace Ooda.UI
     /// <summary>
     /// The opening screen: the squadron's close formation (the P-51s' two finger-fours over the B-17 vic, laid out as
     /// Scenarios.Squadron lays them out) flying up the valley route on rails, a camera that cuts between slow cinematic
-    /// shots every few seconds, and the title with a mission picker (Dogfight, the default, or Squadron Battle). Enter, Space or pad A starts the chosen mission in
-    /// the turn battle, which reads it from ChosenMission.
+    /// shots every few seconds, and the title with a short menu: Play (Enter, Space or pad A) flies the dogfight as last set up straight away, Customize opens
+    /// the squadron briefing to change it, Training starts the lessons and More holds the other modes. The turn battle reads
+    /// the mission from ChosenMission.
     /// </summary>
     public partial class TitleScreen : MonoBehaviour
     {
@@ -43,14 +44,11 @@ namespace Ooda.UI
         [Tooltip("The squadron's spacing, scaled down for the camera: tighter than the battle flies it.")]
         public float formationScale = 0.65f;
 
-        // The menu offers three missions: the dogfight (the default), the squadron battle and All-Out War. The others (Escort,
-        // Valley Run, Town Strike) are still in the battle, M cycles to them there, and the self-tests below can start them.
-        static readonly int[] Menu = { 2, 0, (int)TurnBattle.Mission.AllOutWar };   // TurnBattle.Mission numbers, left to right
-        static readonly string[] MenuNames = { "Dogfight", "Squadron Battle", "All-Out War" };
+        // Play flies the dogfight; the squadron battle and All-Out War are under More. The others (Escort, Valley Run,
+        // Town Strike) are still in the battle, M cycles to them there, and the self-tests below can start them.
         const string SquadronNote = "8 P-51s and 3 B-17s against 8 Bf 109s and the flak";
         const string WarNote = "12 B-17s in a combat box and 16 P-51s against 20 Bf 109s in waves: the big raid";
         int pick = 2;   // a TurnBattle.Mission number: the dogfight by default
-        int MenuIndex => Mathf.Max(0, System.Array.IndexOf(Menu, pick));
 
         struct Member { public Transform t; public Vector3 offset; public float phase; }   // offset: right, up, back from the lead bomber (m)
         readonly List<Member> members = new List<Member>();
@@ -175,16 +173,17 @@ namespace Ooda.UI
             if (offerOpen)   // training offered: Enter or T takes it, Esc goes back to the title
             {
                 if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.tKey.wasPressedThisFrame) || pad != null && pad.buttonSouth.wasPressedThisFrame) { offerOpen = false; PlayTutorial(); }
-                else if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) offerOpen = false;
+                else if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) { offerOpen = false; customizeNext = false; }
                 return;
             }
             if (kb != null && kb.oKey.wasPressedThisFrame) { OpenLobby(); return; }
             if (kb != null && kb.tKey.wasPressedThisFrame) { PlayTutorial(); return; }
-            if ((kb != null && (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame)) || (pad != null && pad.dpad.left.wasPressedThisFrame)) pick = Menu[(MenuIndex + Menu.Length - 1) % Menu.Length];
-            if ((kb != null && (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame)) || (pad != null && pad.dpad.right.wasPressedThisFrame)) pick = Menu[(MenuIndex + 1) % Menu.Length];
-            if (pick == 2)
+            // C (pad X) opens the squadron briefing to change the fight; M (pad Y) the other modes
+            if ((kb != null && kb.cKey.wasPressedThisFrame) || (pad != null && pad.buttonWest.wasPressedThisFrame)) { Customize(); return; }
+            if ((kb != null && kb.mKey.wasPressedThisFrame) || (pad != null && pad.buttonNorth.wasPressedThisFrame)) { moreModesOpen = true; return; }
+            pick = 2;   // Play is always the dogfight: the other missions are picked by name under More
+            // the dogfight's sides: up and down yours, page up and down (or the bumpers) theirs (the briefing sets the rest)
             {
-                // the dogfight's sides: up and down yours, page up and down (or the bumpers) theirs (the briefing sets the rest)
                 var dog = DogfightSetupScreen.Chosen;
                 if ((kb != null && (kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame)) || (pad != null && pad.dpad.up.wasPressedThisFrame)) dog.ours = DogfightSetup.Resize(dog.ours, dog.Ours + 1);
                 if ((kb != null && (kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame)) || (pad != null && pad.dpad.down.wasPressedThisFrame)) dog.ours = DogfightSetup.Resize(dog.ours, dog.Ours - 1);
@@ -266,8 +265,19 @@ namespace Ooda.UI
             bool selfTest = System.Array.Exists(args, a => a.EndsWith("shots"));   // -castleshots, -squadshots, -strikeshots: no one is there to answer the offer
             if (Ooda.App.Progress.OfferTraining && !offerOpen && !offerAnswered && !selfTest) { offerOpen = true; return; }   // a new player: training first?
             offerOpen = false;
-            if (pick == 2) { setup.open = true; return; }   // the dogfight opens its briefing first
-            LoadBattle();
+            if (customizeNext) { customizeNext = false; setup.open = true; return; }   // Customize, after the training offer
+            LoadBattle();   // Play flies straight in with the fight last set up (Customize changes it)
+        }
+
+        /// <summary>Customize was what was pressed, so the briefing opens once the training offer is answered.</summary>
+        bool customizeNext;
+
+        /// <summary>The squadron briefing, to change the planes, pilots, arena, start and rules before flying.</summary>
+        public void Customize()
+        {
+            pick = 2;
+            customizeNext = true;
+            Play();
         }
 
         /// <summary>The first time Play is pressed by someone who has flown no lesson: training is offered, once.</summary>
@@ -374,11 +384,14 @@ namespace Ooda.UI
         void MoreModesGUI(float sw, float sh)
         {
             bool hasJet = Application.CanStreamedLevelBeLoaded(jetScene);
-            float w = 560, h = hasJet ? 360 : 284, x = (sw - w) / 2, y = (sh - h) / 2;
+            float w = 560, h = hasJet ? 430 : 354, x = (sw - w) / 2, y = (sh - h) / 2;
             GUI.Box(new Rect(x, y, w, h), GUIContent.none);
             GUI.Box(new Rect(x, y, w, h), GUIContent.none);
             GUI.Label(new Rect(x, y + 14, w, 40), "MORE MODES", sub);
             float bx = x + 32, bw = w - 64, ry = y + 66;
+            if (GUI.Button(new Rect(bx, ry, bw, 56), "Online (O)\nA dogfight with a friend on another machine", button))
+            { moreModesOpen = false; OpenLobby(); }
+            ry += 70;
             if (GUI.Button(new Rect(bx, ry, bw, 56), "Squadron Battle\n" + SquadronNote, button))
             { moreModesOpen = false; pick = 0; LoadBattle(); }
             ry += 70;
@@ -462,34 +475,31 @@ namespace Ooda.UI
             if (settingsOpen) { SettingsGUI(sw, sh); return; }
             if (moreModesOpen) { MoreModesGUI(sw, sh); return; }
 
-            // Top-right corner: unobtrusive utility buttons
+            // Top-right corner: the two small utility buttons
             if (GUI.Button(new Rect(sw - 296, 20, 134, 40), "Settings", button)) settingsOpen = true;
             if (GUI.Button(new Rect(sw - 152, 20, 128, 40), "Quit", button)) QuitGame();
 
-            // Hero Dogfight action bar: Quick 1v1 + Squadron Setup (Dogfight is the main game)
+            // The main menu: one big PLAY that flies straight into the fight described over it, and three smaller
+            // buttons under it. Everything else (the planes, pilots, arena and rules) is under Customize, and the other
+            // modes (online, the squadron raids, the jet test) are under More.
             var dog = DogfightSetupScreen.Chosen;
             string modeTag = dog.arcade ? "Arcade" : "Tactical";
-            string arenaTag = dog.randomArena ? "Random Arena" : Arenas.Get(dog.arena).name;
-            float heroY = sh - 248;
+            string arenaTag = dog.randomArena ? "Random arena" : Arenas.Get(dog.arena).name;
             string matchDesc = dog.bomberDefense
                 ? $"Bomber Defense ({DogfightSetup.BomberShort(dog.bomberKind)}{(dog.Ours > 1 ? $" + {dog.Ours - 1} escort" : "")}) vs {DogfightSetup.Describe(dog.theirs)}"
                 : $"{dog.Ours} v {dog.Theirs}: {DogfightSetup.Describe(dog.ours)} vs {DogfightSetup.Describe(dog.theirs)}";
+            float playW = 360, playH = 72, heroY = sh - 250;
             Shadowed(new Rect(0, heroY - 34, sw, 28), $"{matchDesc}  ·  {modeTag}  ·  {arenaTag}", note);
-            float playW = 310, quickW = 240, heroGap = 18;
-            float heroX = (sw - (playW + quickW + heroGap)) / 2;
-            if (GUI.Button(new Rect(heroX, heroY, playW, 64), "PLAY DOGFIGHT", picked)) { pick = 2; Play(); }
-            if (GUI.Button(new Rect(heroX + playW + heroGap, heroY, quickW, 64), "QUICK 1v1  (Q)", button)) QuickOneOnOne();
+            if (GUI.Button(new Rect((sw - playW) / 2, heroY, playW, playH), "PLAY", picked)) { pick = 2; Play(); }
 
-            // Clean secondary strip: Training, Online, More Modes
             int lessons = Ooda.App.Progress.LessonsDone;
-            string training = lessons == 0 ? "Training (T)" : lessons < Tutorial.Count ? $"Training {lessons + 1}/{Tutorial.Count} (T)" : "Training ✓ (T)";
-            float secW = 200, secGap = 14, secTotal = 3 * secW + 2 * secGap;
-            float secX = (sw - secTotal) / 2, secY = heroY + 82;
-            if (GUI.Button(new Rect(secX, secY, secW, 46), training, lessons < Tutorial.Count ? picked : button)) PlayTutorial();
-            if (GUI.Button(new Rect(secX + (secW + secGap), secY, secW, 46), "Online (O)", button)) OpenLobby();
-            if (GUI.Button(new Rect(secX + 2 * (secW + secGap), secY, secW, 46), "More Modes...", button)) moreModesOpen = true;
+            string training = lessons == 0 ? "Training" : lessons < Tutorial.Count ? $"Training {lessons + 1}/{Tutorial.Count}" : "Training ✓";
+            float secW = 200, secGap = 14, secX = (sw - (3 * secW + 2 * secGap)) / 2, secY = heroY + playH + 16;
+            if (GUI.Button(new Rect(secX, secY, secW, 46), "Customize", button)) Customize();
+            if (GUI.Button(new Rect(secX + (secW + secGap), secY, secW, 46), training, lessons < Tutorial.Count ? picked : button)) PlayTutorial();
+            if (GUI.Button(new Rect(secX + 2 * (secW + secGap), secY, secW, 46), "More...", button)) moreModesOpen = true;
 
-            Shadowed(new Rect(0, secY + 58, sw, 24), "Enter opens Squadron Briefing  ·  Q jumps straight into a tactical 1v1", hint);
+            Shadowed(new Rect(0, secY + 58, sw, 24), "Enter: play   ·   C: customize   ·   T: training   ·   M: more modes", hint);
         }
 
         static void Shadowed(Rect r, string text, GUIStyle style)
