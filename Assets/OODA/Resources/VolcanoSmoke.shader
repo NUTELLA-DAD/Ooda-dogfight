@@ -248,9 +248,9 @@ Shader "Ooda/VolcanoSmoke"
                         fresh = !fresh;
                         float ao = lerp(0.50, 1.0, exp(-tau.y * 0.25)) * lerp(0.70, 1.0, smoothstep(0.0, 0.65, f.a));
                         half3 col = sunCol * SunScatter(tau.x, c) + lerp(botCol, topCol, smoothstep(0.06, 0.85, f.a)) * ao;
-                        // the lava lights the first few hundred metres from below
-                        float glow = 1.0 - smoothstep(0.0, 0.20, f.g);
-                        col += _GlowCol.rgb * (glow * glow * lerp(0.75, 0.15, f.a));
+                        // the lava lights the smoke just over the crater from below; higher up it is black, also from close by
+                        float glow = 1.0 - smoothstep(0.0, 0.09, f.g);
+                        col += _GlowCol.rgb * (glow * glow * lerp(0.60, 0.10, f.a));
 
                         float stepT = exp(-d * dt), w = through * (1.0 - stepT);
                         light += col * w;
