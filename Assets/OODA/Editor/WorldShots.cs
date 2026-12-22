@@ -117,7 +117,7 @@ namespace Ooda.EditorTools
             }
 
             // the clouds: up the valley from low over the lake, and among the peaks from high
-            Shot(cam, rt, dir, "world_clouds_valley", new Vector3(0, 900, -9500), new Vector3(0, 1700, -2500));
+            Shot(cam, rt, dir, "world_clouds_valley", new Vector3(3600, 900, -6500), new Vector3(2000, 1700, 2500));
             Shot(cam, rt, dir, "world_clouds_high", new Vector3(-3000, 3400, -1000), new Vector3(1000, 3000, 6000));
 
             // the B-17 prefab, alone in the sky over the map
@@ -149,14 +149,16 @@ namespace Ooda.EditorTools
 
             // the roads (Editor/AlpineRoads): the town's streets, the airfield, a farm's track, a country bridge, the road between
             {
-                Vector3 G(float x, float z, float up = 0) => new Vector3(x, Ground(x, z) + up, z);
+                // (places in the town as they lie from its old middle)
+                Vector2 to = AlpineWorld.TownCentre - new Vector2(3400, -5000);
+                Vector3 G(float x, float z, float up = 0) => new Vector3(x + to.x, Ground(x + to.x, z + to.y) + up, z + to.y);
                 Shot(cam, rt, dir, "roads_town", G(3350, -5450, 170), G(3900, -4950));
                 Shot(cam, rt, dir, "roads_town_low", G(3420, -4840, 55), G(3505, -4636));
                 Shot(cam, rt, dir, "roads_town_square", G(3250, -4950, 190), G(3520, -4650));
-                Shot(cam, rt, dir, "roads_town_plan", new Vector3(3500, 1900, -4960), new Vector3(3500, 90, -4950));
+                Shot(cam, rt, dir, "roads_town_plan", G(3500, -4960, 1800), G(3500, -4950));
                 Shot(cam, rt, dir, "roads_airfield", G(2400, -5950, 200), G(2650, -5250));
-                Shot(cam, rt, dir, "roads_bridge", G(-170, 2540, 170), G(-20, 2700));
-                Shot(cam, rt, dir, "roads_map", new Vector3(1700, 5600, -2800), new Vector3(1700, 0, -2750));
+                Shot(cam, rt, dir, "roads_bridge", new Vector3(-1500, 210, 2950), new Vector3(-1690, 40, 3150));
+                Shot(cam, rt, dir, "roads_map", new Vector3(-1700, 7000, -8300), new Vector3(-1700, 0, -8250));
                 var farmRoot = GameObject.Find("Farmhouses");
                 if (farmRoot != null && farmRoot.transform.childCount > 3)
                 {

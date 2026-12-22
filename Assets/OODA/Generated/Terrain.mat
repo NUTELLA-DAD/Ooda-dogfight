@@ -41,11 +41,11 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Ctrl0:
-        m_Texture: {fileID: 6835072288509204910, guid: e191c13d6b467504caebf957f82b2ceb, type: 2}
+        m_Texture: {fileID: 8531975583267476429, guid: e191c13d6b467504caebf957f82b2ceb, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Ctrl1:
-        m_Texture: {fileID: 3122910702837127737, guid: e191c13d6b467504caebf957f82b2ceb, type: 2}
+        m_Texture: {fileID: 3097497005524738462, guid: e191c13d6b467504caebf957f82b2ceb, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Lay0:
@@ -73,7 +73,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Lay6:
-        m_Texture: {fileID: 2800000, guid: dbd7b3ab0b756a14a8bcfb1c607b1778, type: 3}
+        m_Texture: {fileID: 2800000, guid: 67619009eed3298419c0b05c71108132, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Lay7:
@@ -163,6 +163,6 @@ Material:
     - _LitTint: {r: 1, g: 0.97, b: 0.9, a: 1}
     - _ShadeColor: {r: 0.56, g: 0.6, b: 0.78, a: 1}
     - _Tile0123: {r: 80, g: 80, b: 120, a: 120}
-    - _Tile4567: {r: 480, g: 60, b: 480, a: 480}
+    - _Tile4567: {r: 480, g: 60, b: 90, a: 480}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -10,9 +10,9 @@ using UnityEngine.InputSystem;
 namespace Ooda.Turn
 {
     /// <summary>
-    /// The Squadron's raid on the Adlerhorst (Turn/Core/Castle.cs): the castle with its red flags on its summit in the
-    /// snowy north (Fx/CastleScape, there in every mission as part of the island), and before the raid a map of the north
-    /// on which you pick the run-in track the bombers fly to it: Up the Valley, Over the Glacier or the North Sea Gap. The
+    /// The Squadron's raid on the Adlerhorst (Turn/Core/Castle.cs): the castle with its red flags on its crag under the
+    /// volcano (Fx/CastleScape, there in every mission as part of the island), and before the raid a map of the country round it
+    /// on which you pick the run-in track the bombers fly to it: the Canyon Run, Over the Lagoon or the North Sea Gap. The
     /// map draws each track, the castle, the heavy flak guns (with how far each reaches at the bombers' height on the
     /// picked track) and where the Bf 109s will meet you; the panel gives each track's length, height and guns. Fly this
     /// run-in starts the raid; Restart comes back to the map. The ground guns in the Squadron are heavy flak (88s): their
@@ -142,9 +142,10 @@ namespace Ooda.Turn
 
         // ---------- the map: picking the run-in ----------
 
-        // the view of the north: x east and z north, metres
-        static readonly Vector2 NorthCentre = new Vector2(1150, 2600);
-        const float NorthHalf = 8300f;
+        // the view of the castle's country, the volcano to the canyon and the north sea: x east and z north, metres
+        static readonly Vector2 NorthCentre = new Vector2(14700, 4700);
+        const float NorthHalf = 9000f;
+        Texture2D northRelief;
         Rect northRect;
         Vector2 ToNorth(Vector2 w) => new Vector2(northRect.x + (w.x - NorthCentre.x + NorthHalf) / (2 * NorthHalf) * northRect.width,
                                                   northRect.y + (1 - (w.y - NorthCentre.y + NorthHalf) / (2 * NorthHalf)) * northRect.height);
@@ -194,13 +195,11 @@ namespace Ooda.Turn
 
         void RunInGUI(float sw, float sh)
         {
-            if (relief == null) MakeRelief();
+            if (northRelief == null) northRelief = ReliefOf(NorthCentre, NorthHalf);
             Fill(new Rect(0, 0, sw, sh), new Color(0.06f, 0.07f, 0.08f, 1f));
             float size = Mathf.Min(sh - 40, sw - 420);
             northRect = new Rect(20, 20, size, size);
-            // the relief, cut to the north
-            float u0 = (NorthCentre.x - NorthHalf + IslandHalfM) / (2 * IslandHalfM), v0 = (NorthCentre.y - NorthHalf + IslandHalfM) / (2 * IslandHalfM);
-            GUI.DrawTextureWithTexCoords(northRect, relief, new Rect(u0, v0, 2 * NorthHalf / (2 * IslandHalfM), 2 * NorthHalf / (2 * IslandHalfM)));
+            GUI.DrawTexture(northRect, northRelief);
             GUI.BeginClip(northRect);
             var keep = northRect;
             northRect = new Rect(0, 0, keep.width, keep.height);
@@ -312,7 +311,7 @@ namespace Ooda.Turn
             GUI.Label(new Rect(px, y, pw, AtWar ? 150 : 110), AtWar
                 ? $"Everything we have against the castle: {WarNote}. Pick the box's run-in: the first wave meets you on it, the second comes in from the flank. " +
                   "Your other flights break off to fight when the 109s close; Blue stays on you."
-                : "The enemy's castle sits on a summit in the snowy north, its red flags flying. Get the B-17s over it. " +
+                : "The enemy's black castle stands on a crag under the volcano, its red flags flying. Get the B-17s over it. " +
                   "Pick the run-in track they fly: the 109s will meet you on it, and the heavy flak's 88s reach the red shading at its height.", text); y += AtWar ? 140 : 100;
 
             for (int k = 0; k < Castle.Tracks.Length; k++)
@@ -385,7 +384,7 @@ namespace Ooda.Turn
 
         /// <summary>
         /// -castleshots (from the title straight into the Squadron, or with -squadron): castle_1 the run-in map, castle_2
-        /// the map with Over the Glacier picked, castle_3 the castle from the valley side, castle_4 close on the keep and its
+        /// the map with Over the Lagoon picked, castle_3 the castle from the valley side, castle_4 close on the keep and its
         /// flags, castle_5 from above as the bombers see it, castle_6 the raid's first turn from behind you, castle_7 the
         /// heavy flak bursting round the formation, castle_8 an 88 in its pit, castle_9 the bombs on the castle;
         /// BMPs beside the game. Then it quits.
@@ -394,7 +393,7 @@ namespace Ooda.Turn
         {
             string dir = System.IO.Path.GetDirectoryName(Application.dataPath);
             System.Collections.IEnumerator Shot(string name, float wait = 1.2f) { yield return new WaitForSeconds(wait); yield return Grab(System.IO.Path.Combine(dir, $"castle_{name}.bmp")); }
-            System.Collections.IEnumerator Planning() { while (briefing || phase != Phase.Planning || reading != null || thinking != null) yield return null; }
+            System.Collections.IEnumerator Planning() { while (phase != Phase.Over && (briefing || phase != Phase.Planning || reading != null || thinking != null)) yield return null; }
             PickRunIn(0);
             yield return Shot("1_map", 2f);
             PickRunIn(1);
@@ -416,6 +415,7 @@ namespace Ooda.Turn
             for (int t = 0; t < 40 && phase != Phase.Over; t++)
             {
                 yield return Planning();
+                if (phase == Phase.Over) break;      // (the raid can be lost before any flak has burst)
                 plan.aim = battle.planes[0].Forward; dirty = true;
                 Commit();
                 while (phase != Phase.Playing && phase != Phase.Over) yield return null;
@@ -443,6 +443,7 @@ namespace Ooda.Turn
             for (int t = 0; t < 60 && phase != Phase.Over && battle.strike.bombsLanded == 0; t++)
             {
                 yield return Planning();
+                if (phase == Phase.Over) break;
                 plan.aim = battle.planes[0].Forward; dirty = true;
                 playbackSpeed = 8f;
                 Commit();

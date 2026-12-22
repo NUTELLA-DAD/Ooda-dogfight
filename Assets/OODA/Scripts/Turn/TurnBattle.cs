@@ -2180,9 +2180,9 @@ namespace Ooda.Turn
                     Rect bp = new Rect(10, leftBottom, 344, bh);
                     guiRects.Add(bp);
                     DrawChessCard(bp);
-                    var lead = bi.FirstOrDefault(i => !battle.Out(i));
-                    var route = battle.routes[lead];
-                    string togo = route.Done ? "through" : $"waypoint {route.next} of {route.points.Length - 1}";
+                    int lead = bi.FindIndex(i => !battle.Out(i));      // -1 once every bomber is lost
+                    var route = lead < 0 ? null : battle.routes[bi[lead]];
+                    string togo = route == null ? "bombers lost" : route.Done ? "through" : $"waypoint {route.next} of {route.points.Length - 1}";
                     GUI.Label(new Rect(20, leftBottom + 4, 324, 22), $"P-51s {ours}/{oursAll}   Bf 109s {theirs}/{theirsAll}   {togo}", label);
                     for (int k = 0; k < bi.Count; k++)
                         SystemsRow(new Rect(20, leftBottom + 30 + 20 * k, 320, 14), Shown(bi[k]), battle.Out(bi[k]), $"B-17 {k + 1}");

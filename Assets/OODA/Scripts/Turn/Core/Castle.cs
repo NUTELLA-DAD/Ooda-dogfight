@@ -4,25 +4,27 @@ using Ooda.Flight.Core;
 namespace Ooda.Turn.Core
 {
     /// <summary>
-    /// The Squadron's target: the Adlerhorst, an enemy castle flying red flags on a summit in the snowy north, perched
-    /// over the head of the main valley the way the Eagle's Nest sits over Berchtesgaden, with higher peaks round it.
+    /// The Squadron's target: the Adlerhorst, the enemy's black keep flying red flags on a crag on the volcano's
+    /// shoulder, its windows glowing like the lava, at the head of Red Canyon with the smoking cone towering behind it.
     /// The bombers must drop on it (see Bombing); the player picks the run-in track they fly to it (RunIn), and heavy flak
     /// rings it. Pure C#, no Unity: the places are metres on the map (x east, z north) like Arena's, and the routes come
     /// out in the flight core's feet, their heights worked out from the ground they cross.
     /// </summary>
     public static class Castle
     {
-        /// <summary>The castle's summit on the map, metres (x east, z north): 1.9 km up, 1.4 km east of the main valley's upper pass.</summary>
-        public const double X = 1836, Z = 5312;
+        /// <summary>The castle's crag on the map, metres (x east, z north): Horseshoe raises it.</summary>
+        public const double X = Horseshoe.CastleX, Z = Horseshoe.CastleZ;
         /// <summary>How tall the castle stands over the rock it is built on (its keep's roof), m.</summary>
-        public const double TallM = 42;
+        public const double TallM = 42 * Scale;
+        /// <summary>How many times the size of its drawing (Fx/CastleShape) the castle stands, so that it can be seen from the lagoon.</summary>
+        public const double Scale = 1.8;
         /// <summary>How high over the castle's roof the bombers cross it, m.</summary>
         public const double CrossM = 380;
         /// <summary>
-        /// How near the castle's middle a bomb must land to hit it, ft: its curtain wall stands about 46 m out, and a
-        /// 500 lb bomb's blast reaches some 30 m past where it lands (the vic's wing bombers fly 220 ft out to each side).
+        /// How near the castle's middle a bomb must land to hit it, ft: its curtain wall stands about 83 m out, and a
+        /// 500 lb bomb's blast reaches some 15 to 30 m past where it lands (the vic's wing bombers fly 220 ft out to each side).
         /// </summary>
-        public const double BombHitFt = 260;
+        public const double BombHitFt = 330;
         /// <summary>How far past the castle each track runs on after the drop, m.</summary>
         public const double PastM = 3000;
         /// <summary>The bombers' clearance over the ground anywhere within CorridorM of a track, m.</summary>
@@ -38,29 +40,28 @@ namespace Ooda.Turn.Core
         }
 
         /// <summary>
-        /// The three run-in tracks, each about 7 to 9 km from where the bombers join it. Up the main valley from the
-        /// chalet lake (the longest, past the valley's flak), over the glacier from the north-east (the shortest and
-        /// highest, round the back of the big massif) and in from the north-west sea across the high pass country.
+        /// The three run-in tracks. Up the northern half of Red Canyon (the longest, over the canyon's guns), straight in
+        /// over the lagoon with the lava on the left (the shortest), and in off the north sea over the range behind the castle.
         /// </summary>
         public static readonly RunIn[] Tracks =
         {
-            new RunIn { name = "Up the Valley", blurb = "From the chalet lake straight up the main valley, then a hard turn east onto the castle. The longest way in, over the valley's flak the whole way.",
-                        points = new[] { (0.0, -2800.0), (0.0, -600.0), (513.0, 810.0), (0.0, 2219.0), (0.0, 3719.0), (X, Z) } },
-            new RunIn { name = "Over the Glacier", blurb = "In from the north-east over the snowfields behind the great massif. The shortest run and the highest, with no flak until the castle's own.",
-                        points = new[] { (8800.0, 7600.0), (5600.0, 6700.0), (3600.0, 6200.0), (X, Z) } },
-            new RunIn { name = "The North Sea Gap", blurb = "In off the sea from the north-west, through the gap past the High Pass and across the head of the valley. A few guns guard the gap.",
-                        points = new[] { (-6500.0, 9000.0), (-3000.0, 7900.0), (-300.0, 6700.0), (X, Z) } },
+            new RunIn { name = "The Canyon Run", blurb = "Into Red Canyon where it bends north, and up it to the castle at its head. The longest way in, with guns along the rims.",
+                        points = new[] { (20100.0, -500.0), (18900.0, 2500.0), (15500.0, 5000.0), (X, Z) } },
+            new RunIn { name = "Over the Lagoon", blurb = "Straight up the lagoon past the lava's mouth and climb onto the castle. The shortest way in, with no flak until the castle's own.",
+                        points = new[] { (9300.0, -3000.0), (10450.0, 1800.0), (X, Z) } },
+            new RunIn { name = "The North Sea Gap", blurb = "In off the sea from the north-east, over the snowy range and down onto the castle from behind. A few guns guard the crest.",
+                        points = new[] { (18500.0, 13200.0), (15800.0, 10800.0), (13600.0, 8700.0), (X, Z) } },
         };
 
         /// <summary>
-        /// The heavy flak guns' places on the map (m): six round the castle on the slopes below it, two in the north-west
-        /// gap, one on the glacier's edge. The valley's own guns (the world's flak sites) stand along the main valley.
+        /// The heavy flak guns' places on the map (m): six round the castle on the slopes below it, two on the northern crest,
+        /// one on the canyon's rim. The farmland and the valley have their own guns (the world's flak sites).
         /// </summary>
         public static readonly (double x, double z)[] Guns =
         {
             (X + 1300, Z + 300), (X - 900, Z + 1000), (X - 1200, Z - 700), (X + 400, Z - 1400), (X + 1000, Z + 1300), (X - 200, Z + 1600),
-            (-3400, 7500), (-1100, 7100),
-            (5200, 6300),
+            (14900, 9500), (13400, 9900),
+            (17300, 5400),
         };
 
         /// <summary>

@@ -7,19 +7,16 @@ namespace Ooda.Fx
 {
     /// <summary>
     /// What stands on the island outside the Alps (Turn/Core/Island.cs lays it out): the roads that tie the towns together,
-    /// the three new airfields' runways with their hangars and towers, the three new towns (Harbour Town on the west bay,
-    /// Crossroads where the farmland meets the desert, Oasis Town by the oasis lake), and the reservoir's water behind its
-    /// dam. Made at run time with the lands themselves (Fx/EastlandScape), in their material, painted per vertex: nothing
+    /// the three new airfields' runways with their hangars and towers, the three new towns (Harbour Town by the river's
+    /// mouth, Cinder Cove on the lagoon under the volcano, Oasis Town on the desert's south coast). Made at run time with the lands themselves (Fx/EastlandScape), in their material, painted per vertex: nothing
     /// to merge into a scene. None of it is ground to the battle: the houses and hangars are low, and stand on Island's
-    /// flat pads. The aircraft carrier at anchor off the north-west coast is here too (IslandDress.Carrier.cs), from its
+    /// flat pads. The aircraft carrier  is here too (IslandDress.Carrier.cs), from its
     /// own model.
     /// </summary>
     public partial class IslandDress : MonoBehaviour
     {
         static IslandDress made;
         readonly List<Mesh> meshes = new List<Mesh>();
-        Material water;
-        bool ownWater;
 
         public static IslandDress Ensure(Transform parent, Material land)
         {
@@ -35,17 +32,15 @@ namespace Ooda.Fx
         {
             if (made == this) made = null;
             foreach (var m in meshes) if (m != null) Destroy(m);
-            if (ownWater && water != null) Destroy(water);
-            if (plumeMat != null) Destroy(plumeMat);
         }
 
         static Color32 C(int rgb) => EastlandScape.Plain(EastlandScape.Hex(rgb));
 
-        static readonly Color32 Asphalt = C(0x4a4a4e), Apron = C(0x8c8a84), Paint = C(0xf0eee6), RoadMain = C(0x8a8478), RoadLane = C(0xb39a6c), Verge = C(0x8c8358);
+        static readonly Color32 Asphalt = C(0x4a4a4e), Apron = C(0x8c8a84), Paint = C(0xf0eee6), RoadMain = C(0x8a8478), RoadLane = C(0xb39a6c), Verge = C(0x8c8358), BridgeStone = C(0xb9a98c);
         static readonly Color32 HangarWall = C(0x9aa0a0), HangarRoof = C(0x5d6f66), TowerWall = C(0xe6e2d6), TowerGlass = C(0x3e5c6a);
 
         /// <summary>The ground under a point: the Alps' terrain inside their square, else the lands round them.</summary>
-        static float GroundY(float x, float z)
+        internal static float GroundY(float x, float z)
         {
             if (Eastland.InAlps(x, z))
             {
@@ -59,7 +54,7 @@ namespace Ooda.Fx
         {
             float t0 = Time.realtimeSinceStartup;
             var roads = new EastlandScape.Part();
-            foreach (var r in Island.Roads) RoadMesh(roads, r);
+            for (int r = 0; r < Island.Roads.Length; r++) RoadMesh(roads, r);
             Add("Roads", roads, land, false);
 
             var fields = new EastlandScape.Part();
@@ -67,16 +62,15 @@ namespace Ooda.Fx
             Add("Airfields", fields, land, true);
 
             Town("Harbour Town", Island.Pads[Island.HarbourTown], land, 0);
-            Town("Crossroads", Island.Pads[Island.Crossroads], land, 1);
+            Town("Cinder Cove", Island.Pads[Island.CinderCove], land, 1);
             Town("Oasis Town", Island.Pads[Island.OasisTown], land, 2);
 
             HarbourWaterfront(land);
             VolcanoAndStacks(land);
             StorybookLandmarks(land);
-            Reservoir();
             IslandSights.Ensure(transform, land);
             Carrier();
-            Debug.Log($"OODA: the island's dressing made in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms: {Island.Roads.Length} roads, {Island.Runways.Length} airfields, 3 towns, harbour marina, volcano groves & sea stacks, storybook waterfalls/islet/buttes, the reservoir{(CarrierAt != null ? ", the carrier" : "")}.");
+            Debug.Log($"OODA: the island's dressing made in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms: {Island.Roads.Length} roads, {Island.Runways.Length} airfields, 3 towns, harbour marina, the volcano's lava & sea stacks, storybook waterfalls/islet/buttes{(CarrierAt != null ? ", the carrier" : "")}.");
         }
 
         GameObject Add(string name, EastlandScape.Part part, Material mat, bool shadows)
@@ -98,23 +92,53 @@ namespace Ooda.Fx
 
         /// <summary>A road: a ribbon on the ground along its line (a smooth curve through its corners), a step every 12 m, a
         /// verge either side; lifted a little so the ground between the grid's samples doesn't show through.</summary>
-        static void RoadMesh(EastlandScape.Part p, Island.Road road)
+        static void RoadMesh(EastlandScape.Part p, int index)
         {
+            var road = Island.Roads[index];
             var line = new List<Vector2>();
             double[] xz = Island.RoadLine(road, 12);
             for (int k = 0; k + 1 < xz.Length; k += 2) line.Add(new Vector2((float)xz[k], (float)xz[k + 1]));
             float half = (float)road.widthM / 2, verge = half + 2.5f;
             Color32 col = road.main ? RoadMain : RoadLane;
-            Vector3 Lift(Vector2 q, float up) => new Vector3(q.x, GroundY(q.x, q.y) + up, q.y);
+            // over a river the road runs level with its bed either side, as a bridge
+            float Deck(Vector2 q) { float g = GroundY(q.x, q.y); return g > 2f ? g : Mathf.Max(g, (float)Island.RoadLevelM(index, q.x, q.y)); }
+            Vector3 Lift(Vector2 q, float up) => new Vector3(q.x, Deck(q) + up, q.y);
             for (int k = 0; k + 1 < line.Count; k++)
             {
                 Vector2 a = line[k], b = line[k + 1];
+                if (GroundY(a.x, a.y) < 0 || GroundY(b.x, b.y) < 0) BridgeSpan(p, a, b, Deck(a), Deck(b), verge, k % 3 == 0);
                 Vector2 da = (line[Mathf.Min(k + 1, line.Count - 1)] - line[Mathf.Max(k - 1, 0)]).normalized, db = (line[Mathf.Min(k + 2, line.Count - 1)] - line[k]).normalized;
                 Vector2 sa = new Vector2(da.y, -da.x), sb = new Vector2(db.y, -db.x);
                 p.Quad(Lift(a - sa * verge, 0.55f), Lift(a + sa * verge, 0.55f), Lift(b + sb * verge, 0.55f), Lift(b - sb * verge, 0.55f), Vector3.up, Verge);
                 p.Quad(Lift(a - sa * half, 0.8f), Lift(a + sa * half, 0.8f), Lift(b + sb * half, 0.8f), Lift(b - sb * half, 0.8f), Vector3.up, col);
                 if (road.main && k % 4 < 2)
                     p.Quad(Lift(a - sa * 0.25f, 0.9f), Lift(a + sa * 0.25f, 0.9f), Lift(b + sb * 0.25f, 0.9f), Lift(b - sb * 0.25f, 0.9f), Vector3.up, Paint);
+            }
+        }
+
+        /// <summary>One 12 m length of a road bridge from a to b, its deck at ya and yb: the stone sides and underside, a low
+        /// parapet either side, and a pier down to the river's bed under some of them.</summary>
+        static void BridgeSpan(EastlandScape.Part p, Vector2 a, Vector2 b, float ya, float yb, float half, bool pier)
+        {
+            const float thick = 1.6f, parapet = 1.5f;
+            Vector2 along = (b - a).normalized, side = new Vector2(along.y, -along.x);
+            Vector3 At(Vector2 q, float s, float y) => new Vector3(q.x + side.x * s, y, q.y + side.y * s);
+            void Face(Vector3 q0, Vector3 q1, Vector3 q2, Vector3 q3, Vector3 n) => p.Quad(q0, q1, q2, q3, n, BridgeStone);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Vector3 outward = new Vector3(side.x * s, 0, side.y * s);
+                Face(At(a, s * half, ya - thick), At(b, s * half, yb - thick), At(b, s * half, yb + parapet), At(a, s * half, ya + parapet), outward);
+                Face(At(a, s * (half - 0.6f), ya), At(b, s * (half - 0.6f), yb), At(b, s * (half - 0.6f), yb + parapet), At(a, s * (half - 0.6f), ya + parapet), -outward);
+                Face(At(a, s * (half - 0.6f), ya + parapet), At(b, s * (half - 0.6f), yb + parapet), At(b, s * half, yb + parapet), At(a, s * half, ya + parapet), Vector3.up);
+            }
+            Face(At(a, -half, ya - thick), At(b, -half, yb - thick), At(b, half, yb - thick), At(a, half, ya - thick), Vector3.down);
+            if (!pier) return;
+            Vector2 m = (a + b) / 2, w = along * 1.5f;
+            float top = (ya + yb) / 2 - thick, foot = GroundY(m.x, m.y) - 1f, wide = half - 1f;
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Face(At(m + w * s, -wide, foot), At(m + w * s, wide, foot), At(m + w * s, wide, top), At(m + w * s, -wide, top), new Vector3(along.x * s, 0, along.y * s));
+                Face(At(m - w, wide * s, foot), At(m + w, wide * s, foot), At(m + w, wide * s, top), At(m - w, wide * s, top), new Vector3(side.x * s, 0, side.y * s));
             }
         }
 
@@ -183,7 +207,7 @@ namespace Ooda.Fx
         {
             // Harbour Town: whitewash and slate, steep roofs
             new Style { walls = new[] { 0xeeeae0, 0xe2ddd0, 0xd9e2e4, 0xf3e6c8 }, roofs = new[] { 0x4f6272, 0x5b6f7c, 0x7a4a3c }, flat = 0f, wallLo = 4.5f, wallHi = 8f, ridge = 3.6f, street = 0x8f8b84, square = 0xa7a39a, tower = 0xeeeae0, towerCap = 0xc8402c },
-            // Crossroads: cream walls under terracotta
+            // Cinder Cove: cream walls under terracotta
             new Style { walls = new[] { 0xe9d9b4, 0xdfc9a0, 0xf0e4c8, 0xd4b98c }, roofs = new[] { 0xb5573a, 0xa64c33, 0xc06a44 }, flat = 0.1f, wallLo = 4.5f, wallHi = 9f, ridge = 2.6f, street = 0x9a9080, square = 0xb3a78f, tower = 0xe9d9b4, towerCap = 0x4f6272 },
             // Oasis Town: mud brick and flat roofs
             new Style { walls = new[] { 0xcaa574, 0xd6b383, 0xbd9868, 0xe2c79a }, roofs = new[] { 0xc2a071, 0xb08f62, 0xe8e0cc }, flat = 0.85f, wallLo = 3.5f, wallHi = 7.5f, ridge = 1.6f, street = 0xb79d70, square = 0xc7b085, tower = 0xe2c79a, towerCap = 0xe0aa3c },
@@ -231,47 +255,6 @@ namespace Ooda.Fx
             EastlandScape.Tower(p, tw, 4.6f, 4.6f, 19f, 20f, 8, C(st.towerCap));
             EastlandScape.Tower(p, tw, 3.2f, 0.2f, 20f, 26f, 8, C(st.towerCap));
             Add(name, p, land, true);
-        }
-
-        // ---------- the reservoir ----------
-
-        /// <summary>The reservoir's water: a sheet at its level out past its shore (the ground rises through it), in the lakes'
-        /// own water if the scene has them.</summary>
-        void Reservoir()
-        {
-            var lakes = GameObject.Find("Lakes");
-            var lr = lakes != null ? lakes.GetComponent<MeshRenderer>() : null;
-            water = lr != null ? lr.sharedMaterial : null;
-            if (water == null)
-            {
-                var sh = Shader.Find("Universal Render Pipeline/Lit");
-                if (sh == null) return;
-                water = new Material(sh) { name = "Reservoir" };
-                water.color = new Color(0.18f, 0.50f, 0.66f);
-                ownWater = true;
-            }
-            const int Sides = 48;
-            var v = new List<Vector3>(); var uv = new List<Vector2>(); var flow = new List<Vector2>(); var t = new List<int>();
-            var mid = new Vector3(Eastland.ReservoirX, Eastland.ReservoirLevelM, Eastland.ReservoirZ);
-            v.Add(mid); uv.Add(new Vector2(mid.x, mid.z) / 40f); flow.Add(Vector2.zero);
-            for (int k = 0; k < Sides; k++)
-            {
-                float a = k * Mathf.PI * 2 / Sides;
-                // out past the shore, but not past the dam's wall
-                float x = Eastland.ReservoirX + Mathf.Cos(a) * Eastland.ReservoirRx * 1.25f, z = Mathf.Min(Eastland.ReservoirZ + Mathf.Sin(a) * Eastland.ReservoirRz * 1.25f, Eastland.DamZ);
-                v.Add(new Vector3(x, Eastland.ReservoirLevelM, z)); uv.Add(new Vector2(x, z) / 40f); flow.Add(Vector2.zero);
-            }
-            for (int k = 0; k < Sides; k++) { t.Add(0); t.Add(1 + (k + 1) % Sides); t.Add(1 + k); }
-            var mesh = new Mesh { name = "Reservoir" };
-            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetUVs(1, flow); mesh.SetTriangles(t, 0);
-            mesh.RecalculateNormals(); mesh.RecalculateBounds();
-            meshes.Add(mesh);
-            var go = new GameObject("Reservoir");
-            go.transform.SetParent(transform, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = water;
-            r.shadowCastingMode = ShadowCastingMode.Off;
         }
     }
 }

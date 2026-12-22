@@ -140,6 +140,8 @@ Shader "Ooda/ToonTerrain"
                 half3 triW = pow(absN, 4.0);
                 triW /= max(triW.x + triW.y + triW.z, 1e-4);
 
+                half ash = saturate(w1.z);      // the volcano's own ground (layer 6): black rock, no snow, no moss
+
                 // Triplanar rock texture sample so steep cliffs NEVER smear vertically
                 float rt = _Tile0123.z;
                 half3 rockTri = triW.y * SAMPLE_TEXTURE2D(_Lay2, sampler_Lay0, p / rt).rgb
@@ -185,15 +187,16 @@ Shader "Ooda/ToonTerrain"
                 half3 rockTurn;
                 half rockTone;
                 half3 cliffCol = StoryRock(i.positionWS, px, smoothstep(0.24, 0.76, det.r), rockTurn, rockTone);
-                half ledgeMoss = smoothstep(0.56, 0.76, Nw.y) * (1.0 - smoothstep(680.0, 1280.0, i.positionWS.y)) * smoothstep(0.30, 0.64, det.b);
+                cliffCol = lerp(cliffCol, dot(cliffCol, 0.333) * half3(0.44, 0.38, 0.46), ash);
+                half ledgeMoss = (1.0 - ash) * smoothstep(0.56, 0.76, Nw.y) * (1.0 - smoothstep(680.0, 1280.0, i.positionWS.y)) * smoothstep(0.30, 0.64, det.b);
                 cliffCol = lerp(cliffCol, StoryMeadow(p), ledgeMoss * 0.78);
 
                 if (_ToonGhibli > 0.5)
                 {
                     half3 heatherCol = lerp(half3(0.22, 0.36, 0.06), half3(0.32, 0.30, 0.08), smoothstep(0.28, 0.74, det.b));
-                    base = lerp(base, heatherCol, heatherZone * (1.0 - rockMask) * smoothstep(0.26, 0.72, detMacro.b) * 0.48 * _ToonPaintOn());
+                    base = lerp(base, heatherCol, (1.0 - ash) * heatherZone * (1.0 - rockMask) * smoothstep(0.26, 0.72, detMacro.b) * 0.48 * _ToonPaintOn());
                     half3 screeCol = lerp(StoryRockCool * 1.1, StoryRockWarm, smoothstep(0.35, 0.65, det.g));
-                    base = lerp(base, screeCol, screeSlope * 0.62 * _ToonPaintOn());
+                    base = lerp(base, screeCol, (1.0 - ash * 0.9) * screeSlope * 0.62 * _ToonPaintOn());
                     base = lerp(base, cliffCol, rockMask * _ToonPaintOn());
                 }
                 else
@@ -209,14 +212,15 @@ Shader "Ooda/ToonTerrain"
                 float snowHeightT = smoothstep(1380.0, 1960.0, snowAlt);
                 half snowSlopeNeed = lerp(0.84, 0.34, snowHeightT);
                 half hiSnow = smoothstep(snowSlopeNeed - 0.05, snowSlopeNeed + 0.05, Nw.y + cliffWobble * 0.65) * smoothstep(1340.0, 1560.0, snowAlt);
-                half snowMask = saturate(max(w0.w * smoothstep(1360.0, 1620.0, snowAlt), hiSnow));
+                half snowMask = (1.0 - ash) * saturate(max(w0.w * smoothstep(1360.0, 1620.0, snowAlt), hiSnow));
                 half3 snowTone = lerp(half3(0.78, 0.86, 0.96), half3(0.92, 0.94, 0.97), smoothstep(0.35, 0.65, det.a));
                 if (_ToonGhibli > 0.5)
                     base = lerp(base, snowTone, snowMask);
 
                 // Sun-warmed storybook sandy shores: wet shoreline strip -> warm golden-ochre beach sand
                 half beachAlt = (1.0 - smoothstep(2.6, 13.5 + (sn - 0.5) * 6.0, i.positionWS.y)) * smoothstep(-6.0, 0.4, i.positionWS.y);
-                half beachMask = beachAlt * smoothstep(0.68, 0.86, Nw.y) * (1.0 - rockMask * 0.72) * _ToonGhibli;
+                half beachMask = beachAlt * smoothstep(0.68, 0.86, Nw.y) * (1.0 - rockMask * 0.72) * _ToonGhibli * (1.0 - ash)
+                               * (1.0 - saturate(w1.x + w1.y + w1.w));      // (low fields and pasture are green to the beach's edge)
                 half wetShore = (1.0 - smoothstep(0.5, 2.7 + (sn - 0.5) * 1.1, i.positionWS.y)) * smoothstep(-2.0, 0.2, i.positionWS.y) * beachMask;
                 half3 drySand = lerp(half3(0.68, 0.56, 0.36), half3(0.78, 0.66, 0.44), smoothstep(0.35, 0.65, det.a));
                 half3 wetSand = drySand * half3(0.64, 0.58, 0.48);
@@ -230,7 +234,7 @@ Shader "Ooda/ToonTerrain"
                 base *= lerp(macroCool, macroWarm, smoothstep(0.24, 0.76, macro));
 
                 // Organic biome micro-variation & close-up foliage/field boundaries
-                half crops = (w1.x + w1.z + w1.w) * (1.0 - rockMask) * (1.0 - beachMask);
+                half crops = (w1.x + w1.w) * (1.0 - rockMask) * (1.0 - beachMask);
                 half grassW = (w0.x + w1.y) * (1.0 - rockMask) * (1.0 - snowMask) * (1.0 - beachMask);
                 half forestW = w0.y * (1.0 - rockMask) * (1.0 - snowMask) * (1.0 - beachMask);
                 if (_ToonGhibli > 0.5)
@@ -241,7 +245,7 @@ Shader "Ooda/ToonTerrain"
                     base = lerp(base, meadow * half3(0.62, 0.78, 0.80), forestW * 0.70 * _ToonPaintOn());
                 }
                 base = PaintGround(base, i.positionWS, grassW, forestW, rockMask * (1.0 - _ToonGhibli), snowMask, crops);
-                half hedge = max(PaintEdge(crops, i.positionWS, 2.6), 0.6 * max(PaintEdge(w1.x, i.positionWS, 1.3), max(PaintEdge(w1.z, i.positionWS, 1.3), PaintEdge(w1.w, i.positionWS, 1.3))));
+                half hedge = max(PaintEdge(crops, i.positionWS, 2.6), 0.6 * max(PaintEdge(w1.x, i.positionWS, 1.3), PaintEdge(w1.w, i.positionWS, 1.3)));
                 half3 hedgeCol = lerp(half3(0.13, 0.27, 0.17), half3(0.16, 0.32, 0.18), _ToonGhibli);
                 base = lerp(base, hedgeCol, hedge * lerp(0.9, 0.55, _ToonGhibli) * (1 - _ToonPaintOff));
 

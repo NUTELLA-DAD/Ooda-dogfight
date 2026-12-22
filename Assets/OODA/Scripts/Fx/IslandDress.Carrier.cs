@@ -5,8 +5,8 @@ namespace Ooda.Fx
 {
     /// <summary>
     /// The aircraft carrier: Kenny's Hi3D carrier (Resources/Carrier, cleaned and baked by Tools~/ArtPipeline/carrier.py),
-    /// 240 m long, riding at anchor in the channel between Volcano Isle and the north-west coast, its bow up the Volcano
-    /// Isle arena's line, so a fight there passes over its deck. Its near mesh and a lighter far one under an LODGroup, in
+    /// 240 m long, riding at anchor in the lagoon under the volcano, near where the lava
+    /// comes down to the water. Its near mesh and a lighter far one under an LODGroup, in
     /// the chalet's toon material (Resources/Carrier.mat: Ooda/ToonLit, inked). It is solid: its hull and its island are
     /// boxes on the Obstacles layer, so a plane that flies into it crashes and rounds stop on it, like a farmhouse.
     /// Missing from the build, the sea is simply empty there.
@@ -17,10 +17,9 @@ namespace Ooda.Fx
         /// water is deep enough under the whole hull is used.</summary>
         static readonly Vector3[] CarrierSpots =
         {
-            new Vector3(-9800, 5000, 20),     // the channel off the inlet, 4 km south-east of the volcano
-            new Vector3(-10300, 3900, 20),
-            new Vector3(-10900, 5600, 20),
-            new Vector3(-11200, 2600, 10),    // off Harbour Town's coast, further south
+            new Vector3(6000, 1100, 25),      // the head of the lagoon, west of the lava's mouth
+            new Vector3(5600, -200, 25),
+            new Vector3(6400, -4800, 20),     // off the city, further out
         };
         /// <summary>The model's length and flight deck, in its own frame (metres, the waterline at 0, the bow toward +z).</summary>
         public const float CarrierLengthM = 240f, CarrierDeckM = 25.5f;
@@ -38,7 +37,7 @@ namespace Ooda.Fx
             var near = Resources.Load<GameObject>("Carrier");
             var far = Resources.Load<GameObject>("Carrier_Far");
             var mat = Resources.Load<Material>("Carrier");
-            if (near == null || mat == null) { Debug.Log("OODA: no carrier model (Resources/Carrier): the sea off the north-west coast is empty."); return; }
+            if (near == null || mat == null) { Debug.Log("OODA: no carrier model (Resources/Carrier): the lagoon has none."); return; }
 
             Vector3? spot = null;
             foreach (var s in CarrierSpots) if (DeepUnder(s.x, s.y, s.z)) { spot = s; break; }

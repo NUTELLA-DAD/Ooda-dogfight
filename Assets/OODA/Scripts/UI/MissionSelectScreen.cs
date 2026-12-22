@@ -796,8 +796,9 @@ namespace Ooda.UI
         static Vector2 WorldPx(float x, float z) => new Vector2(24 + (x - MapW0) * Scale, MapPy0 + (z - MapS0) * Scale);
         static Vector2 PxWorld(float px, float py) => new Vector2((px - 24) / Scale + MapW0, (py - MapPy0) / Scale + MapS0);
 
-        // the island's two lakes (as AlpineLayout lays them out: centre, half-axes, level, metres)
-        static readonly (float x, float z, float rx, float rz, float level)[] Lakes = { (0, -1750, 340, 880, 175), (4350, 5820, 240, 150, 1098) };
+        // the island's lake (centre, half-axes, level, metres)
+        static readonly (float x, float z, float rx, float rz, float level)[] Lakes =
+            { ((float)Horseshoe.LakeX, (float)Horseshoe.LakeZ, (float)Horseshoe.LakeRx, (float)Horseshoe.LakeRz, (float)Horseshoe.LakeM) };
 
         /// <summary>
         /// The island painted as an old campaign map, from the terrain's own heights: a teal sea with paler shallows and an inked
@@ -832,10 +833,8 @@ namespace Ooda.UI
                     {
                         float g = (float)east.GroundM(wx, wz);
                         hgt[i] = g;
-                        bool damRiver = wz > Eastland.DamRiverFromZ && Mathf.Abs(wx - (float)Eastland.DamRiverX(wz)) < Eastland.DamRiverHalfM + 30f;
-                        if (g < 1.5f) { if (g > -20f && g < -4f && (Eastland.ValleyWeight(wx, wz) > 0.5f || damRiver)) kind[i] = 5; continue; }   // the rivers and the oasis
+                        if (g < 1.5f) continue;
                         kind[i] = (byte)(east.MonumentM(wx, wz) > g + 0.5f ? 6 : 1);
-                        if (g <= Eastland.ReservoirLevelM + 0.5f && Eastland.ReservoirR(wx, wz) < 1.05 && wz < Eastland.DamZ) kind[i] = 2;   // the reservoir
                     }
                     else
                     {
@@ -866,6 +865,7 @@ namespace Ooda.UI
                     }
 
             var px = new Color32[TexW * TexH];
+            var biome = new double[Horseshoe.Kinds];
             var sea = new Color(0.33f, 0.58f, 0.62f);
             var shallow = new Color(0.58f, 0.78f, 0.74f);
             var lake = new Color(0.30f, 0.66f, 0.72f);
@@ -894,28 +894,26 @@ namespace Ooda.UI
                         float g = hgt[i];
                         var w = PxWorld(x + 0.5f, y + 0.5f);
                         float wx = w.x, wz = w.y;
+                        Horseshoe.BiomesAt(wx, wz, biome);
                         // meadow low down, the farmland's patchwork of fields in the south, woods, then rock and snow
                         var meadow = new Color(0.60f, 0.71f, 0.37f);
-                        if (wz < -3200 && g < 320)
+                        if (biome[Horseshoe.Farm] > 0.45 && g < 320)
                         {
                             int fx = Mathf.FloorToInt(wx / 420f), fz = Mathf.FloorToInt(wz / 300f);
                             float hsh = Hash(fx, fz);
                             meadow = hsh < 0.35f ? new Color(0.86f, 0.76f, 0.42f) : hsh < 0.6f ? new Color(0.68f, 0.76f, 0.38f) : hsh < 0.8f ? new Color(0.55f, 0.68f, 0.34f) : new Color(0.74f, 0.66f, 0.40f);
                         }
                         var woods = new Color(0.27f, 0.46f, 0.24f);
-                        float woodsAmt = Mathf.Clamp01(Mathf.InverseLerp(150, 450, g) * (0.65f + 0.5f * Mathf.PerlinNoise(wx * 0.0015f, wz * 0.0015f)));
+                        float woodsAmt = Mathf.Clamp01(Mathf.InverseLerp(60, 200, g) * (0.65f + 0.5f * Mathf.PerlinNoise(wx * 0.0015f, wz * 0.0015f)));
                         c = Color.Lerp(meadow, woods, woodsAmt);
-                        c = Color.Lerp(c, new Color(0.58f, 0.54f, 0.48f), Mathf.InverseLerp(1450, 1750, g));
-                        c = Color.Lerp(c, new Color(0.97f, 0.97f, 0.95f), Mathf.InverseLerp(1850, 2100, g));
-                        // the east lands: sand in the desert, the river's valley green with fields
-                        if (wx > Eastland.X0 - 1 && Island.MainCoastM(wx, wz) < 500)
-                        {
-                            float dw = (float)Eastland.DesertWeight(wx, wz) * (1 - (float)Eastland.ValleyWeight(wx, wz));
-                            var green = Color.Lerp(new Color(0.60f, 0.71f, 0.37f), woods, Mathf.Clamp01((float)Eastland.FoothillWeight(wx, wz) * Mathf.InverseLerp(45, 130, g)));
-                            c = Color.Lerp(green, new Color(0.90f, 0.79f, 0.52f), dw);
-                            c = Color.Lerp(c, new Color(0.78f, 0.47f, 0.30f), (float)Eastland.MesaWeight(wx, wz));     // Red Canyon's mesas
-                        }
-                        else if (Island.InCrater(wx, wz)) c = new Color(0.93f, 0.45f, 0.16f);
+                        c = Color.Lerp(c, new Color(0.58f, 0.54f, 0.48f), Mathf.InverseLerp(850, 1100, g));
+                        c = Color.Lerp(c, new Color(0.97f, 0.97f, 0.95f), Mathf.InverseLerp(1350, 1600, g));
+                        // the dry arm: scrub, sand in the desert, the red mesas; and the volcano's black rock with its lava
+                        c = Color.Lerp(c, new Color(0.74f, 0.68f, 0.38f), (float)biome[Horseshoe.Scrub]);
+                        c = Color.Lerp(c, new Color(0.90f, 0.79f, 0.52f), (float)biome[Horseshoe.Desert]);
+                        c = Color.Lerp(c, new Color(0.78f, 0.47f, 0.30f), (float)biome[Horseshoe.Mesa]);
+                        c = Color.Lerp(c, new Color(0.36f, 0.30f, 0.31f), (float)Horseshoe.AshAt(wx, wz) * 0.85f);
+                        if (Island.InCrater(wx, wz) || Horseshoe.LavaDistanceM(wx, wz) < Horseshoe.LavaHalfM * 1.6) c = new Color(0.93f, 0.45f, 0.16f);
                         // shaded from the north-west
                         float dx = hgt[y * TexW + Mathf.Min(TexW - 1, x + 1)] - hgt[y * TexW + Mathf.Max(0, x - 1)];
                         float dz = hgt[Mathf.Min(TexH - 1, y + 1) * TexW + x] - hgt[Mathf.Max(0, y - 1) * TexW + x];

@@ -30,10 +30,10 @@ namespace Ooda.Turn.Core
         /// <summary>A flat patch of the ground: a block's pavement, a park, a plaza.</summary>
         public struct Pad { public float x0, z0, x1, z1; public byte kind; }   // kind 0 pavement, 1 park, 2 plaza
 
-        /// <summary>The middle of the city (and of its arena), metres: on the north-east harbour peninsula.</summary>
-        public const float CentreX = 16600f, CentreZ = 3400f;
+        /// <summary>The middle of the city (and of its arena), metres: on the plain between the Alps and the lagoon.</summary>
+        public const float CentreX = (float)Horseshoe.CityX, CentreZ = (float)Horseshoe.CityZ;
         /// <summary>Bounding half-extents of the city peninsula east-west and north-south, metres.</summary>
-        public const float HalfX = 3600f, HalfZ = 4200f;
+        public const float HalfX = (float)Horseshoe.CityHalfX, HalfZ = (float)Horseshoe.CityHalfZ;
         /// <summary>The ground: the streets stand this high over the sea, metres.</summary>
         public const float StreetM = 4f;
         /// <summary>The river down the middle (north-south), its water this far either side of the centre line, and the

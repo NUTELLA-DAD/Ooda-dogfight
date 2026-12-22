@@ -61,9 +61,9 @@ namespace Ooda.EditorTools
             float Low(float x, float z) => GroundM(x, z) + 250f;
             var plans = new (string name, Vector3[] pts)[]
             {
-                ("south, low up the main valley", new[] { new Vector3(0, Low(0, -9400), -9400), new Vector3(0, Low(0, -5000), -5000) }),
-                ("east, high and straight", new[] { new Vector3(9400, 2400, 1500) }),
-                ("west, low along the south coast", new[] { new Vector3(-9400, Low(-9400, -8300), -8300), new Vector3(-1000, Low(-1000, -8300), -8300), new Vector3(1000, Low(1000, -6000), -6000) }),
+                ("east, low over the lagoon", new[] { new Vector3(9400, Low(9400, -3600), -3600), new Vector3(3200, Low(3200, -7600), -7600) }),
+                ("north-east, high and straight", new[] { new Vector3(9400, 2400, 1500) }),
+                ("west, low round the airport", new[] { new Vector3(-9400, Low(-9400, -5000), -5000), new Vector3(-6800, Low(-6800, -7600), -7600) }),
             };
             foreach (var (name, pts) in plans)
             {
@@ -173,7 +173,7 @@ namespace Ooda.EditorTools
             Shot("strike_factory", factory + new Vector3(250, 160, -330), factory);
             Shot("strike_runway", rs + new Vector3(-220, 90, -260), Vector3.Lerp(rs, re, 0.5f));
             Shot("strike_from_south", factory + new Vector3(0, 900, -9000), factory);
-            for (int k = 0; k < radars.Length; k++) Shot($"strike_radar{k}", radars[k] + new Vector3(60, 25, -80), radars[k] + Vector3.down * 10);
+            for (int k = 0; k < radars.Length; k++) Shot($"strike_radar{k}", radars[k] + new Vector3(90, 140, -160), radars[k] + Vector3.down * 10);
             cam.targetTexture = null;
             Object.DestroyImmediate(camGo);
             Debug.Log($"OODA strike: shots saved to {dir}.");

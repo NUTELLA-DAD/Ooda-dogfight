@@ -53,7 +53,7 @@ namespace Ooda.Turn
 
         // ---------- the plan ----------
 
-        Vector2 planStart = new Vector2(0, -CoastM);
+        Vector2 planStart = new Vector2(CoastM, -3600);   // over the lagoon, east of the town
         readonly List<Vector2> planPoints = new List<Vector2>();
         readonly List<int> planHeights = new List<int> { 0 };   // the start's, then each turn point's
         int planSel;              // 0 the start, k turn point k
@@ -62,7 +62,7 @@ namespace Ooda.Turn
 
         Vector2 Factory2 => new Vector2(townFactory.position.x, townFactory.position.z);
 
-        float GroundM(Vector2 p) => Mathf.Max(0f, (float)(grid.At(p.x * Atmosphere.FtPerM, p.y * Atmosphere.FtPerM) * Atmosphere.MPerFt));
+        float GroundM(Vector2 p) => Mathf.Max(0f, (float)(WorldGroundFt(p.x * Atmosphere.FtPerM, p.y * Atmosphere.FtPerM) * Atmosphere.MPerFt));   // (the castle's guns stand past the Alps' terrain)
 
         float LevelM(int level, Vector2 at) => level == 0 ? GroundM(at) + strikeLowM : level == 1 ? strikeMediumM : strikeHighM;
 
@@ -80,12 +80,22 @@ namespace Ooda.Turn
             return r;
         }
 
-        /// <summary>Snap a point to the coast: out to the nearest edge of the square the island sits in.</summary>
-        static Vector2 ToCoast(Vector2 p)
+        /// <summary>The nearest to the factory a raid may start, m: the town is near the map's south edge, and a start beside it would be no raid.</summary>
+        const float StartFromTownM = 7500f;
+
+        /// <summary>Snap a point to where a raid can start: the nearest place on the edge of the square the map shows that is
+        /// far enough from the town.</summary>
+        Vector2 ToCoast(Vector2 p)
         {
-            float x = Mathf.Clamp(p.x, -CoastM, CoastM), z = Mathf.Clamp(p.y, -CoastM, CoastM);
-            if (Mathf.Abs(x) >= Mathf.Abs(z)) x = Mathf.Sign(x == 0 ? 1 : x) * CoastM; else z = Mathf.Sign(z) * CoastM;
-            return new Vector2(x, z);
+            Vector2 best = new Vector2(CoastM, CoastM), town = Factory2;
+            float bestD = float.MaxValue;
+            for (float v = -CoastM; v <= CoastM; v += 100f)
+                foreach (var q in new[] { new Vector2(v, -CoastM), new Vector2(v, CoastM), new Vector2(-CoastM, v), new Vector2(CoastM, v) })
+                {
+                    float d = (q - p).sqrMagnitude;
+                    if (d < bestD && Vector2.Distance(q, town) > StartFromTownM) { bestD = d; best = q; }
+                }
+            return best;
         }
 
         // ---------- the battle ----------
@@ -271,16 +281,21 @@ namespace Ooda.Turn
             }
         }
 
-        /// <summary>The island from above: sea, meadow, forest, rock and snow by height, shaded from the north-west.</summary>
-        void MakeRelief()
+        /// <summary>The Alps' square from above, for the Town Strike's map.</summary>
+        void MakeRelief() => relief = ReliefOf(Vector2.zero, IslandHalfM);
+
+        /// <summary>A square of the island from above (its middle and half its side, m): sea, meadow, forest, rock and snow by
+        /// height, the dry arm in its own colours and the volcano in black, shaded from the north-west.</summary>
+        Texture2D ReliefOf(Vector2 centre, float half)
         {
             const int n = 256;
-            relief = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             var hs = new float[n * n];
+            var land = new double[Horseshoe.Kinds];
+            float At(int k, float mid) => mid - half + (k + 0.5f) * 2 * half / n;
             for (int j = 0; j < n; j++)
                 for (int i = 0; i < n; i++)
-                    hs[j * n + i] = (float)(grid.At((-IslandHalfM + (i + 0.5) * 2 * IslandHalfM / n) * Atmosphere.FtPerM,
-                                                     (-IslandHalfM + (j + 0.5) * 2 * IslandHalfM / n) * Atmosphere.FtPerM) * Atmosphere.MPerFt);
+                    hs[j * n + i] = (float)(WorldGroundFt(At(i, centre.x) * Atmosphere.FtPerM, At(j, centre.y) * Atmosphere.FtPerM) * Atmosphere.MPerFt);
             var px = new Color[n * n];
             for (int j = 0; j < n; j++)
                 for (int i = 0; i < n; i++)
@@ -291,13 +306,21 @@ namespace Ooda.Turn
                             : h < 1400 ? Color.Lerp(new Color(0.30f, 0.46f, 0.26f), new Color(0.55f, 0.50f, 0.42f), (h - 600) / 800f)
                             : h < 2600 ? Color.Lerp(new Color(0.55f, 0.50f, 0.42f), new Color(0.92f, 0.93f, 0.95f), (h - 1400) / 1200f)
                             : new Color(0.95f, 0.96f, 0.98f);
+                    float wx = At(i, centre.x), wz = At(j, centre.y);
+                    Horseshoe.BiomesAt(wx, wz, land);
+                    c = Color.Lerp(c, new Color(0.62f, 0.56f, 0.32f), (float)land[Horseshoe.Scrub]);
+                    c = Color.Lerp(c, new Color(0.80f, 0.68f, 0.44f), (float)land[Horseshoe.Desert]);
+                    c = Color.Lerp(c, new Color(0.66f, 0.38f, 0.25f), (float)land[Horseshoe.Mesa]);
+                    c = Color.Lerp(c, new Color(0.26f, 0.23f, 0.26f), (float)Horseshoe.AshAt(wx, wz));
+                    if (Horseshoe.LavaDistanceM(wx, wz) < Horseshoe.LavaHalfM * 1.5 || Island.InCrater(wx, wz)) c = new Color(1f, 0.52f, 0.14f);
                     float dx = hs[j * n + Mathf.Min(n - 1, i + 1)] - hs[j * n + Mathf.Max(0, i - 1)];
                     float dz = hs[Mathf.Min(n - 1, j + 1) * n + i] - hs[Mathf.Max(0, j - 1) * n + i];
                     float shade = Mathf.Clamp(1f - (dx - dz) * 0.0022f, 0.55f, 1.25f);   // lit from the north-west
                     px[j * n + i] = c * shade;
                 }
-            relief.SetPixels(px);
-            relief.Apply();
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
         }
 
         // the path, sampled the way the bombers will fly it: their height easing toward each point's, climbing at StrikeClimbDeg and coming down at StrikeDescentDeg at most
@@ -551,10 +574,10 @@ namespace Ooda.Turn
         {
             string dir = System.IO.Path.GetDirectoryName(Application.dataPath);
             while (cover == null) yield return null;
-            planStart = ToCoast(new Vector2(-9400, -3000));
+            planStart = ToCoast(new Vector2(9400, -3000));
             planPoints.Clear(); planHeights.Clear();
             planHeights.Add(1);
-            foreach (var p in new[] { new Vector2(-2500, -2500), new Vector2(1000, -3500) }) { planPoints.Add(p); planHeights.Add(0); }
+            foreach (var p in new[] { new Vector2(5200, -5200), new Vector2(1800, -7600) }) { planPoints.Add(p); planHeights.Add(0); }
             planSel = 1; planDirty = true;
             yield return new WaitForSeconds(1f);
             yield return Grab(System.IO.Path.Combine(dir, "strike_map.bmp"));
