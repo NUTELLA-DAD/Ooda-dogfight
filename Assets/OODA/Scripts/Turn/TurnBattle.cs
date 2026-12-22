@@ -2090,6 +2090,8 @@ namespace Ooda.Turn
         // ---------- screen ----------
 
         GUIStyle label, big, small, title;
+        /// <summary>The help panel's text width (GUI units): wide enough that most of its lines fit whole, and the rest wrap once.</summary>
+        const float HelpTextW = 480;
         float helpTop = 190;
         Vector2 helpScroll;   // how far the help is scrolled when it is taller than the room above the throttle
 
@@ -2260,56 +2262,78 @@ namespace Ooda.Turn
                 DrawChessCard(hint);
                 string hintText = IsManualBomber(0)
                     ? "Drag 4 engine levers (left) for thrust & yaw · Drag 3D orb / Gunner MFD (IJKL) to aim 1,100 ft gunners · F fire · Enter Fly."
-                    : "Drag the stick to plan your turn, then hit FLY TURN (Enter).  Esc opens the Tactical Menu.";
+                    : "Drag the stick to plan your turn, then hit FLY TURN (Enter).   H: help   Esc: menu";
                 GUI.Label(hint, hintText, Centred(label, "hint", 16));
             }
 
             if (showHelp)
             {
                 float hy = helpTop;
-                string helpText =
-                    $"Plan where your nose points when the {turnSec:0.#} s turn ends. O: OODA, short turns.\n" +
-                    "Drag the stick to steer (down pulls); the bar under it is the rudder. It shakes\n" +
-                    "near your hardest turn, and violently in the overpull: stall, maybe spin.\n" +
-                    "Drag the throttle lever (left) toward the stick to open it. F1: reach rings.\n" +
-                    "Blue: your path. Red: where the enemy may go, the bright one likeliest.\n" +
-                    "Green funnel: your rounds at the moment you hover on the burst bar.\n" +
-                    "Fire when the target's wings fit across it. K funnel, L the old lead ring.\n" +
-                    (HasBombers ? "Green: the bombers' course. Keep the Bf 109s off them; flak fires orange.\n" : "") +
-                    "Your rounds: red hits, yellow just misses, orange misses. Lead the target.\n" +
-                    "Drag on the timeline to fire; F fires where hits are predicted.\n\n" +
-                    "Keys: WASD arrow (S pulls up, like the stick), Shift/Ctrl throttle,\n" +
-                    "Space full throttle (a jet: burner), 1 rocket, 2 speed brake, 3 hold flares, I IR view, Tab next plane, N next target,\n" +
-                    "Ins bombs (on a bomber), 4 mine, 5 blade, 6 stealth, 7 jammer, 8 gravity well, ` slow bomb, Y blink, / ricochet shield, 0 grapple (again to cut), ; snow cloud, ' jet stream (\\ turns it round), End gravity flip, 9 portal (Shift+9 places the exit), B bursts, G missile, T timeline,\n" +
-                    "A jet: J radar missile, U the radar page; notch a radar missile (fly square across it).\n" +
-                    "Z/C rudder pedals (slow and nose-high, the rudder swings the nose: hammerhead).\n" +
-                    "Enter fly, R replay, P projection, V view, X straight, M mission, H help.\n" +
-                    "Drag the view or right-drag to look; wheel or +/- zooms; Alt+drag or middle-drag pans;\n" +
-                    "Home or double-click recenters behind you; Alt+V the view follows your heading or not. F2: the old arrow.\n" +
-                    "Pad: left stick arrow, triggers throttle, A fly, X bursts,\n" +
-                    "RB fire at predicted hits, Y projection, B replay, right stick look,\n" +
-                    "d-pad right rocket, left speed brake, View button your next plane.";
+                string helpText = ShortHelpText();
                 // as tall as its text needs (wrapped), but never down over the throttle quadrant: when it would be, the
                 // panel stops above it and the rest scrolls (the wheel over the panel, or drag its bar)
                 var helpStyle = Derive(small, "help"); helpStyle.wordWrap = true;
                 float leftTop = (ctl.pictures ? ctl.panelTop : ctl.quadrant.y) - 6;
-                float th = helpStyle.CalcHeight(new GUIContent(helpText), 425);
+                float th = helpStyle.CalcHeight(new GUIContent(helpText), HelpTextW);
                 float ph = Mathf.Clamp(leftTop - hy, 80f, th + 12);
-                Rect help = new Rect(10, hy, 440, ph);
+                Rect help = new Rect(10, hy, HelpTextW + 15, ph);
                 DrawChessCard(help);
                 guiRects.Add(help);
-                if (th + 12 <= ph) GUI.Label(new Rect(20, hy + 6, 425, th), helpText, helpStyle);
+                if (th + 12 <= ph) GUI.Label(new Rect(20, hy + 6, HelpTextW, th), helpText, helpStyle);
                 else
                 {
-                    float iw = 425 - 18;   // room for the scroll bar
+                    float iw = HelpTextW - 18;   // room for the scroll bar
                     th = helpStyle.CalcHeight(new GUIContent(helpText), iw);
-                    helpScroll = GUI.BeginScrollView(new Rect(20, hy + 6, 425, ph - 12), helpScroll, new Rect(0, 0, iw, th), false, true);
+                    helpScroll = GUI.BeginScrollView(new Rect(20, hy + 6, HelpTextW, ph - 12), helpScroll, new Rect(0, 0, iw, th), false, true);
                     GUI.Label(new Rect(0, 0, iw, th), helpText, helpStyle);
                     GUI.EndScrollView();
                 }
             }
             if (planning) SightGUI(sw, sh);   // after the help, so the glass sits on top of it
         }
+
+        /// <summary>
+        /// The help panel (H): only what a new pilot needs to fly a turn and shoot. Every key and the gamepad's buttons
+        /// are on the Controls page of the menu (Esc), FullControlsText.
+        /// </summary>
+        string ShortHelpText() =>
+            // one line for each idea, left to the panel to wrap: hand-made breaks fell in odd places when it wrapped again
+            $"Plan where your nose points when the {turnSec:0.#} s turn ends.\n" +
+            "Drag the stick to steer (down pulls). It shakes at your hardest turn; past that you overpull: stall, maybe spin.\n" +
+            "Drag the throttle lever (left) to set your speed.\n" +
+            "Blue: your path. Red: where the enemy may go, the bright one likeliest.\n" +
+            (HasBombers ? "Green: the bombers' course. Keep the Bf 109s off them.\n" : "") +
+            "Drag on the gun screen's trigger bar to set a burst, or press F to fire where hits are predicted. Lead the target.\n\n" +
+            "Enter flies the turn.  R replays it.  V changes the camera.\n" +
+            "Esc, then Controls: every key and the gamepad.";
+
+        /// <summary>Every key and the gamepad's buttons, for the menu's Controls page.</summary>
+        string FullControlsText() =>
+            "FLYING\n" +
+            "Drag the stick, or WASD / the arrow keys (S pulls up, like the stick). X: straight ahead.\n" +
+            "The bar or pedals under the stick are the rudder, also Z / C (slow and nose-high it swings the nose: hammerhead).\n" +
+            "Drag the throttle lever, or Shift / Ctrl. Space: full throttle (a jet: the burner).\n" +
+            "Enter: fly the turn.  T: the timeline, to change bank, pull and throttle partway through the turn.\n" +
+            $"O: OODA, shorter turns than {turnSec:0.#} s.  Tab: your next plane.  M: the next mission.\n\n" +
+            "GUNS\n" +
+            "Drag on the trigger bar to set a burst; B steps through bursts; F fires where hits are predicted.\n" +
+            "The green funnel is your rounds at the moment you hover on the bar: fire when the target's wings fit across it.\n" +
+            "K: the funnel's mode.  L: the old lead ring.  N: the next target.\n" +
+            "Your rounds: red hits, yellow just misses, orange misses. Lead the target.\n" +
+            (HasBombers ? "Green: the bombers' course. Keep the Bf 109s off them; flak fires orange.\n" : "") + "\n" +
+            "EXTRAS (when your plane or loadout carries them)\n" +
+            "1 rocket, 2 speed brake, 3 hold flares, I IR view, G missile, Ins bombs (on a bomber).\n" +
+            "A jet: J radar missile, U the radar page; notch a radar missile by flying square across it.\n" +
+            "Arcade specials: 4 mine, 5 blade, 6 stealth, 7 jammer, 8 gravity well, ` slow bomb, Y blink, / ricochet shield,\n" +
+            "0 grapple (again to cut), ; snow cloud, ' jet stream (\\ turns it round), End gravity flip, 9 portal (Shift+9 places the exit).\n\n" +
+            "CAMERA AND SCREEN\n" +
+            "V: the next view (chase, target, both, cockpit).  Drag the view or right-drag to look; the wheel or + / - zooms.\n" +
+            "Alt+drag or middle-drag pans.  Home or a double-click recenters behind you.  Alt+V: the view follows your heading.\n" +
+            "R: replay the last turn.  P: the enemy's projection.  H: the short help.  Esc: this menu.\n" +
+            "F1 reach rings, F2 the old arrow, F3 stall warnings, F7 weather, F8 time of day.\n\n" +
+            "GAMEPAD\n" +
+            "Left stick: steer.  Triggers: throttle.  A: fly.  X: bursts.  RB: fire at predicted hits.\n" +
+            "Y: projection.  B: replay.  Right stick: look.  D-pad right: rocket, left: speed brake.  View button: your next plane.";
 
         /// <summary>
         /// Planning: the engine switches beside the throttle (left), and the gun MFD (right) with the flare and specials

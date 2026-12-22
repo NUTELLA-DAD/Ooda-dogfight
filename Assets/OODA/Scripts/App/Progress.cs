@@ -44,6 +44,16 @@ namespace Ooda.App
             PlayerPrefs.Save();
         }
 
+        const string HudDetailKey = "Hud.Detail";
+
+        /// <summary>The battle's top-left card shows its details (the bandit's speed and height, its damage): off until the
+        /// player clicks the card, then as they left it.</summary>
+        public static bool HudDetail
+        {
+            get => PlayerPrefs.GetInt(HudDetailKey, 0) != 0;
+            set { PlayerPrefs.SetInt(HudDetailKey, value ? 1 : 0); }
+        }
+
         /// <summary>The battle's help panel: closed until the player opens it, then as they left it.</summary>
         public static bool HelpOpen
         {

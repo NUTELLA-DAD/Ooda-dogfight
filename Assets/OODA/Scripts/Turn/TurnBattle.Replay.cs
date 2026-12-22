@@ -544,11 +544,15 @@ namespace Ooda.Turn
 
         bool menuOpen;
         float timeScaleBefore = 1;
+        /// <summary>The menu shows its Controls page (every key and the gamepad) in place of its buttons.</summary>
+        bool menuControls;
+        Vector2 controlsScroll;
 
         void OpenMenu(bool open)
         {
             if (menuOpen == open) return;
             menuOpen = open;
+            menuControls = false;
             if (open) { timeScaleBefore = Time.timeScale; Time.timeScale = 0; }
             else Time.timeScale = timeScaleBefore > 0 ? timeScaleBefore : 1;
         }
@@ -557,7 +561,11 @@ namespace Ooda.Turn
         bool MenuUpdate()
         {
             var kb = Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame && !bot) OpenMenu(!menuOpen);
+            if (kb != null && kb.escapeKey.wasPressedThisFrame && !bot)
+            {
+                if (menuOpen && menuControls) menuControls = false;   // Esc on the Controls page goes back to the menu
+                else OpenMenu(!menuOpen);
+            }
             return menuOpen;
         }
 
@@ -581,6 +589,7 @@ namespace Ooda.Turn
             GUI.color = new Color(0, 0, 0, 0.62f);
             GUI.DrawTexture(new Rect(0, 0, sw, sh), Texture2D.whiteTexture);
             GUI.color = Color.white;
+            if (menuControls) { ControlsPageGUI(sw, sh); return; }
 
             float w = 740, h = Mathf.Max(460, 260 + Ooda.UI.SettingsPanel.Height + (replaying ? 54 : 0));
             Rect panel = new Rect((sw - w) / 2, (sh - h) / 2, w, h);
@@ -638,8 +647,29 @@ namespace Ooda.Turn
             }
             if (GUI.Button(new Rect(rx, ry, cw, 38), $"Switch mode: {MissionName}  (M)", chessPillBtn)) { OpenMenu(false); SwitchMission(); }
             ry += 46;
-            if (GUI.Button(new Rect(rx, ry, cw, 38), showHelp ? "Hide controls help  (H)" : "Show controls help  (H)", chessPillBtn))
+            if (GUI.Button(new Rect(rx, ry, (cw - 10) / 2, 38), showHelp ? "Hide help  (H)" : "Show help  (H)", chessPillBtn))
             { showHelp = !showHelp; if (!tutorial) Ooda.App.Progress.HelpOpen = showHelp; OpenMenu(false); }
+            if (GUI.Button(new Rect(rx + (cw + 10) / 2, ry, (cw - 10) / 2, 38), "Controls", chessPillBtn)) { menuControls = true; controlsScroll = Vector2.zero; }
+        }
+
+        /// <summary>The menu's Controls page: every key and the gamepad's buttons, scrolling when taller than the panel.</summary>
+        void ControlsPageGUI(float sw, float sh)
+        {
+            float w = Mathf.Min(sw - 40, 900), h = Mathf.Min(sh - 40, 640);
+            Rect panel = new Rect((sw - w) / 2, (sh - h) / 2, w, h);
+            DrawChessCard(panel);
+            var heading = Ooda.UI.BriefingStyle.Heading(GUI.skin.label, 32);
+            heading.alignment = TextAnchor.MiddleCenter;
+            GUI.Label(new Rect(panel.x, panel.y + 10, w, 40), "CONTROLS", heading);
+            var st = Derive(label, "controlsPage"); st.wordWrap = true; st.fontSize = 15;
+            string text = FullControlsText();
+            Rect view = new Rect(panel.x + 24, panel.y + 58, w - 48, h - 58 - 64);
+            float inner = view.width - 18;   // room for the scroll bar
+            float th = st.CalcHeight(new GUIContent(text), inner);
+            controlsScroll = GUI.BeginScrollView(view, controlsScroll, new Rect(0, 0, inner, th), false, th > view.height);
+            GUI.Label(new Rect(0, 0, inner, th), text, st);
+            GUI.EndScrollView();
+            if (GUI.Button(new Rect(panel.center.x - 110, panel.yMax - 54, 220, 40), "BACK", chessFlyBtn)) menuControls = false;
         }
 
         /// <summary>Out of the replay without putting the aircraft back (a restart lays everything out again).</summary>
