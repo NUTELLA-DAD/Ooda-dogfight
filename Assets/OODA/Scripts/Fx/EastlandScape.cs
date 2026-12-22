@@ -95,132 +95,58 @@ namespace Ooda.Fx
         /// <summary>Alpha 100: the ground itself, which the shader enriches with triplanar micro-normals &amp; detail.</summary>
         static Color32 Land(Color c) { var k = (Color32)c; k.a = 100; return k; }
 
-        /// <summary>The ground's colour at a point: vibrant organic biome transitions across emerald Alpine meadow,
-        /// conifer foothills, Mediterranean steppe, ochre badlands, golden Sahara dunes, blazing Navajo Red Canyon,
-        /// palm-lined oasis fields, golden beaches, and Volcano Isle's tropical-emerald skirt, volcanic crags &amp; magma.</summary>
+        static readonly double[] share = new double[Horseshoe.Kinds];
+
+        /// <summary>The ground's colour at a point: every kind of country's own colour, mixed by its share there
+        /// (Horseshoe.BiomesAt), then bare rock where it is steep, snow on the high ground, the volcano's basalt, and sand at
+        /// the water's edge. One mix everywhere, so nothing changes along a line.</summary>
         static Color32 GroundColour(double x, double z, float h, Vector3 n)
         {
-            double wx = x + (Eastland.Noise(x / 1150 + 2.3, z / 1150 + 6.7) - 0.5) * 950.0;
-            double wz = z + (Eastland.Noise(x / 1150 + 8.9, z / 1150 + 1.4) - 0.5) * 950.0;
-            float macro = (float)Eastland.Noise(wx / 620 + 1.3, wz / 620 + 5.7);
-            float patch = Mathf.Lerp(0.5f, (float)Eastland.Noise(x / 140 + 0.5, z / 140 + 9.1), Mathf.InverseLerp(Eastland.X0, Eastland.X0 + 1200, (float)x));
-            float detail = (float)Eastland.Noise(x / 68 + 4.1, z / 68 + 7.9);
-            Color meadow = Color.Lerp(MeadowA, MeadowB, patch * 0.65f + macro * 0.35f);
+            Horseshoe.BiomesAt(x, z, share);
+            float macro = (float)Eastland.Noise(x / 620 + 1.3, z / 620 + 5.7);
+            float patch = (float)Eastland.Noise(x / 140 + 0.5, z / 140 + 9.1), detail = (float)Eastland.Noise(x / 68 + 4.1, z / 68 + 7.9);
+            float Share(int k) => (float)share[k];
 
-            float seam = 1 - Mathf.InverseLerp(Eastland.X0, Eastland.X0 + 1500, (float)x);
-            if (seam > 0)
-            {
-                float tone = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.35f, 0.65f, (float)Eastland.Noise(x / 230 + 4.4, z / 230 + 2.9)));
-                meadow = Color.Lerp(meadow, Color.Lerp(AlpsGrassDark, AlpsGrassLight, tone), Mathf.SmoothStep(0, 1, seam));
-            }
-
-            // Off the main island: Volcano Isle (vibrant emerald jungle skirt -> warm ash -> violet-charcoal basalt -> ochre/sulfur caldera rim -> incandescent magma)
-            if (Island.MainCoastM(x, z) > 500)
-            {
-                float islePatch = (float)Eastland.Noise(x / 160 + 2.7, z / 160 + 6.4);
-                Color isle = Color.Lerp(Hex(0x2c7435), Hex(0x4b9944), islePatch * 0.7f + detail * 0.3f);
-                // Eastern sand barrier island & desert cays keep warm golden beach/sandstone hues
-                if (x > 25000) isle = Color.Lerp(SandA, SandB, islePatch * 0.65f + detail * 0.35f);
-                double vx = x - Island.VolcanoX, vz = z - Island.VolcanoZ, vr = System.Math.Sqrt(vx * vx + vz * vz);
-                if (vr < Island.VolcanoRadiusM * 1.40)
-                {
-                    float up = Mathf.InverseLerp(24f, (float)Island.VolcanoTopM, h);
-                    float ridge = (float)Eastland.Noise(x / 85 + 3.1, z / 85 + 1.7);
-                    float flow = (float)Eastland.Noise(System.Math.Atan2(vz, vx) * 4.4 + 1.4, vr / 300.0);
-                    float slopeDark = Mathf.InverseLerp(0.95f, 0.62f, n.y);
-                    Color basaltDark = Color.Lerp(Hex(0x302c3a), Hex(0x474152), ridge);
-                    Color ashWarm = Color.Lerp(Hex(0x635754), Hex(0x7f6e62), ridge);
-                    Color rock = Color.Lerp(ashWarm, basaltDark, Mathf.Clamp01(0.45f + slopeDark * 0.48f + (flow - 0.5f) * 0.42f));
-                    float rimBand = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.66f, 0.94f, up));
-                    rock = Color.Lerp(rock, Hex(0x9a4828), rimBand * 0.56f);
-                    float sulfur = rimBand * Mathf.SmoothStep(0.54f, 0.84f, flow);
-                    rock = Color.Lerp(rock, SulfurRim, sulfur * 0.65f);
-                    float rockEdge = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.08f, 0.25f, up + ((float)Eastland.Noise(x / 150 + 8.3, z / 150 + 2.6) - 0.5f) * 0.14f + slopeDark * 0.14f));
-                    isle = Color.Lerp(isle, rock, rockEdge);
-                    if (Island.InCrater(x, z))
-                    {
-                        float core = Mathf.Clamp01(1f - (float)(vr / (Island.CraterRadiusM * 0.85)));
-                        isle = Color.Lerp(Lava, Hex(0xffe054), core * core * 0.85f);
-                    }
-                }
-                else if (n.y < 0.91f) isle = Color.Lerp(isle, x > 25000 ? Sandstone : SeaRock, Mathf.InverseLerp(0.91f, 0.68f, n.y));
-                if (h < 4.8f) isle = Color.Lerp(Shore, isle, Mathf.InverseLerp(1.4f, 4.8f, h));
-                if (h < 0.4f) isle = Color.Lerp(Shore, SeaBed * 0.88f, Mathf.InverseLerp(0.4f, -30f, h));
-                return Land(isle);
-            }
-
-            float dwRaw = (float)Eastland.DesertWeight(x, z);
-            float dwWarp = (float)Eastland.DesertWeight(wx, wz);
-            float dw = Mathf.Clamp01(Mathf.Lerp(dwRaw, dwWarp, 0.65f) + (macro - 0.5f) * 0.14f * Mathf.Sin(dwRaw * Mathf.PI));
-            float v = (float)Eastland.ValleyWeight(x, z);
-
-            float fw = (float)Eastland.FoothillWeight(x, z);
-            if (fw > 0.02f)
-            {
-                float aspectCool = Mathf.Clamp01(0.5f + n.z * 0.5f - n.x * 0.35f);
-                float wood = Mathf.Clamp01(Mathf.InverseLerp(38f, 125f, h) * (0.48f + 0.52f * (float)Eastland.Noise(x / 240 + 7.3, z / 240 + 4.1) + aspectCool * 0.25f));
-                Color conifer = Color.Lerp(Woods, WoodsDark, patch * 0.6f + aspectCool * 0.4f);
-                meadow = Color.Lerp(meadow, conifer, wood * Mathf.Clamp01(fw * 1.65f));
-                float crag = Mathf.Clamp01(Mathf.InverseLerp(0.84f, 0.64f, n.y) * Mathf.InverseLerp(110f, 220f, h) + Mathf.InverseLerp(290f, 410f, h) * 0.45f);
-                meadow = Color.Lerp(meadow, Color.Lerp(FoothillCrag, Hex(0xaba498), detail), crag * Mathf.Clamp01(fw * 1.4f));
-            }
-
+            // the grass in the Alps' own two tones, so the two terrains match where they meet
+            float tone = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.35f, 0.65f, (float)Eastland.Noise(x / 230 + 4.4, z / 230 + 2.9)));
+            Color meadow = Color.Lerp(Color.Lerp(AlpsGrassDark, AlpsGrassLight, tone), Color.Lerp(MeadowA, MeadowB, patch), 0.35f);
             float lee = Mathf.Clamp01(-(n.x * 0.8f + n.z * 0.6f) * 4.5f);
-            float crest = Mathf.Clamp01(Mathf.InverseLerp(28f, 74f, h));
-            Color sand = Color.Lerp(Color.Lerp(SandA, SandB, patch * 0.65f + crest * 0.35f), SandLee, lee * 0.85f);
+            Color sand = Color.Lerp(Color.Lerp(SandA, SandB, patch * 0.65f + Mathf.InverseLerp(28f, 74f, h) * 0.35f), SandLee, lee * 0.85f);
+            Color scrub = Color.Lerp(Color.Lerp(Savanna, Scrub, macro), DrySteppe, patch * 0.6f);
+            Color crop = Crops[(int)(Eastland.Hash(Mathf.FloorToInt((float)(x * 0.95 + z * 0.3) / 260f), Mathf.FloorToInt((float)(z * 0.95 - x * 0.3) / 190f)) * Crops.Length) % Crops.Length];
+            bool cliff = n.y < 0.84f;
+            Color red = cliff ? Color.Lerp(RedRock, RedRockDark, (float)Eastland.Noise(x / 65 + 2.2, h / 18.0 + 5.5))
+                              : Color.Lerp(RedRockPale, RedRock, patch * 0.55f + detail * 0.25f);
+            Color ash = Color.Lerp(Ash, Basalt, Mathf.Clamp01(0.25f + macro * 0.5f + Mathf.InverseLerp(0.95f, 0.62f, n.y) * 0.5f));
 
-            Color c;
-            if (dw < 0.28f)
-                c = dw < 0.14f ? Color.Lerp(meadow, Savanna, Mathf.SmoothStep(0, 1, dw / 0.14f))      // the grass turns gold first,
-                               : Color.Lerp(Savanna, Scrub, Mathf.SmoothStep(0, 1, (dw - 0.14f) / 0.14f));   // then thins to scrub
-            else if (dw < 0.55f)
-                c = Color.Lerp(Scrub, Color.Lerp(DrySteppe, Badlands, macro), Mathf.SmoothStep(0, 1, (dw - 0.28f) / 0.27f));
-            else if (dw < 0.78f)
-                c = Color.Lerp(Color.Lerp(DrySteppe, Badlands, macro), Color.Lerp(Badlands, sand, 0.55f), Mathf.SmoothStep(0, 1, (dw - 0.55f) / 0.23f));
-            else
-                c = Color.Lerp(Color.Lerp(Badlands, sand, 0.55f), sand, Mathf.SmoothStep(0, 1, (dw - 0.78f) / 0.22f));
+            Color c = Color.Lerp(Woods, WoodsDark, patch) * Share(Horseshoe.Pine) + meadow * (Share(Horseshoe.Meadow) + Share(Horseshoe.Alpine))
+                    + Color.Lerp(meadow, crop, 0.7f) * Share(Horseshoe.Farm) + ash * Share(Horseshoe.Ash) + red * Share(Horseshoe.Mesa)
+                    + sand * Share(Horseshoe.Desert) + scrub * Share(Horseshoe.Scrub);
 
-            // the sand reddens toward the mesas, so Red Canyon has no hard edge
-            float redSoil = (float)Eastland.RedSoilWeight(x, z) * dw;
-            if (redSoil > 0.01f) c = Color.Lerp(c, Color.Lerp(RedTalus, RedRockPale, patch), redSoil * 0.72f);
+            // bare rock and snow, but not on the red and the golden country
+            float dry = Share(Horseshoe.Mesa) + Share(Horseshoe.Desert);
+            float bare = Mathf.Max(Mathf.InverseLerp(0.86f, 0.68f, n.y), Mathf.InverseLerp(820f, 1080f, h + macro * 200f));
+            c = Color.Lerp(c, Color.Lerp(FoothillCrag, Hex(0xaba498), detail), bare * (1 - dry));
+            double vx = x - Horseshoe.VolcanoX, vz = z - Horseshoe.VolcanoZ, vr = System.Math.Sqrt(vx * vx + vz * vz);
+            float cone = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(4300f, 3000f, (float)vr + (macro - 0.5f) * 1200f));
+            c = Color.Lerp(c, Hex(0xf1f6fb), Mathf.SmoothStep(0, 1, Mathf.InverseLerp(1080f, 1330f, h + (patch - 0.5f) * 180f)) * Mathf.InverseLerp(0.55f, 0.75f, n.y) * (1 - dry) * (1 - cone));
 
-            if (v > 0.05f && h > 0.8f && h < 18f)
-            {
-                double riverOff = x - Eastland.RiverX(z);
-                double bank = System.Math.Abs(riverOff) - Eastland.RiverHalf(z);
-                int fx = Mathf.FloorToInt((float)((riverOff + (macro - 0.5f) * 85f) / 210.0));
-                int fz = Mathf.FloorToInt((float)((z + (detail - 0.5f) * 70f) / 145.0));
-                Color plot = Crops[(int)(Eastland.Hash(fx, fz) * Crops.Length) % Crops.Length];
-                Color lushBase = Color.Lerp(Hex(0x4b943a), Hex(0x74b046), macro * 0.65f + patch * 0.35f);
-                Color field = Color.Lerp(lushBase, plot, 0.52f);
-                float palmMask = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(40f, 240f, (float)bank));
-                field = Color.Lerp(field, Palms, palmMask * (0.48f + 0.52f * detail));
-                c = Color.Lerp(c, field, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.24f, 0.72f, v)));
-            }
-
-            if (n.y < 0.92f)
-            {
-                float escarpRock = Mathf.InverseLerp(0.92f, 0.72f, n.y) * Mathf.Max(dw, 0.35f) * (1 - Mathf.Clamp01(fw * 1.8f));
-                Color bluff = Color.Lerp(Sandstone, BadlandsDark, Mathf.InverseLerp(0.84f, 0.64f, n.y) * 0.65f + detail * 0.35f);
-                c = Color.Lerp(c, bluff, escarpRock);
-            }
-
-            float mesa = (float)Eastland.MesaWeight(x, z);
-            if (mesa > 0.01f)
-            {
-                bool cliff = n.y < 0.84f;
-                float talus = Mathf.InverseLerp(0.93f, 0.82f, n.y) * Mathf.InverseLerp(220f, 35f, h);
-                Color strataNoise = Color.Lerp(RedRock, RedRockDark, (float)Eastland.Noise(x / 65 + 2.2, h / 18.0 + 5.5));
-                Color topMesa = Color.Lerp(RedRockPale, RedRock, patch * 0.55f + detail * 0.25f);
-                Color red = cliff ? strataNoise : Color.Lerp(topMesa, RedTalus, talus * 0.75f);
-                c = Color.Lerp(c, red, Mathf.SmoothStep(0, 1, mesa));
-                if (cliff && mesa > 0.55f && h > 14f) { var k = (Color32)c; k.a = 255; return k; }
-            }
+            // the volcano's black flanks, rusty and sulphur-stained at the rim, and the lava itself
+            c = Color.Lerp(c, Color.Lerp(Basalt, Hex(0x302c3a), Mathf.InverseLerp(0.95f, 0.6f, n.y)), cone);
+            float rimBand = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(1300f, 500f, (float)vr));
+            c = Color.Lerp(c, Color.Lerp(Hex(0x9a4828), SulfurRim, detail * 0.6f), rimBand * 0.5f);
+            float glow = Mathf.InverseLerp((float)Horseshoe.LavaHalfM * 1.7f, (float)Horseshoe.LavaHalfM * 0.7f, (float)Horseshoe.LavaDistanceM(x, z));
+            if (Island.InCrater(x, z)) glow = 1;
+            if (h > -2f) c = Color.Lerp(c, Color.Lerp(Lava, Hex(0xffd054), detail * 0.6f), glow);
 
             bool city = City.InPeninsula(x, z);
             if (city) c = CityGround;
-            if (h < 3.4f) c = Color.Lerp(Shore, c, Mathf.InverseLerp(1.2f, 3.4f, h));
-            if (h < 0.3f) c = Color.Lerp(Shore, SeaBed * 0.86f, Mathf.InverseLerp(0.3f, -30f, h));
+            if (glow < 0.5f)
+            {
+                if (h < 4.2f) c = Color.Lerp(Shore, c, Mathf.InverseLerp(1.4f, 4.2f, h));
+                if (h < 0.3f) c = Color.Lerp(Shore, SeaBed * 0.86f, Mathf.InverseLerp(0.3f, -30f, h));
+            }
+            if (cliff && Share(Horseshoe.Mesa) > 0.55f && h > 14f) return Stone(c);     // the mesas' cliffs are cut in courses
             return city ? Plain(c) : Land(c);
         }
 

@@ -43,7 +43,7 @@ namespace Ooda.Turn.Core
 
         // ---------- the Harbour Bridge ----------
 
-        public const double BridgeX = -8950, BridgeZ = -2600, BridgeHalfLengthM = 510, BridgeTowerAtM = 330;
+        public const double BridgeX = 1200, BridgeZ = -7290, BridgeHalfLengthM = 510, BridgeTowerAtM = 330;
         public const double BridgeDeckM = 62, BridgeDeckHalfDepthM = 2.5, BridgeDeckHalfWidthM = 11, BridgeTowerTopM = 135;
         /// <summary>The clear height under the deck over the water.</summary>
         public const double BridgeClearM = BridgeDeckM - BridgeDeckHalfDepthM;
@@ -56,7 +56,7 @@ namespace Ooda.Turn.Core
 
         // ---------- the fleet ----------
 
-        public const double FleetX = 4800, FleetZ = -12600, FleetYawDeg = 78;
+        public const double FleetX = 8900, FleetZ = -700, FleetYawDeg = 78;
 
         public static readonly Box[] Boxes;
         public static readonly Wire[] Wires;
@@ -236,15 +236,14 @@ namespace Ooda.Turn.Core
         }
 
         /// <summary>The barrage balloons round Skyline City: outside its edge on every side but the river's two ends (the
-        /// arena's start corridor), the airport's approach and the road in from Crossroads; 450 to 640 m over the sea.</summary>
+        /// arena's start corridor) and the airport's approach; higher on the mountain side, where the ground climbs.</summary>
         static Balloon[] MakeBalloons(List<Wire> w)
         {
             var at = new (double x, double z, double y)[]
             {
-                (12650,   900, 520), (12550, 2900, 610), (12900, 5050, 490), (13250, -350, 540),
-                (20450,   100, 590), (20550, 2250, 480), (20150, 6250, 550), (19950, 4150, 515),
-                (14450, -1100, 510), (18800, -1050, 630),
-                (14550,  7150, 600), (18650,  7100, 470),
+                (-4750, -3300, 760), (-4900,  -900, 900), (-4650,  1500, 880), (-4300, -5300, 520),
+                ( 1350, -3700, 520), ( 1450, -1500, 590), ( 1300,   700, 480), (  500,  2500, 640),
+                (-3700,  3000, 980), (  200, -5400, 510), ( -100,  2950, 760), (-5000,   300, 1000),
             };
             var made = new List<Balloon>();
             foreach (var p in at)

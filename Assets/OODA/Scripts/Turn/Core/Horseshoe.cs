@@ -26,7 +26,7 @@ namespace Ooda.Turn.Core
         /// <summary>The castle's crag: where it is, how high its top is and how far out its foot.</summary>
         public const double CastleX = 11600, CastleZ = 6600, CastleTopM = 1750, CastleCragM = 1000;
         /// <summary>The city's middle, how far it reaches east and north of it, and the height of its streets.</summary>
-        public const double CityX = -1700, CityZ = -1600, CityHalfX = 2500, CityHalfZ = 3100, CityStreetM = 4;
+        public const double CityX = -1700, CityZ = -1600, CityHalfX = 3050, CityHalfZ = 4200, CityStreetM = 4;
         /// <summary>Half the canyon's floor, how far its walls take to rise, and how high its rims stand over the floor.</summary>
         public const double CanyonHalfFloorM = 95, CanyonWallM = 130, CanyonDeepM = 430;
         /// <summary>Half the width of a river, and of the lava's glowing stream.</summary>
@@ -239,12 +239,8 @@ namespace Ooda.Turn.Core
             return Math.Sqrt(ex * ex + ez * ez) + 0.35 * (N(x, z, 520, 10) - 0.5);
         }
 
-        /// <summary>The city's edge: 1 on it, less inside. Ragged, so the last streets run up into the foothills.</summary>
-        public static double CityR(double x, double z)
-        {
-            double ex = (x - CityX) / CityHalfX, ez = (z - CityZ) / CityHalfZ;
-            return Math.Sqrt(ex * ex + ez * ez) + 0.3 * (N(x, z, 1200, 11) - 0.5);
-        }
+        /// <summary>The city's edge: 1 on it, less inside, 2 some 2.4 km out.</summary>
+        public static double CityR(double x, double z) => 1 + City.BoundaryM(x, z) / 2400;
 
         // ---------- the ground ----------
 
@@ -326,7 +322,11 @@ namespace Ooda.Turn.Core
 
             // the city lies level, and its edge climbs with the ground
             double cr = CityR(x, z);
-            if (cr < 1.3) h += (CityStreetM + 0.10 * h - h) * Smooth(1.3, 0.85, cr);
+            if (cr < 1.45)
+            {
+                double level = Smooth(1.45, 1.02, cr + 0.16 * (N(x, z, 700, 11) - 0.5) * Smooth(1, 1.1, cr));
+                h += (CityStreetM - 0.4 + 0.08 * Math.Max(0, h - CityStreetM) * Smooth(0.98, 1.1, cr) - h) * level;
+            }
             return h;
         }
 
@@ -343,7 +343,9 @@ namespace Ooda.Turn.Core
             d = River.Distance(x, z, 1500, out double water);
             if (d < 1500) d = Math.Max(Math.Min(d, RiverHalfM), d + Smooth(150, 700, d) * 520 * (N(x, z, 900, 21) - 0.5));
             // the city keeps the river between its walls
-            double half = RiverHalfM + (City.RiverHalfM - RiverHalfM) * Smooth(1.25, 0.95, CityR(x, z));
+            double half = RiverHalfM + (City.RiverHalfM - RiverHalfM) * Smooth(1.12, 1.0, CityR(x, z));
+            // and it opens into an estuary at its mouth, under the Harbour Bridge
+            if (z < -6000) half += 340 * Smooth(-300, 1000, x);
             if (d < 1500) h = Math.Min(h, d < half ? water - 7 : water - 1.5 + (d - half) * 0.10 + Math.Pow(Math.Max(0, d - half - 250) / 420, 2) * 60);
 
             double lake = LakeR(x, z);

@@ -29,33 +29,32 @@ namespace Ooda.Turn.Core
     public static class Arenas
     {
         /// <summary>
-        /// The nine: among the snowy peaks in the north, over the high rail pass, over the chalet lake and its village in
-        /// the middle, over the farmland and the strike town in the south, the skyscraper city on the east lands' north
-        /// coast past the Alps (City: its towers are the ground there, so they are as solid as the rock), the cloud sea
-        /// out over the open water to the south-east (Skyscape: towering cloud all round, a cloud deck under the fight),
-        /// the desert valley south of the city, up the river between the pyramids and the obelisks (Eastland: the
-        /// stone is ground too), Red Canyon through the mesas east of it, and Volcano Isle off the north-west coast (Island).
+        /// The nine, round the horseshoe (Horseshoe): among the snowy peaks at the head of the lake's valley, over the high
+        /// pass between the Alps and the volcano, over the mountain lake, over the farmland at the green arm's tip, the city
+        /// under the peaks (City: its towers are the ground there, so they are as solid as the rock), the cloud sea out over
+        /// the open water to the south-east (Skyscape: towering cloud all round, a cloud deck under the fight), the desert
+        /// with its pyramids (Eastland: the stone is ground too), Red Canyon on its way to the castle, and the volcano.
         /// </summary>
         public static readonly Arena[] All =
         {
-            new Arena { name = "Peak Maze", blurb = "A bowl among the snowy peaks, canyons leading out of it. The rock towers over you.",
-                        x = 4200, z = 5600, altFt = 5900, axisDeg = 35, halfLengthM = 3000, halfWidthM = 900 },
-            new Arena { name = "High Pass", blurb = "The saddle the railway climbs to, cliffs and tunnels either side.",
-                        x = -4500, z = 4200, altFt = 5200, axisDeg = 20, halfLengthM = 3000, halfWidthM = 800 },
-            new Arena { name = "Chalet Lake", blurb = "Up the lake past the village and its church, wooded walls either side.",
-                        x = 0, z = -1700, altFt = 3000, axisDeg = 0, halfLengthM = 3000, halfWidthM = 800 },
+            new Arena { name = "Peak Maze", blurb = "Up the high valley among the snowy peaks, the rock towering over you on both sides.",
+                        x = -1300, z = 6300, altFt = 6600, axisDeg = 35, halfLengthM = 3000, halfWidthM = 900 },
+            new Arena { name = "High Pass", blurb = "The saddle between the Alps and the volcano, snow on one side and black rock on the other.",
+                        x = 4000, z = 5400, altFt = 5200, axisDeg = 20, halfLengthM = 3000, halfWidthM = 800 },
+            new Arena { name = "Chalet Lake", blurb = "Up the mountain lake past the village and its church, wooded walls either side.",
+                        x = -1600, z = 2900, altFt = 3600, axisDeg = 0, halfLengthM = 3000, halfWidthM = 800 },
             new Arena { name = "Town & Farmland", blurb = "Open fields, the factory town and the coast. The most room to turn.",
-                        x = 1400, z = -5900, altFt = 2600, axisDeg = 90, halfLengthM = 3200, halfWidthM = 1400 },
-            new Arena { name = "Skyline City", blurb = "Down the river through a city of towers. Weave the street canyons or climb over the roofs: hit one and you are done.",
+                        x = -2600, z = -8300, altFt = 2600, axisDeg = 90, halfLengthM = 3200, halfWidthM = 1400 },
+            new Arena { name = "Skyline City", blurb = "Down the river through a city of towers with the Alps rising straight behind it. Weave the street canyons or climb over the roofs: hit one and you are done.",
                         x = City.CentreX, z = City.CentreZ, altFt = 1100, axisDeg = 0, halfLengthM = 3000, halfWidthM = City.RiverHalfM },
             new Arena { name = "Cloud Sea", blurb = "Out over the open sea in a sky of towering cloud. Weave between the towers, punch through them, or dive into the deck below.",
                         x = Skyscape.CentreX, z = Skyscape.CentreZ, altFt = Skyscape.StartAltFt, axisDeg = Skyscape.AxisDeg, halfLengthM = 3000, halfWidthM = 900 },
-            new Arena { name = "Pyramid Valley", blurb = "Up the river through the desert, pyramids on the plateaus either side and obelisks down the banks.",
-                        x = City.CentreX, z = -4350, altFt = 1850, axisDeg = 0, halfLengthM = 2900, halfWidthM = 900 },
-            new Arena { name = "Red Canyon", blurb = "A deep 450 m slot canyon through towering Navajo mesas, from the desert out to the sea. Fly the rim, or drop into the slot and hope it bends your way.",
-                        x = 22450, z = -3200, altFt = 3150, axisDeg = 118, halfLengthM = 2600, halfWidthM = 900 },
-            new Arena { name = "Volcano Isle", blurb = "Out past the north-west coast, with the towering 840 m volcanic cone between you and them. Go round it, or over the smoking crater.",
-                        x = Island.VolcanoX, z = Island.VolcanoZ, altFt = 4450, axisDeg = 20, halfLengthM = 3000, halfWidthM = 900 },
+            new Arena { name = "Pyramid Valley", blurb = "Low over the dunes past the great pyramids and the avenue of obelisks, the red mesas on one side and the sea on the other.",
+                        x = 21000, z = -6900, altFt = 1850, axisDeg = 48, halfLengthM = 2900, halfWidthM = 900 },
+            new Arena { name = "Red Canyon", blurb = "The run in: up the slot canyon through the red mesas toward the castle under the volcano. Fly the rim, or drop into the slot and hope it bends your way.",
+                        x = 20300, z = -1300, altFt = 3150, axisDeg = 5, halfLengthM = 2600, halfWidthM = 900 },
+            new Arena { name = "Volcano Peak", blurb = "Round the volcano, the highest ground there is, its lava running down to the lagoon. Go round the cone, or over the smoking crater.",
+                        x = Island.VolcanoX, z = Island.VolcanoZ, altFt = 12000, axisDeg = 20, halfLengthM = 3000, halfWidthM = 900 },
         };
 
         /// <summary>The city's arena's number in All.</summary>
@@ -69,7 +68,7 @@ namespace Ooda.Turn.Core
         /// <summary>The desert's arena's number in All.</summary>
         public const int DesertIndex = 6;
 
-        /// <summary>Red Canyon's and Volcano Isle's numbers in All.</summary>
+        /// <summary>Red Canyon's and the volcano's numbers in All.</summary>
         public const int CanyonIndex = 7, VolcanoIndex = 8;
 
         public static int Count => All.Length;

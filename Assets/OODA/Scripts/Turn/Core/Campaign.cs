@@ -31,9 +31,9 @@ namespace Ooda.Turn.Core
             new CampaignMission { title = "PEAK MAZE", objective = "Hunt them through the canyons among the snowy peaks", arena = 0, difficulty = 3 },
             new CampaignMission { title = "SKYLINE CITY", objective = "Chase them down the river through the city of towers", arena = Arenas.CityIndex, difficulty = 3 },
             new CampaignMission { title = "CLOUD SEA", objective = "Hunt them through the towering clouds out over the open sea", arena = Arenas.CloudIndex, difficulty = 2 },
-            new CampaignMission { title = "PYRAMID VALLEY", objective = "Run them up the river past the pyramids and the obelisks", arena = Arenas.DesertIndex, difficulty = 2 },
-            new CampaignMission { title = "RED CANYON", objective = "Flush them out of the slot canyon through the red mesas", arena = Arenas.CanyonIndex, difficulty = 3 },
-            new CampaignMission { title = "VOLCANO ISLE", objective = "Fight round the volcano's cone off the north-west coast", arena = Arenas.VolcanoIndex, difficulty = 1 },
+            new CampaignMission { title = "PYRAMID VALLEY", objective = "Chase them over the dunes past the pyramids and the obelisks", arena = Arenas.DesertIndex, difficulty = 2 },
+            new CampaignMission { title = "RED CANYON", objective = "Run in up the slot canyon toward the castle under the volcano", arena = Arenas.CanyonIndex, difficulty = 3 },
+            new CampaignMission { title = "VOLCANO PEAK", objective = "Fight round the volcano over the villain's castle", arena = Arenas.VolcanoIndex, difficulty = 1 },
         };
 
         public static int Count => All.Length;

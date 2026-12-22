@@ -18,7 +18,7 @@ static class Program
     {
         double c = City.Skyline.GroundFt(x, y);
         if (!double.IsNegativeInfinity(c)) return c;
-        double e = Eastland.Land.GroundFt(x, y);   // the east lands round the city (the Alps are past their west edge)
+        double e = Eastland.Land.GroundFt(x, y);   // the east lands round the city (the Alps' terrain itself is not in this check: Horseshoe is its land)
         return double.IsNegativeInfinity(e) ? 0 : e;
     }
 
@@ -65,7 +65,7 @@ static class Program
                 if (brute > City.StreetM + 1) over++;
             }
             Check(bad == 0, $"40,000 random points: the lookup matches every box ({over / 400.0:F0} % of the city is under a roof)");
-            Check(double.IsNegativeInfinity(city.HeightM(0, 0)) && double.IsNegativeInfinity(city.HeightM(City.CentreX + City.HalfX + 10, 0)), "off the city's island it leaves the ground to the rest of the world");
+            Check(double.IsNegativeInfinity(city.HeightM(8000, -3500)) && double.IsNegativeInfinity(city.HeightM(City.CentreX + City.HalfX + 10, 0)), "off the city's island it leaves the ground to the rest of the world");
             var sw = Stopwatch.StartNew(); double sum = 0;
             for (int k = 0; k < 2_000_000; k++) sum += city.GroundFt((City.CentreX + (k % 7000) - 3500) * Atmosphere.FtPerM, ((k * 7) % 8000 - 4000) * Atmosphere.FtPerM);
             Check(sw.Elapsed.TotalMilliseconds / 2000 < 1.0, $"a lookup takes {sw.Elapsed.TotalMilliseconds * 1e3 / 2_000_000:F3} us");
