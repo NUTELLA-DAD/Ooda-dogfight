@@ -115,10 +115,7 @@ namespace Ooda.EditorTools
                 for (int i = 0; i < Res; i++)
                 {
                     float x = X(i), z = X(j), y = h[j, i];
-                    // (the edge band is shut, but for 2.5 km either side of where the east lands' road begins: a mountain's foot stands
-                    // west of it, so the way in runs along the band first)
-                    bool eastGate = x > 9300f && x < (float)Island.Roads[0].xz[0] + 40f && Mathf.Abs(z - (float)Island.Roads[0].xz[1]) < 2500f;
-                    if (y < 0.6f || y > 1500f || InLake(x, z) || (Mathf.Abs(x) > 9300f && !eastGate) || Mathf.Abs(z) > 9300f) blocked[j, i] = true;
+                    if (y < 0.6f || y > 1500f || InLake(x, z) || Mathf.Abs(x) > 9300f || Mathf.Abs(z) > 9300f) blocked[j, i] = true;
                     if ((Mathf.Abs(x - RunwayStart.x) < 60f && z > RunwayStart.y - 40f && z < RunwayEnd.y + 40f)
                         || (Mathf.Abs(x - FactoryAt.x) < 110f && Mathf.Abs(z - FactoryAt.y) < 110f)) blocked[j, i] = true;
                     if (cover != null)
@@ -284,11 +281,10 @@ namespace Ooda.EditorTools
                 if (path != null) Add(Join(Smooth(path)), 6f, RoadGravel, 0.48f);
                 else Debug.LogWarning("OODA roads: no way found from the village to the town.");
             }
-            // the main road's two ends on this side of the island: from where the east lands' road to Crossroads begins
-            // (Island.Roads[0]: IslandDress draws it from there on) and from Harbour Town on the west bay, each to the
-            // nearest road already there
-            foreach (var (from, what) in new[] { (V((float)Island.Roads[0].xz[0], (float)Island.Roads[0].xz[1]), "the east lands' road"),
-                                                (V((float)Island.Pads[Island.HarbourTown].ax + 440f, (float)Island.Pads[Island.HarbourTown].az), "Harbour Town") })
+            // and from Harbour Town on the lagoon and the airport, each to the nearest road already there
+            var airport = Island.Pads[Island.CityAirport];
+            foreach (var (from, what) in new[] { (V((float)Island.Pads[Island.HarbourTown].ax - 440f, (float)Island.Pads[Island.HarbourTown].az), "Harbour Town"),
+                                                (V((float)airport.bx + 300f, (float)airport.bz), "the airport") })
             {
                 var path = search.Find(from, 600000f, null);
                 if (path != null) Add(Join(Smooth(path)), 6f, RoadGravel, 0.48f);

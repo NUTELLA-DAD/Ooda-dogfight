@@ -43,7 +43,7 @@ namespace Ooda.Turn.Core
 
         // ---------- the Harbour Bridge ----------
 
-        public const double BridgeX = 1200, BridgeZ = -7290, BridgeHalfLengthM = 510, BridgeTowerAtM = 330;
+        public const double BridgeX = 700, BridgeZ = -7200, BridgeHalfLengthM = 510, BridgeTowerAtM = 330;
         public const double BridgeDeckM = 62, BridgeDeckHalfDepthM = 2.5, BridgeDeckHalfWidthM = 11, BridgeTowerTopM = 135;
         /// <summary>The clear height under the deck over the water.</summary>
         public const double BridgeClearM = BridgeDeckM - BridgeDeckHalfDepthM;
@@ -241,9 +241,9 @@ namespace Ooda.Turn.Core
         {
             var at = new (double x, double z, double y)[]
             {
-                (-4750, -3300, 760), (-4900,  -900, 900), (-4650,  1500, 880), (-4300, -5300, 520),
+                (-4750, -3300, 760), (-4900,  -900, 900), (-4500, -4600, 700), (-5050, -2100, 820), ( 1300,  1750, 560),
                 ( 1350, -3700, 520), ( 1450, -1500, 590), ( 1300,   700, 480), (  500,  2500, 640),
-                (-3700,  3000, 980), (  200, -5400, 510), ( -100,  2950, 760), (-5000,   300, 1000),
+                (  200, -5400, 510), ( -100,  2950, 760),
             };
             var made = new List<Balloon>();
             foreach (var p in at)

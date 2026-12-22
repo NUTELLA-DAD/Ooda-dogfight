@@ -50,11 +50,11 @@ namespace Ooda.Turn.Core
             new Arena { name = "Cloud Sea", blurb = "Out over the open sea in a sky of towering cloud. Weave between the towers, punch through them, or dive into the deck below.",
                         x = Skyscape.CentreX, z = Skyscape.CentreZ, altFt = Skyscape.StartAltFt, axisDeg = Skyscape.AxisDeg, halfLengthM = 3000, halfWidthM = 900 },
             new Arena { name = "Pyramid Valley", blurb = "Low over the dunes past the great pyramids and the avenue of obelisks, the red mesas on one side and the sea on the other.",
-                        x = 21000, z = -6900, altFt = 1850, axisDeg = 48, halfLengthM = 2900, halfWidthM = 900 },
+                        x = 21000, z = -6900, altFt = 2100, axisDeg = 48, halfLengthM = 2900, halfWidthM = 900 },
             new Arena { name = "Red Canyon", blurb = "The run in: up the slot canyon through the red mesas toward the castle under the volcano. Fly the rim, or drop into the slot and hope it bends your way.",
-                        x = 20300, z = -1300, altFt = 3150, axisDeg = 5, halfLengthM = 2600, halfWidthM = 900 },
+                        x = 20300, z = -1300, altFt = 3700, axisDeg = 5, halfLengthM = 2600, halfWidthM = 900 },
             new Arena { name = "Volcano Peak", blurb = "Round the volcano, the highest ground there is, its lava running down to the lagoon. Go round the cone, or over the smoking crater.",
-                        x = Island.VolcanoX, z = Island.VolcanoZ, altFt = 12000, axisDeg = 20, halfLengthM = 3000, halfWidthM = 900 },
+                        x = Island.VolcanoX, z = Island.VolcanoZ, altFt = 12600, axisDeg = 20, halfLengthM = 3000, halfWidthM = 900 },
         };
 
         /// <summary>The city's arena's number in All.</summary>

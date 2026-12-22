@@ -5,7 +5,7 @@ namespace Ooda.Fx
     /// <summary>
     /// Generates and binds seamless mipmapped 512x512 GPU micro-detail and normal textures (Resources/TerrainNoise.compute)
     /// shared globally by ToonTerrain.shader (Alpine terrain) and ToonLandModel.shader (mountain models, Red Canyon,
-    /// desert dunes, foothills, and Volcano Isle). Zero scene or prefab rebuild needed.
+    /// desert dunes, foothills, and the volcano). Zero scene or prefab rebuild needed.
     /// </summary>
     public static class TerrainLook
     {

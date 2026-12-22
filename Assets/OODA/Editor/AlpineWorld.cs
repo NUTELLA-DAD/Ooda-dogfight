@@ -124,7 +124,7 @@ namespace Ooda.EditorTools
             var rock = TestWorldBuilder.MakeNoiseTexture("Alpine_Rock", ToonWorld.RockA, ToonWorld.RockB);
             var snow = TestWorldBuilder.MakeNoiseTexture("Alpine_Snow", ToonWorld.SnowA, ToonWorld.SnowB);
             var field = MakeCropTexture("Alpine_Field", Wheat, false);
-            var fieldAcross = MakeCropTexture("Alpine_FieldAcross", Wheat, true);
+            var ash = TestWorldBuilder.MakeNoiseTexture("Alpine_Ash", ToonWorld.AshA, ToonWorld.AshB);
             var young = MakeCropTexture("Alpine_YoungGrain", YoungGrain, false);
             var pasture = TestWorldBuilder.MakeNoiseTexture("Alpine_Pasture", ToonWorld.PastureA, ToonWorld.PastureB);
             TerrainLayer Layer(string name, Texture2D tex, float tile)
@@ -139,7 +139,7 @@ namespace Ooda.EditorTools
             {
                 Layer("Meadow", meadow, 80), Layer("Forest", forest, 80), Layer("Rock", rock, 120), Layer("Snow", snow, 120),
                 Layer("Field", field, CropTile), Layer("Pasture", pasture, 60),
-                Layer("FieldAcross", fieldAcross, CropTile), Layer("YoungGrain", young, CropTile),
+                Layer("Ash", ash, 90), Layer("YoungGrain", young, CropTile),
             };
             var a = new float[SplatRes, SplatRes, CoverLayers];
             var cover = new float[CoverLayers];
@@ -775,7 +775,7 @@ namespace Ooda.EditorTools
             var mb = new MeshBuilder(4);           // 0 steel, 1 wood, 2 roof, 3 the car
             // where to try (a leg of the main line and how far along it), in order: clear of the gorge and the railway's crossing,
             // and the first one between the Valley Run's start and the Bf 109s ahead of it
-            var spots = new[] { (7, 0.45f), (9, 0.55f), (8, 0.50f), (10, 0.40f), (8, 0.20f), (10, 0.75f) };   // the pass: not leg 6, where the viaduct crosses
+            var spots = new[] { (11, 0.45f), (8, 0.60f), (9, 0.30f), (11, 0.75f), (8, 0.25f), (9, 0.55f) };   // the valley: not leg 10, where the viaduct crosses
             int made = 0;
             foreach (var (s, u0) in spots)
             {

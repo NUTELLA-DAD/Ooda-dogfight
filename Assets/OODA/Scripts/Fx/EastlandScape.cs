@@ -8,9 +8,9 @@ namespace Ooda.Fx
 {
     /// <summary>
     /// Draws the lands round the Alps (Turn/Core/Eastland.cs) from the same grid and the same stone the turn engine flies
-    /// over, so what you see is what you hit: the green plain past the Alps, the wooded foothills and the reservoir's dam,
-    /// the desert's dunes and plateaus, Red Canyon's mesas, the river's valley of fields, the oasis lake's and the coast's
-    /// shallows, the pyramids and the obelisks; and off the coast the ring of islets, Volcano Isle and the sea stacks. Made at run time (no scene or
+    /// over, so what you see is what you hit: the volcano's east side and the castle's crag, the scrub hills, the red mesas
+    /// with the canyon through them, the desert's dunes, the pyramids and the obelisks, the coasts all round, and off them
+    /// the islets and the sea stacks. Made at run time (no scene or
     /// asset to merge), a fraction of a second: the land is cut into squares of ChunkM metres, each one mesh in one material
     /// (the toon land's, Fx/ToonLandModel.shader, painted per vertex), with a LOD group of four: the full 25 m grid near, then
     /// 50, 100 and 200 m, the obelisks only in the near two, the pyramids in all; skirts under every edge hide the cracks
@@ -128,8 +128,8 @@ namespace Ooda.Fx
             float bare = Mathf.Max(Mathf.InverseLerp(0.86f, 0.68f, n.y), Mathf.InverseLerp(820f, 1080f, h + macro * 200f));
             c = Color.Lerp(c, Color.Lerp(FoothillCrag, Hex(0xaba498), detail), bare * (1 - dry));
             double vx = x - Horseshoe.VolcanoX, vz = z - Horseshoe.VolcanoZ, vr = System.Math.Sqrt(vx * vx + vz * vz);
-            float cone = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(4300f, 3000f, (float)vr + (macro - 0.5f) * 1200f));
-            c = Color.Lerp(c, Hex(0xf1f6fb), Mathf.SmoothStep(0, 1, Mathf.InverseLerp(1080f, 1330f, h + (patch - 0.5f) * 180f)) * Mathf.InverseLerp(0.55f, 0.75f, n.y) * (1 - dry) * (1 - cone));
+            float cone = (float)Horseshoe.AshAt(x, z);
+            c = Color.Lerp(c, Hex(0xf1f6fb), Mathf.SmoothStep(0, 1, Mathf.InverseLerp(1350f, 1600f, h + (patch - 0.5f) * 180f)) * Mathf.InverseLerp(0.55f, 0.75f, n.y) * (1 - dry) * (1 - cone));
 
             // the volcano's black flanks, rusty and sulphur-stained at the rim, and the lava itself
             c = Color.Lerp(c, Color.Lerp(Basalt, Hex(0x302c3a), Mathf.InverseLerp(0.95f, 0.6f, n.y)), cone);
@@ -223,8 +223,6 @@ namespace Ooda.Fx
                                 if (o.x >= x0 && o.x < x0 + ChunkM && o.z >= z0 && o.z < z0 + ChunkM) ObeliskMesh(part, o);
                         foreach (var rk in Eastland.Rocks)
                             if (rk.x >= x0 && rk.x < x0 + ChunkM && rk.z >= z0 && rk.z < z0 + ChunkM) RockMesh(part, rk);
-                        foreach (var b in Eastland.Blocks)
-                            if (b.x >= x0 && b.x < x0 + ChunkM && b.z >= z0 && b.z < z0 + ChunkM) DamMesh(part, b);
                         var mesh = part.ToMesh($"East {cx},{cz} LOD{l}", readable: l == 1);
                         meshes.Add(mesh);
                         if (l == 0) tris += part.tris.Count / 3;
@@ -364,27 +362,6 @@ namespace Ooda.Fx
                     float a = k * Mathf.PI * 2 / sides, b = (k + 1) * Mathf.PI * 2 / sides;
                     p.Tri(c + new Vector3(r1, y1, 0), c + new Vector3(Mathf.Cos(a) * r1, y1, Mathf.Sin(a) * r1), c + new Vector3(Mathf.Cos(b) * r1, y1, Mathf.Sin(b) * r1), Vector3.up, col);
                 }
-        }
-
-        /// <summary>The dam: a concrete wall across the reservoir's north end, its crest a roadway between parapets, buttresses
-        /// down its downstream face and a spillway's slot in its middle.</summary>
-        static void DamMesh(Part p, Eastland.Block b)
-        {
-            var wall = Stone(Concrete);
-            Box(p, b.x, b.z, b.hx, b.hz, -12f, b.topM, wall, top: true);
-            // the parapets
-            Box(p, b.x, b.z - b.hz + 1.5f, b.hx, 1.5f, b.topM, b.topM + 2.2f, wall, top: true);
-            Box(p, b.x, b.z + b.hz - 1.5f, b.hx, 1.5f, b.topM, b.topM + 2.2f, wall, top: true);
-            // the buttresses down the north face, and two gate towers on the crest
-            for (int k = -4; k <= 4; k++)
-            {
-                if (k == 0) continue;
-                Box(p, b.x + k * b.hx / 4.6f, b.z + b.hz + 9f, 7f, 9f, -12f, b.topM - 10f, wall, top: true);
-            }
-            foreach (int sgn in new[] { -1, 1 })
-                Box(p, b.x + sgn * 34f, b.z, 9f, b.hz + 2f, b.topM, b.topM + 13f, Plain(White), top: true);
-            // the spillway: white water down the middle of the face
-            Box(p, b.x, b.z + b.hz + 2f, 22f, 2.5f, -8f, b.topM - 3f, Plain(White), top: true);
         }
 
         /// <summary>A pyramid: four faces of dressed limestone in courses under a gilded capstone (its top 7 %), sunk 4 m into

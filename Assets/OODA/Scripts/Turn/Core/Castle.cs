@@ -38,15 +38,15 @@ namespace Ooda.Turn.Core
         }
 
         /// <summary>
-        /// The three run-in tracks. Up Red Canyon from the lagoon's mouth (the longest, over the canyon's guns), straight in
+        /// The three run-in tracks. Up the northern half of Red Canyon (the longest, over the canyon's guns), straight in
         /// over the lagoon with the lava on the left (the shortest), and in off the north sea over the range behind the castle.
         /// </summary>
         public static readonly RunIn[] Tracks =
         {
-            new RunIn { name = "The Canyon Run", blurb = "In from the sea and up Red Canyon all the way to the castle at its head. The longest way in, with guns along the rims.",
-                        points = new[] { (15200.0, -6800.0), (18500.0, -4900.0), (20300.0, -1500.0), (18900.0, 2500.0), (15500.0, 5000.0), (X, Z) } },
+            new RunIn { name = "The Canyon Run", blurb = "Into Red Canyon where it bends north, and up it to the castle at its head. The longest way in, with guns along the rims.",
+                        points = new[] { (20100.0, -500.0), (18900.0, 2500.0), (15500.0, 5000.0), (X, Z) } },
             new RunIn { name = "Over the Lagoon", blurb = "Straight up the lagoon past the lava's mouth and climb onto the castle. The shortest way in, with no flak until the castle's own.",
-                        points = new[] { (9000.0, -2500.0), (9900.0, 1500.0), (10700.0, 4200.0), (X, Z) } },
+                        points = new[] { (9300.0, -3000.0), (10450.0, 1800.0), (X, Z) } },
             new RunIn { name = "The North Sea Gap", blurb = "In off the sea from the north-east, over the snowy range and down onto the castle from behind. A few guns guard the crest.",
                         points = new[] { (18500.0, 13200.0), (15800.0, 10800.0), (13600.0, 8700.0), (X, Z) } },
         };

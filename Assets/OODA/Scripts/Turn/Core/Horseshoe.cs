@@ -22,7 +22,7 @@ namespace Ooda.Turn.Core
         public const double SeaFloorM = -60;
 
         /// <summary>The volcano: its middle, how far out its foot is, its rim's height, and its crater.</summary>
-        public const double VolcanoX = 8000, VolcanoZ = 8000, VolcanoRadiusM = 4800, VolcanoTopM = 3400, CraterRadiusM = 380, LavaLakeM = 3230;
+        public const double VolcanoX = 8000, VolcanoZ = 8000, VolcanoRadiusM = 4800, VolcanoTopM = 3400, CraterRadiusM = 380, LavaLakeM = 3200;
         /// <summary>The castle's crag: where it is, how high its top is and how far out its foot.</summary>
         public const double CastleX = 11600, CastleZ = 6600, CastleTopM = 1750, CastleCragM = 1000;
         /// <summary>The city's middle, how far it reaches east and north of it, and the height of its streets.</summary>
@@ -40,7 +40,7 @@ namespace Ooda.Turn.Core
         static readonly (int kind, double x, double z, double reach)[] Patches =
         {
             (Alpine, 1500, 7500, 3300), (Pine, -3000, 4500, 3600), (Meadow, -1500, 0, 3300), (Farm, -2700, -8000, 3700), (Meadow, 500, -9500, 2000),
-            (Ash, 9700, 5700, 2800), (Scrub, 16500, 6600, 2600), (Mesa, 19700, 400, 3600), (Desert, 20700, -6200, 4200), (Desert, 17500, -9500, 2700),
+            (Ash, 9700, 5700, 2800), (Scrub, 16500, 6600, 2600), (Mesa, 19500, 900, 3100), (Desert, 21300, -6300, 4500), (Desert, 17500, -9500, 2700),
             (Pine, 8000, -3500, 1500),
         };
 
@@ -138,10 +138,36 @@ namespace Ooda.Turn.Core
             (new Line(new double[] { 10600, 9000, 14000, 9700, 17300, 8700, 20500, 6500 }, new double[] { 1600, 1400, 1000, 300 }), 1300),
         };
 
-        /// <summary>The rivers, with the water's height along them: from the Alps through the lake and the city to the lagoon.</summary>
-        static readonly Line River = new Line(new double[] { -300, 7900, -900, 6500, -2100, 5300, -1500, 4200, -1700, 2700, -1700, 500, -1700, -1600, -1700, -4600, -300, -6700, 2300, -7700 },
-                                              new double[] { 760, 480, 210, 62, 40, 4, 0, 0, 0, 0 });
-        public const double LakeX = -1600, LakeZ = 3500, LakeRx = 620, LakeRz = 950, LakeM = 60;
+        /// <summary>The river, with the water's height along it: down the headwall of the high valley, past the village into the
+        /// lake, down a kilometre of rapids into the city, and out to the lagoon.</summary>
+        static readonly Line River = new Line(new double[] { -300, 7900, -1050, 6950, -1750, 5950, -1650, 5150, -1600, 4300, -1650, 3500, -1700, 2650, -1700, 500, -1700, -1600, -1700, -4600, -300, -6700, 2300, -7700 },
+                                              new double[] { 780, 500, 62, 47, 45, 44, 3, 0, 0, 0, 0, 0 });
+        public const double LakeX = -1600, LakeZ = 4300, LakeRx = 480, LakeRz = 680, LakeM = 45;
+
+        /// <summary>The river's line from its spring to the lagoon: x, z and the water's height there, a point every few hundred metres.</summary>
+        public static (double x, double z, double waterM)[] RiverLine
+        {
+            get
+            {
+                var line = new (double, double, double)[River.x.Length];
+                for (int k = 0; k < line.Length; k++) line[k] = (River.x[k], River.z[k], River.v[k]);
+                return line;
+            }
+        }
+
+        /// <summary>The lava's line from the crater's lip to the lagoon: x, z and the height of its bed, a point every hundred metres or so.</summary>
+        public static (double x, double z, double bedM)[] LavaLine
+        {
+            get
+            {
+                var line = new (double, double, double)[Lava.x.Length];
+                for (int k = 0; k < line.Length; k++) line[k] = (Lava.x[k], Lava.z[k], Lava.v[k]);
+                return line;
+            }
+        }
+
+        /// <summary>Half the river's width where its water is at a height: a mountain stream up in the valley, a broad river in the city.</summary>
+        public static double RiverHalf(double waterM) => RiverHalfM - 25 * Smooth(15, 60, waterM);
 
         /// <summary>The canyon run, with its floor's height: from the sea at the east arm's tip up to the castle's foot.</summary>
         static readonly Line Canyon = new Line(new double[]
@@ -220,7 +246,7 @@ namespace Ooda.Turn.Core
         static double CanyonCountry(double x, double z)
         {
             double d = Canyon.Distance(x, z, 2600, out _);
-            return d >= 2600 ? 0 : Smooth(1700, 900, d + 800 * (N(x, z, 700, 9) - 0.5));
+            return d >= 2600 ? 0 : Smooth(1500, 800, d + 700 * (N(x, z, 700, 9) - 0.5));
         }
 
         /// <summary>How far a point is from the middle of the lava's stream, m (at most 2,500), the crater included.</summary>
@@ -237,6 +263,16 @@ namespace Ooda.Turn.Core
         {
             double ex = (x - LakeX) / LakeRx, ez = (z - LakeZ) / LakeRz;
             return Math.Sqrt(ex * ex + ez * ez) + 0.35 * (N(x, z, 520, 10) - 0.5);
+        }
+
+        /// <summary>How much of the ground is the volcano's own black rock and ash, 0 to 1: its cone, and the land round the lava.
+        /// Both terrains (the Alps' and Eastland's) colour the volcano by this, so it is one mountain across their seam.</summary>
+        public static double AshAt(double x, double z)
+        {
+            double dx = x - VolcanoX, dz = z - VolcanoZ, r = Math.Sqrt(dx * dx + dz * dz);
+            if (r > VolcanoRadiusM + 1500) return 0;
+            double cone = Smooth(4300, 3000, r + 1200 * (N(x, z, 620, 22) - 0.5));
+            return Math.Max(cone, Smooth(1100, 450, LavaDistanceM(x, z) + 500 * (N(x, z, 600, 8) - 0.5)));
         }
 
         /// <summary>The city's edge: 1 on it, less inside, 2 some 2.4 km out.</summary>
@@ -276,9 +312,9 @@ namespace Ooda.Turn.Core
             double fold = Crests(x, z, 2100, 14), fine = Crests(x, z, 760, 15), knoll = N(x, z, 620, 16);
 
             // each kind of country's own ground: farmland nearly flat, pine country in ridges, dunes in the desert
-            double h = 14 + 95 * knoll * knoll * (1 - 0.75 * w[Farm]) + w[Pine] * 190 * fold + w[Alpine] * 260 * fold + w[Scrub] * 130 * fold;
+            double h = 14 + 95 * knoll * knoll * (1 - 0.75 * w[Farm] - 0.6 * w[Desert]) + w[Pine] * 190 * fold + w[Alpine] * 260 * fold + w[Scrub] * 130 * fold;
             double u = (x * 0.8 + z * 0.6) / 430 + 1.6 * N(x, z, 1800, 17), s = u - Math.Floor(u);
-            h += 55 * w[Desert] * w[Desert] * (s < 0.75 ? s / 0.75 : (1 - s) / 0.25);
+            h += 34 * w[Desert] * w[Desert] * (s < 0.75 ? s / 0.75 : (1 - s) / 0.25);
 
             // the ranges
             foreach (var (crest, flank) in Ranges)
@@ -306,7 +342,7 @@ namespace Ooda.Turn.Core
             {
                 double a = Math.Atan2(vz, vx), v = 1 - r / VolcanoRadiusM;
                 double rib = 0.5 + 0.5 * Math.Sin(15 * a + 6 * N(x, z, 700, 19));
-                double cone = (VolcanoTopM + 90 * Math.Sin(5 * a + 1)) * Math.Pow(Math.Min(1, v / (1 - CraterRadiusM / VolcanoRadiusM)), 1.6) * (1 - 0.30 * rib * 4 * v * (1 - v));
+                double cone = (VolcanoTopM + 90 * Math.Sin(5 * a + 1)) * Math.Pow(Math.Min(1, v / (1 - CraterRadiusM / VolcanoRadiusM)), 1.6) * (1 - 0.30 * rib * 4 * v * (1 - v) * Smooth(0.9, 0.7, v));
                 if (r < CraterRadiusM) cone = LavaLakeM + (VolcanoTopM - LavaLakeM) * Smooth(CraterRadiusM * 0.7, CraterRadiusM, r);
                 h = Math.Max(cone, h) + 0.35 * Math.Min(cone, h) * Smooth(0.45, 0.05, v);
             }
@@ -325,7 +361,7 @@ namespace Ooda.Turn.Core
             if (cr < 1.45)
             {
                 double level = Smooth(1.45, 1.02, cr + 0.16 * (N(x, z, 700, 11) - 0.5) * Smooth(1, 1.1, cr));
-                h += (CityStreetM - 0.4 + 0.08 * Math.Max(0, h - CityStreetM) * Smooth(0.98, 1.1, cr) - h) * level;
+                h += (CityStreetM - 1.6 + 1.2 * Smooth(1.0, 1.03, cr) + 0.08 * Math.Max(0, h - CityStreetM) * Smooth(0.98, 1.1, cr) - h) * level;
             }
             return h;
         }
@@ -343,7 +379,7 @@ namespace Ooda.Turn.Core
             d = River.Distance(x, z, 1500, out double water);
             if (d < 1500) d = Math.Max(Math.Min(d, RiverHalfM), d + Smooth(150, 700, d) * 520 * (N(x, z, 900, 21) - 0.5));
             // the city keeps the river between its walls
-            double half = RiverHalfM + (City.RiverHalfM - RiverHalfM) * Smooth(1.12, 1.0, CityR(x, z));
+            double half = RiverHalf(water) + (City.RiverHalfM - RiverHalfM) * Smooth(1.12, 1.0, CityR(x, z));
             // and it opens into an estuary at its mouth, under the Harbour Bridge
             if (z < -6000) half += 340 * Smooth(-300, 1000, x);
             if (d < 1500) h = Math.Min(h, d < half ? water - 7 : water - 1.5 + (d - half) * 0.10 + Math.Pow(Math.Max(0, d - half - 250) / 420, 2) * 60);

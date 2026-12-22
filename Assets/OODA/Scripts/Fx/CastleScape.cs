@@ -82,8 +82,8 @@ namespace Ooda.Fx
                 }
             Floor = new Vector3(x, hi + 7f, z);
             transform.position = Floor;
-            // the hall and the gate look down the main valley, to the south-west
-            transform.rotation = Quaternion.Euler(0, 205f, 0);
+            // the hall and the gate look east-south-east, down onto the main valley
+            transform.rotation = Quaternion.Euler(0, 110f, 0);
 
             var part = new EastlandScape.Part();
             CastleShape.Build(part, Floor.y - lo + 25f, poles);

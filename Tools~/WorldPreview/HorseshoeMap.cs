@@ -67,6 +67,23 @@ namespace Ooda.EditorTools
             return fails;
         }
 
+        /// <summary>The colour of a piece of ground on the world map (0 to 1), before its light and shade.</summary>
+        public static UnityEngine.Vector3 Colour(double x, double z, double g)
+        {
+            var w = new double[Horseshoe.Kinds];
+            Horseshoe.BiomesAt(x, z, w);
+            (double r, double g, double b) c = (0, 0, 0);
+            for (int k = 0; k < Horseshoe.Kinds; k++) c = (c.r + Ink[k].r * w[k], c.g + Ink[k].g * w[k], c.b + Ink[k].b * w[k]);
+            void Mix((double r, double g, double b) o, double t) { c = (c.r + (o.r - c.r) * t, c.g + (o.g - c.g) * t, c.b + (o.b - c.b) * t); }
+            double dry = w[Horseshoe.Mesa] + w[Horseshoe.Desert];
+            Mix((156, 150, 146), Eastland.Smooth(800, 1050, g) * (1 - dry));
+            Mix((246, 250, 253), Eastland.Smooth(1350, 1600, g) * (1 - dry));
+            Mix((66, 56, 62), Horseshoe.AshAt(x, z));
+            if (g < 5 && Horseshoe.InlandM(x, z) < 160) c = (243, 226, 174);
+            if (Horseshoe.LavaDistanceM(x, z) < Horseshoe.LavaHalfM * 1.4 || Island.InCrater(x, z)) c = (255, 128, 34);
+            return new UnityEngine.Vector3((float)c.r, (float)c.g, (float)c.b) / 255f;
+        }
+
         static void Checks(double[,] h)
         {
             double L(double x, double z) => Horseshoe.LandM(x, z);

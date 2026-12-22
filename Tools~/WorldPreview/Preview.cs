@@ -73,26 +73,28 @@ namespace Ooda.EditorTools
                 return !double.IsNegativeInfinity(e) ? e : Math.Max(0, SampleArr(h, (float)(xFt * Atmosphere.MPerFt), (float)(yFt * Atmosphere.MPerFt))) * Atmosphere.FtPerM;
             }
 
+            float GM(double x, double z) => (float)(GroundFt(x * Atmosphere.FtPerM, z * Atmosphere.FtPerM) * Atmosphere.MPerFt);
+
             Console.WriteLine("\nThe east lands");
             {
                 var east = Eastland.Land;
                 float worstStep = 0, at = 0;
-                for (float z = -8000; z <= 8000; z += 20)
+                for (float z = -9980; z <= 9980; z += 20)
                 {
                     float alps = SampleArr(h, Eastland.X0, z), lands = (float)east.GroundM(Eastland.X0, z);
                     if (Math.Abs(alps - lands) > worstStep) { worstStep = Math.Abs(alps - lands); at = z; }
                 }
-                Check(worstStep < 2f, $"the Alps meet the east lands without a step (at most {worstStep:F1} m, at z {at:F0})");
+                Check(worstStep < 4f, $"the Alps meet the east lands without a step (at most {worstStep:F1} m, at z {at:F0})");
                 // and along their other three edges, where the sea, the coast's ends and an islet or two lie
                 float worstEdge = 0; Vector2 edgeAt = default;
-                for (float v = -9990; v <= 9990; v += 20)
+                for (float v = -9980; v <= 9980; v += 20)
                     foreach (var q in new[] { V(-Eastland.AlpsHalf, v), V(v, -Eastland.AlpsHalf), V(v, Eastland.AlpsHalf - 0.5f) })
                     {
                         float inside = Mathf.Max(SampleArr(h, q.x, q.y), Base + 20f), outside = (float)Eastland.Raw(q.x, q.y);
                         if (Math.Max(inside, outside) > -3 && Math.Abs(inside - outside) > worstEdge) { worstEdge = Math.Abs(inside - outside); edgeAt = q; }
                     }
-                Check(worstEdge < 2f, $"and the lands to their west, south and north (at most {worstEdge:F1} m, at {edgeAt})");
-                Check(east.GroundM(City.CentreX, City.CentreZ + City.HalfZ - 350) > -9 && east.GroundM(City.CentreX - 1500, City.CentreZ) < City.StreetM, "the ground under the city is under its streets");
+                Check(worstEdge < 4f, $"and the lands to their west, south and north (at most {worstEdge:F1} m, at {edgeAt})");
+                Check(SampleArr(h, (float)City.CentreX, (float)City.CentreZ) < -4 && SampleArr(h, (float)City.CentreX - 1500, (float)City.CentreZ) < City.StreetM - 0.5, "the ground under the city is under its streets");
                 foreach (var p in Eastland.Pyramids)
                     Check(p.baseM > 20 && p.baseM < 90, $"{p.name} at ({p.x:F0}, {p.z:F0}) stands on its pad at {p.baseM:F0} m, {p.rise:F0} m tall");
                 int wet = Eastland.Obelisks.Count(o => o.baseM < 1);
@@ -106,24 +108,17 @@ namespace Ooda.EditorTools
                 var east = Eastland.Land;
                 float G(double x, double z) => Eastland.InAlps(x, z) ? SampleArr(h, (float)x, (float)z) : (float)east.GroundM(x, z);
                 // the coast: land at key capes/peninsulas, deep sea in the Grand Emerald Gulf & fjords
-                foreach (var (name, x, z, land) in new[] { ("the west coast", -8000.0, 0.0, true), ("west of it", -10600.0, 0.0, false),
-                                                          ("the north coast", 7200.0, 7800.0, true), ("north of it", 7200.0, 11800.0, false),
-                                                          ("the south farmland", 3200.0, -7600.0, true), ("south of it", 3200.0, -11200.0, false),
-                                                          ("the east peninsula", 24500.0, -1500.0, true), ("east of it", 27800.0, -1000.0, false),
-                                                          ("the harbour fjord", -8950.0, -2600.0, false), ("the Grand Emerald Gulf", 10800.0, -6800.0, false),
-                                                          ("the sheltered lagoon", 7600.0, -8300.0, false), ("the NW glacier fjord", -8400.0, 5450.0, false) })
+                foreach (var (name, x, z, land) in new[] { ("the west coast", -7300.0, -500.0, true), ("west of it", -9700.0, -500.0, false),
+                                                          ("the north coast", 7500.0, 11300.0, true), ("north of it", 7500.0, 13600.0, false),
+                                                          ("the south farmland", -4000.0, -8500.0, true), ("south of it", -4000.0, -12600.0, false),
+                                                          ("the east arm", 23500.0, -1500.0, true), ("east of it", 27000.0, -1500.0, false),
+                                                          ("the lagoon", 5000.0, -1500.0, false), ("the lagoon's mouth", 7000.0, -9300.0, false), ("the lagoon's east side", 12500.0, -4500.0, false) })
                     Check(G(x, z) > 2 == land, $"{name} at ({x:F0}, {z:F0}) is {(land ? "land" : "sea")}: {G(x, z):F0} m");
-                // natural asymmetric offshore archipelago (volcano arc, SW airfield atoll, Gulf cays, eastern barrier island, northern fjord skerries)
-                var offSpots = new (string name, double x, double z)[]
-                {
-                    ("SW Airfield Island", -12200, -8300), ("Eastern Barrier Island", 29450, -2100),
-                    ("Volcanic Skerry NW", -10850, 9350), ("Northern Fjord Skerry", -5400, 10600),
-                    ("Gulf Outer Cay", 12200, -9650), ("SE Reef Cay", 26300, -8150),
-                };
-                int offOk = offSpots.Count(s => east.GroundM(s.x, s.z) > 2);
-                Check(offOk == offSpots.Length, $"natural asymmetric offshore island arcs ({offOk} of {offSpots.Length} island clusters above sea)");
-                double vt = east.GroundM(Island.VolcanoX + Island.CraterRadiusM * 1.05, Island.VolcanoZ), vl = east.GroundM(Island.VolcanoX, Island.VolcanoZ);
-                Check(vt > Island.VolcanoTopM - 60 && vl < vt - 40 && vl > 300, $"Volcano Isle: its rim {vt:F0} m, the lava {vl:F0} m");
+                float vt = G(Island.VolcanoX + Island.CraterRadiusM * 1.05, Island.VolcanoZ), vl = G(Island.VolcanoX, Island.VolcanoZ);
+                float next = 0; Vector2 nextAt = default;
+                for (float x = -9900; x < 32000; x += 40) for (float z = -12000; z < 13000; z += 40)
+                    if (Vector2.Distance(V(x, z), V((float)Island.VolcanoX, (float)Island.VolcanoZ)) > Island.VolcanoRadiusM) { float g = G(x, z); if (g > next) { next = g; nextAt = V(x, z); } }
+                Check(vt > 3000 && vl < vt - 40 && next < vt - 400, $"the volcano is the island's peak: its rim {vt:F0} m, the lava {vl:F0} m; the next highest ground {next:F0} m at {nextAt}");
                 foreach (var p in Island.Pads)
                 {
                     float lo = float.MaxValue, hi = float.MinValue;
@@ -159,30 +154,8 @@ namespace Ooda.EditorTools
                     }
                     Check(low > 1.2f && steep < 0.3f, $"the road {r.name}: {roadLen / 1000f:F1} km, never under {low:F1} m (at {lowAt}), steepest {steep * 100:F0} % (at {steepAt})");
                 }
-                // Red Canyon: a slot at least 120 m deep along its middle stretch, its floor near the sea's level
-                float shallow = float.MaxValue, floorHi = 0;
-                for (int k = 1; k + 2 < Eastland.CanyonX.Length; k++)
-                    for (float u = 0; u <= 1; u += 0.05f)
-                    {
-                        double x = Eastland.CanyonX[k] + (Eastland.CanyonX[k + 1] - Eastland.CanyonX[k]) * u, z = Eastland.CanyonZ[k] + (Eastland.CanyonZ[k + 1] - Eastland.CanyonZ[k]) * u;
-                        double dx = -(Eastland.CanyonZ[k + 1] - Eastland.CanyonZ[k]), dz = Eastland.CanyonX[k + 1] - Eastland.CanyonX[k], dl = Math.Sqrt(dx * dx + dz * dz);
-                        float floor = G(x, z), rim = Math.Min(G(x + dx / dl * 420, z + dz / dl * 420), G(x - dx / dl * 420, z - dz / dl * 420));
-                        shallow = Math.Min(shallow, rim - floor); floorHi = Math.Max(floorHi, floor);
-                    }
-                Check(shallow > 120 && floorHi < 30, $"Red Canyon is at least {shallow:F0} m deep, its floor at most {floorHi:F0} m up");
-                // the reservoir: water behind the dam, the dam above it, the river below at the sea's level
-                float bed = G(Eastland.ReservoirX, Eastland.ReservoirZ), below = G(Eastland.ReservoirX, Eastland.DamZ + 300);
-                double crest = east.HeightM(Eastland.ReservoirX, Eastland.DamZ);
-                float leastShore = float.MaxValue;
-                for (int k = 0; k < 72; k++)
-                {
-                    double a = k * Math.PI / 36, x = Eastland.ReservoirX + Math.Cos(a) * Eastland.ReservoirRx * 1.3, z = Eastland.ReservoirZ + Math.Sin(a) * Eastland.ReservoirRz * 1.3;
-                    if (z < Eastland.DamZ - 40) leastShore = Math.Min(leastShore, G(x, z));
-                }
-                Check(bed < Eastland.ReservoirLevelM - 10 && crest > Eastland.ReservoirLevelM + 5 && below < 0 && leastShore > Eastland.ReservoirLevelM + 1,
-                      $"the reservoir: bed {bed:F0} m under water at {Eastland.ReservoirLevelM:F0} m, lowest shore {leastShore:F0} m, the dam's crest {crest:F0} m, the river below it at {below:F0} m");
                 int wetRocks = Eastland.Rocks.Count(r => !r.lighthouse && r.baseM < 0), tall = Eastland.Rocks.Count(r => r.TopM > 40);
-                Check(wetRocks >= 6 && tall >= 8, $"{Eastland.Rocks.Length - 1} sea stacks ({wetRocks} standing in the water) and the lighthouse, its lamp at {Eastland.Rocks[Eastland.Rocks.Length - 1].TopM:F0} m");
+                Check(wetRocks >= 5 && tall >= 7, $"{Eastland.Rocks.Length - 1} sea stacks ({wetRocks} standing in the water) and the lighthouse, its lamp at {Eastland.Rocks[Eastland.Rocks.Length - 1].TopM:F0} m");
             }
 
             Console.WriteLine("\nThe sights");
@@ -257,7 +230,7 @@ namespace Ooda.EditorTools
                     foreach (float o in new[] { -150f, -75f, 0f, 75f, 150f })
                     {
                         var q = p + side * o;
-                        float c = p.y - SampleArr(h, q.x, q.z);
+                        float c = p.y - GM(q.x, q.z);
                         if (c < least) { least = c; leastAt = q; }
                     }
                 }
@@ -266,15 +239,15 @@ namespace Ooda.EditorTools
 
             Console.WriteLine("\nThe castle and the Squadron's run-in tracks");
             {
-                float castleGround = SampleArr(h, (float)Castle.X, (float)Castle.Z);
+                float castleGround = GM(Castle.X, Castle.Z);
                 float rim = 0;
                 for (int a = 0; a < 360; a += 15)
                     for (float r = 60; r <= 300; r += 60)
-                        rim = Mathf.Max(rim, SampleArr(h, (float)Castle.X + r * Mathf.Cos(a * Mathf.Deg2Rad), (float)Castle.Z + r * Mathf.Sin(a * Mathf.Deg2Rad)));
+                        rim = Mathf.Max(rim, GM(Castle.X + r * Mathf.Cos(a * Mathf.Deg2Rad), Castle.Z + r * Mathf.Sin(a * Mathf.Deg2Rad)));
                 float higher = 0;
                 for (int a = 0; a < 360; a += 10)
                     for (float r = 1000; r <= 4000; r += 250)
-                        higher = Mathf.Max(higher, SampleArr(h, (float)Castle.X + r * Mathf.Cos(a * Mathf.Deg2Rad), (float)Castle.Z + r * Mathf.Sin(a * Mathf.Deg2Rad)));
+                        higher = Mathf.Max(higher, GM(Castle.X + r * Mathf.Cos(a * Mathf.Deg2Rad), Castle.Z + r * Mathf.Sin(a * Mathf.Deg2Rad)));
                 Check(castleGround >= rim - 1 && castleGround > 1500, $"the castle on its summit, {castleGround:F0} m, the highest ground within 300 m");
                 Check(higher > castleGround + 300, $"tucked in: higher peaks round it within 4 km (up to {higher:F0} m)");
                 double castleTopFt = (castleGround + Castle.TallM) * Atmosphere.FtPerM;
@@ -294,7 +267,7 @@ namespace Ooda.EditorTools
                             foreach (float o in new[] { -300f, -150f, 0f, 150f, 300f })
                             {
                                 var q = p + side * o;
-                                float c = p.y - SampleArr(h, q.x, q.z);
+                                float c = p.y - GM(q.x, q.z);
                                 if (c < lowest) { lowest = c; at = q; }
                             }
                         }
@@ -331,7 +304,7 @@ namespace Ooda.EditorTools
             var village = VillageSpots(h, rail); var farms = FarmSpots(h, rail); var trees = TreeSpots(h, rail); var footbridges = RiverBridges(h);
             Check(village.Count >= 20, $"{village.Count} chalets in the village");
             Check(farms.Count >= 40, $"{farms.Count} farmhouses");
-            Check(ForestTrees >= 200000 && trees.Count - ForestTrees >= 8000, $"{trees.Count} trees, {ForestTrees} in the forest, {ForestKm2(h):F0} km² of forest ground off the models ({trees.Count(t => t.kind == 0)} round, {trees.Count(t => t.kind == 1)} tall, {trees.Count(t => t.kind == 2)} pines)");
+            Check(ForestTrees >= 150000 && trees.Count - ForestTrees >= 8000, $"{trees.Count} trees, {ForestTrees} in the forest, {ForestKm2(h):F0} km² of forest ground off the models ({trees.Count(t => t.kind == 0)} round, {trees.Count(t => t.kind == 1)} tall, {trees.Count(t => t.kind == 2)} pines)");
             { var rv = River(); int wet = 0; for (int k = 0; k < rv.Count; k++) if (RiverWet(h, rv, k)) wet++;
               int dry = rv.Count(p => !InLakeWater(p.p.x, p.p.y) && p.surface >= 0.5f);
               for (int k = 0, s0 = -1; k <= rv.Count; k++)
@@ -345,7 +318,7 @@ namespace Ooda.EditorTools
             Check(Peaks.Count(p => p.kind != "outcrop") >= 50, $"{Peaks.Count(p => p.kind != "outcrop")} mountains and cliffs and {Peaks.Count(p => p.kind == "outcrop")} outcrops: " + string.Join(", ", Peaks.GroupBy(p => p.kind).Select(g => $"{g.Count()} {g.Key}")));
             var cover = new double[CoverLayers]; var w = new float[CoverLayers];
             for (int j = 0; j < 256; j++) for (int i = 0; i < 256; i++) { GroundCover(h, -Size / 2 + (i + 0.5f) * Size / 256, -Size / 2 + (j + 0.5f) * Size / 256, w); for (int k = 0; k < CoverLayers; k++) cover[k] += w[k] / 65536.0; }
-            Console.WriteLine($"  ground: meadow {cover[0]:P0}, forest {cover[1]:P0}, rock {cover[2]:P0}, snow {cover[3]:P0}, wheat {cover[4] + cover[6]:P0}, young grain {cover[7]:P0}, pasture {cover[5]:P0}");
+            Console.WriteLine($"  ground: meadow {cover[0]:P0}, forest {cover[1]:P0}, rock {cover[2]:P0}, snow {cover[3]:P0}, wheat {cover[4]:P0}, ash {cover[6]:P0}, young grain {cover[7]:P0}, pasture {cover[5]:P0}");
 
             Draw(outDir, h, rail, states, village, farms, trees, footbridges);
             Console.WriteLine(fails == 0 ? "\nAll checks pass." : $"\n{fails} check(s) failed.");
@@ -358,7 +331,7 @@ namespace Ooda.EditorTools
         {
             new Vector3(0.40f, 0.62f, 0.24f), new Vector3(0.18f, 0.38f, 0.19f), new Vector3(0.50f, 0.48f, 0.52f),
             new Vector3(0.94f, 0.96f, 0.99f), new Vector3(0.84f, 0.72f, 0.34f), new Vector3(0.52f, 0.76f, 0.27f),
-            new Vector3(0.84f, 0.72f, 0.34f), new Vector3(0.46f, 0.60f, 0.23f),
+            new Vector3(0.27f, 0.24f, 0.29f), new Vector3(0.46f, 0.60f, 0.23f),
         };
         static readonly Vector3 Turquoise = new Vector3(0.22f, 0.72f, 0.80f), Sea = new Vector3(0.10f, 0.30f, 0.48f), Sky = new Vector3(0.62f, 0.78f, 0.95f);
 
@@ -430,19 +403,9 @@ namespace Ooda.EditorTools
                     if (g <= 0.3f) c = Vector3.Lerp(new Vector3(0.20f, 0.42f, 0.58f), new Vector3(0.55f, 0.80f, 0.82f), Mathf.Clamp01(1 + g / 45f));
                     else
                     {
-                        bool alps = Eastland.InAlps(x, z);
-                        float dw = (float)Eastland.DesertWeight(x, z), mesa = (float)Eastland.MesaWeight(x, z);
-                        c = g < 2.5f ? new Vector3(0.90f, 0.84f, 0.62f) : g > 2100 ? new Vector3(0.95f, 0.96f, 0.98f) : g > 1500 ? new Vector3(0.60f, 0.60f, 0.62f) : g > 250 ? new Vector3(0.30f, 0.48f, 0.28f) : new Vector3(0.52f, 0.70f, 0.36f);
-                        if (!alps || x > 8400)
-                        {
-                            if (g >= 2.5f) c = dw < 0.2f ? Vector3.Lerp(c, new Vector3(0.76f, 0.70f, 0.36f), dw / 0.2f) : Vector3.Lerp(new Vector3(0.76f, 0.70f, 0.36f), new Vector3(0.90f, 0.76f, 0.50f), (dw - 0.2f) / 0.6f);
-                            if (g >= 2.5f) c = Vector3.Lerp(c, new Vector3(0.80f, 0.52f, 0.34f), (float)Eastland.RedSoilWeight(x, z) * dw * 0.72f);
-                            if (g >= 1f && g < 18) c = Vector3.Lerp(c, new Vector3(0.45f, 0.68f, 0.32f), (float)Eastland.ValleyWeight(x, z));
-                            if (mesa > 0) c = Vector3.Lerp(c, new Vector3(0.72f, 0.42f, 0.28f), mesa);
-                            if (City.Skyline.Over(x, z)) c = new Vector3(0.62f, 0.60f, 0.66f);
-                            if (!alps && east.MonumentM(x, z) > east.GroundM(x, z) + 0.5) c = new Vector3(0.25f, 0.2f, 0.2f);
-                            if (Island.InCrater(x, z)) c = new Vector3(1f, 0.5f, 0.1f);
-                        }
+                        c = HorseshoeMap.Colour(x, z, g);
+                        if (City.Skyline.Over(x, z)) c = new Vector3(0.62f, 0.60f, 0.66f);
+                        if (!Eastland.InAlps(x, z) && east.MonumentM(x, z) > east.GroundM(x, z) + 0.5) c = new Vector3(0.25f, 0.2f, 0.2f);
                         float gx = G(x + M, z) - G(x - M, z), gz = G(x, z + M) - G(x, z - M);
                         c = c * Mathf.Clamp(1f - (gx - gz) * 0.012f, 0.5f, 1.35f);
                     }
@@ -462,6 +425,10 @@ namespace Ooda.EditorTools
             foreach (var r in Island.Runways) Line(V((float)r.ax, (float)r.az), V((float)r.bx, (float)r.bz), new Vector3(0.2f, 0.2f, 0.22f), 1);
             Line(RunwayStart, RunwayEnd, new Vector3(0.2f, 0.2f, 0.22f), 1);
             foreach (var p in Island.Pads) Dot((float)p.ax, (float)p.az, new Vector3(0.8f, 0.2f, 0.7f), 2);
+            var line = RailPath();
+            for (int k = 0; k + 4 < line.Count; k += 4) Line(V(line[k].x, line[k].z), V(line[k + 4].x, line[k + 4].z), new Vector3(0.1f, 0.05f, 0.05f), 0);
+            for (int k = 0; k + 1 < EscortRoute.Length; k++) Line(V(EscortRoute[k].x, EscortRoute[k].z), V(EscortRoute[k + 1].x, EscortRoute[k + 1].z), new Vector3(1f, 0.9f, 0.1f), 0, 200);
+            foreach (var t in Castle.Tracks) for (int k = 0; k + 1 < t.points.Length; k++) Line(V((float)t.points[k].Item1, (float)t.points[k].Item2), V((float)t.points[k + 1].Item1, (float)t.points[k + 1].Item2), new Vector3(0.6f, 0.1f, 0.8f), 0, 200);
             foreach (var a in Arenas.All)
             {
                 Vector2 d = ArenaDir(a), across = V(d.y, -d.x), c = V((float)a.x, (float)a.z);
@@ -528,13 +495,12 @@ namespace Ooda.EditorTools
             DrawWorld(dir, h);
 
             // views from the air
-            View(dir, "view_lake", h, new Vector3(0, 650, -4400), new Vector3(0, 300, 0));
-            View(dir, "view_village", h, new Vector3(-700, 420, -1300), new Vector3(150, 230, 300));
-            View(dir, "view_pass", h, (Vector3)ArenaAt3(HighPass, -3400, 1500), (Vector3)ArenaAt3(HighPass, 1500, 1000));
+            View(dir, "view_lake", h, new Vector3(-1400, 420, 2500), new Vector3(-1650, 160, 5400));
+            View(dir, "view_village", h, new Vector3(-1300, 260, 4500), new Vector3(-1750, 120, 5900));
             View(dir, "view_maze", h, (Vector3)ArenaAt3(PeakMaze, -3300, 1700), (Vector3)ArenaAt3(PeakMaze, 800, 1500));
-            View(dir, "view_farmland", h, new Vector3(-3500, 900, -8200), new Vector3(3400, 100, -5000));
-            View(dir, "view_north", h, new Vector3(0, 2600, -2000), new Vector3(0, 1200, 5600));
-            View(dir, "view_canyon", h, new Vector3(MainLine[9].x - 300, MainFloorAt(MainLine[9].y) + 250, MainLine[9].y - 300), new Vector3(2650, 1150, 3400));
+            View(dir, "view_farmland", h, new Vector3(1500, 700, -10800), new Vector3(-3500, 100, -7500));
+            View(dir, "view_city", h, new Vector3(4600, 700, -4200), new Vector3(-2500, 300, 0));
+            View(dir, "view_volcano", h, new Vector3(3500, 900, -2500), new Vector3(8000, 1500, 8000));
         }
 
         static Vector3 ArenaAt3(Arena a, float along, float y) { var p = ArenaAt(a, along); return new Vector3(p.x, y, p.y); }

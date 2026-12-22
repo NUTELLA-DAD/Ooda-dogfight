@@ -53,12 +53,12 @@ namespace Ooda.Turn.Core
         /// <summary>A runway: its two ends, its width, and which pad it lies on.</summary>
         public struct Runway { public string name; public double ax, az, bx, bz, widthM, levelM; }
 
-        public const int HarbourTown = 0, Crossroads = 1, OasisTown = 2, CityAirport = 3, DesertStrip = 4, IslandStrip = 5, Lighthouse = 6;
+        public const int HarbourTown = 0, CinderCove = 1, OasisTown = 2, CityAirport = 3, DesertStrip = 4, IslandStrip = 5, Lighthouse = 6;
 
         public static readonly Pad[] Pads =
         {
             Round("Harbour Town",  1150, -6350, 400,  420, 8),              // on the lagoon, north of the river's mouth
-            Round("Crossroads",   13700,  3650, 380,  620, 40),             // on the lagoon's north-east shore, under the scrub hills
+            Round("Cinder Cove",  13700,  3650, 380,  620, 40),             // on the lagoon's north-east shore, between the volcano and the mesas
             Round("Oasis Town",   21900, -8600, 340,  420, 30),
             Along("City Airport", -5250, -6900, -3150, -6300, 260, 420, 22), // south of the city, at the end of the Alps
             Along("Desert Strip", 18300, -9500, 19750, -8950, 210, 360, 34),
@@ -79,7 +79,6 @@ namespace Ooda.Turn.Core
 
         public static readonly Road[] Roads =
         {
-            new Road { name = "Crossroads to Oasis Town", main = true, widthM = 9, xz = new double[] { 13700, 3650, 14700, 2700, 16100, 1500, 16500, -500, 16700, -2600, 16300, -4700 } },
             new Road { name = "Oasis Town to the Desert Strip", main = true, widthM = 9, xz = new double[] { 21900, -8600, 20900, -8750, 19750, -8950 } },
         };
 

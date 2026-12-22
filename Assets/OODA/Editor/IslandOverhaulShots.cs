@@ -13,7 +13,7 @@ namespace Ooda.EditorTools
     /// renders 11 benchmark angles into Shots~/overhaul/&lt;tag&gt;/ (set via OODA_SHOT_TAG, default "pass1") covering:
     /// high-altitude anti-tiled ocean (2.2 km downward), low Sea of Thieves swells, alpine granite/heather/snow realism,
     /// coastal beach &amp; harbour, wide multi-zone biome transition (Alps -> Foothills -> Steppe -> Badlands -> Dunes),
-    /// vertical 450 m Red Canyon slot, vertical 840 m Volcano Isle &amp; sea stacks, and live WeatherSystem presets
+    /// vertical 450 m Red Canyon slot, the volcano &amp; sea stacks, and live WeatherSystem presets
     /// (Clear Skies, Alpine Mist, Thunderstorm Day, and Thunderstorm Sunset with rain curtains and forked lightning).
     /// </summary>
     public static class IslandOverhaulShots
@@ -52,45 +52,45 @@ namespace Ooda.EditorTools
             if (sunDir.sqrMagnitude < 0.01f) sunDir = new Vector3(0.4f, 0.55f, 0.3f).normalized;
             Vector3 sunXZ = new Vector3(sunDir.x, 0f, sunDir.z).normalized;
 
-            // 1. High bird's-eye full-island vista: Alps, Grand Emerald Gulf, curved Skyline City peninsula, Desert, Red Canyon & Volcano.
+            // 1. High bird's-eye full-island vista: Alps, lagoon, Skyline City, Desert, Red Canyon & Volcano.
             Shot(cam, rt, dir, "01_island_birdseye",
-                new Vector3(3200f, 11800f, -24500f),
-                new Vector3(9200f, 350f, 900f));
+                new Vector3(8000f, 12500f, -24500f),
+                new Vector3(8000f, 350f, 900f));
 
             // 2. Skyline City curved harbour peninsula, waterfront parks, river strait, bridges & skyscraper canyon.
             Shot(cam, rt, dir, "02_skyline_harbour",
-                new Vector3(11400f, 1380f, 9200f),
-                new Vector3(16600f, 220f, 3400f));
+                new Vector3(5600f, 1100f, -5200f),
+                new Vector3(-2200f, 350f, -800f));
 
             // 3. Grand Emerald Gulf, Pyramids & Nile Oasis valley (vibrant dunes, emerald oasis, sweeping turquoise gulf).
             Shot(cam, rt, dir, "03_gulf_pyramids_oasis",
-                new Vector3(11200f, 1450f, -8900f),
-                new Vector3(17200f, 140f, -3800f));
+                new Vector3(24200f, 900f, -10200f),
+                new Vector3(20600f, 140f, -6200f));
 
             // 4. Alps Chalet Lake, meadow & sun-drenched Dolomite limestone peaks (vibrant warm sunlit rock + cobalt shadows + micro-normals).
             Shot(cam, rt, dir, "04_alps_dolomite_peaks",
-                new Vector3(-1650f, 1280f, -3650f),
-                new Vector3(1200f, 1180f, 1800f));
+                new Vector3(-1500f, 900f, 1900f),
+                new Vector3(-1500f, 700f, 7200f));
 
             // 5. Harbour Fjord & crimson Harbour Bridge: waterfront piers, boats, turquoise cove & vibrant coastal cliffs.
             Shot(cam, rt, dir, "05_harbour_fjord_bridge",
-                new Vector3(-10350f, 235f, -3150f),
-                new Vector3(-8350f, 55f, -2350f));
+                new Vector3(2700f, 180f, -6300f),
+                new Vector3(700f, 55f, -7200f));
 
             // 6. Red Canyon vertical dogfighting slot: blazing Zion/Navajo terracotta walls + warm canyon bounce!
             Shot(cam, rt, dir, "06_red_canyon_vertical",
-                new Vector3(21400f, 155f, -2850f),
-                new Vector3(23450f, 195f, -4200f));
+                new Vector3(20300f, 260f, -2700f),
+                new Vector3(20500f, 260f, 200f));
 
-            // 7. Volcano Isle verticality: towering 840 m eroded basalt cone, emerald skirt, smoking caldera & offshore sea stacks.
+            // 7. The volcano from over the lagoon: the cone, the lava running down it, its smoke.
             Shot(cam, rt, dir, "07_volcano_vertical",
-                new Vector3((float)Island.VolcanoX - 3100f, 680f, (float)Island.VolcanoZ - 2600f),
-                new Vector3((float)Island.VolcanoX, 540f, (float)Island.VolcanoZ));
+                new Vector3(5200f, 1500f, -1500f),
+                new Vector3((float)Island.VolcanoX, 1500f, (float)Island.VolcanoZ));
 
-            // 8. Southern Emerald Lagoon, curved golden barrier Sand Spit, Gulf entrance lighthouse & eastern foothills.
+            // 8. The lighthouse on the green arm's tip, at the lagoon's mouth.
             Shot(cam, rt, dir, "08_sand_spit_lagoon",
-                new Vector3(8150f, 280f, -10650f),
-                new Vector3(9870f, 38f, -8680f));
+                new Vector3(3300f, 280f, -11800f),
+                new Vector3(900f, 38f, -10300f));
 
             // 9. High-altitude 2,200 m downward ocean view (verifies ZERO tiling pattern!).
             Shot(cam, rt, dir, "09_ocean_high_alt",
@@ -106,14 +106,14 @@ namespace Ooda.EditorTools
             // 11. Weather Preset: Clear Skies.
             WeatherSystem.SetForShot(WeatherSystem.Mode.Clear, 1943);
             Shot(cam, rt, dir, "11_weather_clear",
-                new Vector3(-9800f, 620f, -4600f),
-                new Vector3(-4200f, 380f, -1200f));
+                new Vector3(4300f, 620f, -3600f),
+                new Vector3(-1500f, 380f, 3500f));
 
             // 12. Weather Preset: Alpine Mist (drifting valley fog & low stratus decks).
             WeatherSystem.SetForShot(WeatherSystem.Mode.Mist, 2026);
             Shot(cam, rt, dir, "12_weather_mist",
-                new Vector3(-1800f, 820f, -4400f),
-                new Vector3(400f, 520f, 1200f));
+                new Vector3(-1300f, 620f, 2200f),
+                new Vector3(-1500f, 420f, 6200f));
 
             // 13. Weather Preset: Thunderstorm Day (dark storm anvils, rain curtains, forked lightning & storm swells).
             StormWeather.ForceStrikeForShot = true;
@@ -121,16 +121,16 @@ namespace Ooda.EditorTools
             foreach (var sw in UnityEngine.Object.FindObjectsByType<StormWeather>(FindObjectsSortMode.None))
                 sw.SnapShowcaseStrikes();
             Shot(cam, rt, dir, "13_weather_storm_day",
-                new Vector3(-11800f, 580f, -5600f),
-                new Vector3(-4800f, 1450f, 800f));
+                new Vector3(2500f, 580f, -4600f),
+                new Vector3(8000f, 1450f, 6500f));
 
             // 14. Weather Preset: Thunderstorm at Sunset (fiery crimson/purple storm anvils, lightning bolts & storm sea).
             SkyTime.Current = SkyTime.Preset.Sunset;
             foreach (var sw in UnityEngine.Object.FindObjectsByType<StormWeather>(FindObjectsSortMode.None))
                 sw.SnapShowcaseStrikes();
             Shot(cam, rt, dir, "14_weather_storm_sunset",
-                new Vector3(-11800f, 580f, -5600f),
-                new Vector3(-4800f, 1450f, 800f));
+                new Vector3(2500f, 580f, -4600f),
+                new Vector3(8000f, 1450f, 6500f));
 
             StormWeather.ForceStrikeForShot = false;
             SkyTime.Current = SkyTime.Preset.Day;
@@ -138,21 +138,19 @@ namespace Ooda.EditorTools
 
             // 15. Storybook Alps close-up: Chalet Lake pine islet, docks, sailboats, Vermilion blossom bridge & Glacier Falls.
             Shot(cam, rt, dir, "15_storybook_chalet_bridge",
-                new Vector3(360f, 290f, -2180f),
-                new Vector3(-80f, 145f, -1120f));
+                new Vector3(-1250f, 160f, 3850f),
+                new Vector3(-1680f, 60f, 4900f));
 
-            // 16. Fairytale crimson-roofed Alpine Castle atop its peak crag & sunlit cel peaks.
-            float castleY = Terrain.activeTerrain != null
-                ? Terrain.activeTerrain.SampleHeight(new Vector3((float)Castle.X, 0f, (float)Castle.Z)) + Terrain.activeTerrain.transform.position.y
-                : 900f;
+            // 16. The black castle on its crag, its windows glowing.
+            float castleY = (float)Eastland.Land.GroundM(Castle.X, Castle.Z);
             Shot(cam, rt, dir, "16_storybook_castle",
                 new Vector3((float)Castle.X - 310f, castleY + 135f, (float)Castle.Z - 340f),
                 new Vector3((float)Castle.X, castleY + 26f, (float)Castle.Z));
 
             // 17. Monument Valley sandstone buttes, Ruined Desert Oasis Citadel, date palms & saguaro cacti.
             Shot(cam, rt, dir, "17_storybook_monument_desert",
-                new Vector3(17680f, 185f, -4720f),
-                new Vector3(20350f, 130f, -2100f));
+                new Vector3(20300f, 260f, -5200f),
+                new Vector3(22900f, 130f, -3300f));
 
             cam.targetTexture = null;
             UnityEngine.Object.DestroyImmediate(camGo);

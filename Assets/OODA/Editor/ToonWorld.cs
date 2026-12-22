@@ -17,6 +17,7 @@ namespace Ooda.EditorTools
     {
         public static readonly Color MeadowA = Hex("#528a49"), MeadowB = Hex("#629952");
         public static readonly Color ForestA = Hex("#27503b"), ForestB = Hex("#315c44");
+        public static readonly Color AshA = Hex("#3a3540"), AshB = Hex("#4d4650");   // the volcano's basalt and ash
         public static readonly Color RockA = Hex("#6e7488"), RockB = Hex("#8a888e");
         public static readonly Color SnowA = Hex("#ced8e8"), SnowB = Hex("#dce3ef");
         public static readonly Color PastureA = Hex("#64984d"), PastureB = Hex("#74a657");

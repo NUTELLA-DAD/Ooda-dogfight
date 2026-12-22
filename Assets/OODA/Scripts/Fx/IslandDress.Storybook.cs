@@ -7,10 +7,10 @@ namespace Ooda.Fx
     /// Storybook world landmarks inspired by illustrated Alpine &amp; desert landscapes, built cleanly at run time
     /// inside IslandDress (zero scene merge conflicts, lightweight static vertex-coloured meshes):
     /// - Chalet Lake's pine-crowned emerald islet, lakeside docks, boathouses, and storybook sailboats.
-    /// - Towering Alpine waterfalls with turquoise-white cascade sheets and foaming plunge pools (Glacier Falls,
-    ///   Viaduct Gorge Falls, High Pass Cascade, and Highland Dam Spillway).
+    /// - Towering Alpine waterfalls with turquoise-white cascade sheets and foaming plunge pools (two
+    ///   over the lake, one off the headwall, one down the rock wall behind the city).
     /// - Vermilion arched river bridge flanked by crimson autumn-blossom maple groves near Chalet Village.
-    /// - Monument Valley flat-topped sandstone buttes, natural desert arch, ruined oasis fortress, saguaro cacti,
+    /// - Monument Valley flat-topped sandstone buttes, a ruined desert fortress, saguaro cacti,
     ///   and curved desert date palms across the golden desert &amp; Red Canyon approaches.
     /// - Storybook red-roofed airfield control towers and red-and-white striped windsocks.
     /// </summary>
@@ -54,8 +54,9 @@ namespace Ooda.Fx
         /// <summary>Chalet Lake's pine-crowned emerald islet, lakeside wooden jetties, red-roofed boathouses, and sailboats.</summary>
         void ChaletLakeStorybook(EastlandScape.Part p)
         {
-            // Find the actual Chalet Lake water height right near its centre (0, -1750)
-            float lakeY = 122f;
+            // the lake's middle, and its water's height
+            const float LX = (float)Horseshoe.LakeX, LZ = (float)Horseshoe.LakeZ;
+            float lakeY = (float)Horseshoe.LakeM;
             var lakesObj = GameObject.Find("Lakes");
             if (lakesObj != null)
             {
@@ -65,18 +66,14 @@ namespace Ooda.Fx
                     float bestD = float.MaxValue;
                     foreach (var v in mf.sharedMesh.vertices)
                     {
-                        float d = (v.x - 0f) * (v.x - 0f) + (v.z - (-1750f)) * (v.z - (-1750f));
+                        float d = (v.x - LX) * (v.x - LX) + (v.z - LZ) * (v.z - LZ);
                         if (d < bestD) { bestD = d; lakeY = v.y; }
                     }
                 }
             }
-            else
-            {
-                lakeY = Mathf.Max(110f, GroundY(0f, -1750f) + 14f);
-            }
 
-            // 1. Charming pine-crowned turquoise-lake islet at (-120, -1740)
-            Vector3 isle = new Vector3(-120f, lakeY, -1740f);
+            // 1. Charming pine-crowned turquoise-lake islet, west of the lake's middle
+            Vector3 isle = new Vector3(LX - 120f, lakeY, LZ + 10f);
             EastlandScape.Tower(p, isle, 72f, 56f, -18f, 4.5f, 9, CliffWarm);
             EastlandScape.Tower(p, isle, 58f, 38f, 3.5f, 11.5f, 9, MeadowStory);
             EastlandScape.Tower(p, isle + new Vector3(14f, 0f, -8f), 32f, 14f, 9f, 18.5f, 7, MeadowStory);
@@ -91,14 +88,14 @@ namespace Ooda.Fx
             }
 
             // 2. Lakeside wooden piers & sailboats along Chalet Lake's eastern & northern shore near Chalet Village
-            float[] dockZs = { -1180f, -1420f, -1680f };
+            float[] dockZs = { LZ + 380f, LZ + 160f, LZ - 90f };
             for (int k = 0; k < dockZs.Length; k++)
             {
                 float dz = dockZs[k];
                 // Scan east from lake centre to find the shoreline where ground rises above lakeY
-                float sx = 320f;
+                float sx = LX + 320f;
                 bool found = false;
-                for (float x = 80f; x <= 680f; x += 10f)
+                for (float x = LX + 60f; x <= LX + 760f; x += 10f)
                 {
                     if (GroundY(x, dz) >= lakeY + 0.6f) { sx = x; found = true; break; }
                 }
@@ -114,24 +111,21 @@ namespace Ooda.Fx
                 AddBoat(p, new Vector3(x1 - 24f, lakeY + 0.2f, dz + (k % 2 == 0 ? 18f : -18f)), 110f + k * 42f, 0.92f, k % 2 == 0 ? BoatHullB : BoatHullA, true);
             }
             // Extra sailboats gliding across turquoise Chalet Lake
-            AddBoat(p, new Vector3(-250f, lakeY + 0.2f, -1550f), 35f, 0.95f, BoatHullA, true);
-            AddBoat(p, new Vector3(110f, lakeY + 0.2f, -2050f), 195f, 0.90f, BoatHullC, true);
-            AddBoat(p, new Vector3(-40f, lakeY + 0.2f, -1350f), 275f, 0.88f, BoatHullB, true);
+            AddBoat(p, new Vector3(LX - 190f, lakeY + 0.2f, LZ + 230f), 35f, 0.95f, BoatHullA, true);
+            AddBoat(p, new Vector3(LX + 90f, lakeY + 0.2f, LZ - 300f), 195f, 0.90f, BoatHullC, true);
+            AddBoat(p, new Vector3(LX - 40f, lakeY + 0.2f, LZ + 380f), 275f, 0.88f, BoatHullB, true);
         }
 
-        /// <summary>Four dramatic Alpine waterfalls tumbling down mountain cliffs and the Highland Dam into foaming plunge pools.</summary>
+        /// <summary>Four dramatic Alpine waterfalls tumbling down mountain cliffs into foaming plunge pools.</summary>
         void AlpineWaterfalls(EastlandScape.Part p)
         {
-            // 1. Glacier Falls pouring down the steep western valley wall overlooking Chalet Lake
-            AddCliffWaterfall(p, new Vector2(-1180f, -1380f), new Vector2(-780f, -1480f), 38f, 320f);
-            // 2. Viaduct Gorge Falls cascading down the rocky cliff beside the main railway stone viaduct
-            AddCliffWaterfall(p, new Vector2(1040f, 420f), new Vector2(680f, 350f), 34f, 290f);
-            // 3. High Pass Snowmelt Cascade pouring down the eastern cirque wall into the upper valley
-            AddCliffWaterfall(p, new Vector2(1180f, 2550f), new Vector2(740f, 2520f), 30f, 340f);
-            // 4. Highland Dam Spillway Cascade foaming white water down the northern dam face
-            Vector3 damTop = new Vector3(Eastland.ReservoirX, Eastland.DamTopM - 3f, Eastland.DamZ + Eastland.DamHalfThickM + 2f);
-            Vector3 damFoot = new Vector3(Eastland.ReservoirX, 4f, Eastland.DamZ + Eastland.DamHalfThickM + 48f);
-            AddWaterfallRibbon(p, damTop, damFoot, 54f);
+            // down the steep west wall over the lake
+            AddCliffWaterfall(p, new Vector2(-3150f, 4700f), new Vector2(-2760f, 4660f), 36f, 340f);
+            AddCliffWaterfall(p, new Vector2(-3120f, 3700f), new Vector2(-2780f, 3760f), 30f, 320f);
+            // off the headwall's east side into the high valley
+            AddCliffWaterfall(p, new Vector2(60f, 6350f), new Vector2(-420f, 6400f), 34f, 330f);
+            // and down the rock wall straight behind the city
+            AddCliffWaterfall(p, new Vector2(-5120f, 650f), new Vector2(-4830f, 640f), 40f, 420f);
         }
 
         /// <summary>Traces a waterfall down actual terrain from highPt toward poolPt so it hugs the cliff cleanly.</summary>
@@ -177,36 +171,10 @@ namespace Ooda.Fx
             }
         }
 
-        static void AddWaterfallRibbon(EastlandScape.Part p, Vector3 top, Vector3 bot, float widthM)
-        {
-            Vector3 fwd = new Vector3(bot.x - top.x, 0f, bot.z - top.z).normalized;
-            Vector3 side = new Vector3(-fwd.z, 0f, fwd.x);
-            const int Segs = 8;
-            Vector3 prevL = Vector3.zero, prevR = Vector3.zero, prevCL = Vector3.zero, prevCR = Vector3.zero;
-            for (int k = 0; k <= Segs; k++)
-            {
-                float u = k / (float)Segs;
-                float y = Mathf.Lerp(top.y, bot.y, u * u * 0.65f + u * 0.35f);
-                Vector3 c = new Vector3(Mathf.Lerp(top.x, bot.x, u), y, Mathf.Lerp(top.z, bot.z, u));
-                float hw = widthM * 0.5f * Mathf.Lerp(0.85f, 1.25f, u);
-                Vector3 L = c - side * hw, R = c + side * hw, CL = c - side * (hw * 0.52f), CR = c + side * (hw * 0.52f);
-                if (k > 0)
-                {
-                    Vector3 n = (fwd + Vector3.up * 0.5f).normalized;
-                    p.Quad(prevL, prevR, R, L, n, FallsTurquoise);
-                    Vector3 lift = n * 0.8f;
-                    p.Quad(prevCL + lift, prevCR + lift, CR + lift, CL + lift, n, FallsFoam);
-                }
-                prevL = L; prevR = R; prevCL = CL; prevCR = CR;
-            }
-            for (int m = -2; m <= 2; m++)
-                AddPuffBall(p, bot + side * (m * widthM * 0.22f) + Vector3.up * 6f, widthM * 0.32f, widthM * 0.22f, FallsFoam);
-        }
-
         /// <summary>Vermilion arched bridge over the turquoise Alpine river near Chalet Village, framed by crimson blossom maples (Image 1).</summary>
         void VermilionBridgeAndBlossoms(EastlandScape.Part p)
         {
-            float bx = 18f, bz = -790f;
+            float bx = -1652f, bz = 5110f;
             float gy = GroundY(bx, bz);
             float bankY = Mathf.Max(GroundY(bx - 42f, bz), GroundY(bx + 42f, bz));
             float deckBase = Mathf.Max(gy + 6f, bankY + 1.5f);
@@ -255,11 +223,11 @@ namespace Ooda.Fx
             // 1. Monument Valley flat-topped sandstone buttes (well clear of runways, roads, pyramids, and arena starts)
             (float x, float z, float r, float h)[] buttes =
             {
-                (21250f, -1050f, 210f, 255f),   // West Mitten Butte overlooking northern Red Canyon approach
-                (21540f, -1210f,  72f, 215f),   // Thumb spire beside West Mitten
-                (22550f, -6050f, 185f, 225f),   // South Mesa Sentinel overlooking Desert Strip & Sahara
-                (23850f,  1050f, 165f, 195f),   // North Dune Monolith east of Skyline City
-                (19850f, -3550f, 130f, 168f),   // Red Rock Tower guarding the canyon gateway
+                (22750f, -3250f, 185f, 225f),   // west of the desert's north end, under the mesas
+                (23050f, -3480f,  70f, 190f),   // the thumb beside it
+                (24350f, -3500f, 150f, 175f),   // by the east coast
+                (18750f, -7950f, 130f, 168f),   // the red rock tower at the canyon's gateway
+                (16150f, -9550f, 120f, 150f),   // the arm's tip
             };
             for (int k = 0; k < buttes.Length; k++)
             {
@@ -274,9 +242,9 @@ namespace Ooda.Fx
                 EastlandScape.Tower(p, c, bt.r * 0.75f, bt.r * 0.68f, bt.h * 0.78f, bt.h, 7, MesaRed);
             }
 
-            // 2. Ruined mud-brick desert citadel overlooking the Nile Oasis (Image 4 background!)
+            // 2. Ruined mud-brick desert citadel on the dunes behind Oasis Town (Image 4 background!)
             {
-                float cx = 18550f, cz = -4100f;
+                float cx = 20450f, cz = -9850f;
                 float cy = GroundY(cx, cz);
                 if (cy > 5f)
                 {
@@ -294,14 +262,12 @@ namespace Ooda.Fx
                 }
             }
 
-            // 3. Curved desert date palms framing the Oasis Lake & Oasis River (Image 4!)
+            // 3. Curved desert date palms round Oasis Town and along its shore
+            var oasis = Island.Pads[Island.OasisTown];
             for (int k = 0; k < 120; k++)
             {
-                float u = (float)Eastland.Hash(k * 19 + 5, 193);
-                float tz = Mathf.Lerp(-7150f, -1850f, u);
-                float riverX = (float)Eastland.RiverX(tz);
-                float side = (k % 2 == 0 ? 1f : -1f) * Mathf.Lerp(155f, 440f, (float)Eastland.Hash(k * 29 + 7, 89));
-                float tx = riverX + side;
+                float a = (float)Eastland.Hash(k * 19 + 5, 193) * Mathf.PI * 2f, r = (float)oasis.radiusM + Mathf.Lerp(20f, 620f, (float)Eastland.Hash(k * 29 + 7, 89));
+                float tx = (float)oasis.ax + Mathf.Cos(a) * r, tz = (float)oasis.az + Mathf.Sin(a) * r;
                 float gy = GroundY(tx, tz);
                 if (gy < 3f || gy > 46f) continue;
                 AddDatePalm(p, new Vector3(tx, gy, tz), Mathf.Lerp(0.95f, 1.55f, (float)Eastland.Hash(k * 7, 43)), k);
@@ -310,8 +276,8 @@ namespace Ooda.Fx
             // 4. Stylized Saguaro Cacti scattered across the flat western Red Canyon & desert floor (Image 5!)
             for (int k = 0; k < 140; k++)
             {
-                float tx = Mathf.Lerp(18600f, 25600f, (float)Eastland.Hash(k * 31 + 3, 227));
-                float tz = Mathf.Lerp(-7600f, -200f, (float)Eastland.Hash(k * 13 + 11, 311));
+                float tx = Mathf.Lerp(15600f, 24600f, (float)Eastland.Hash(k * 31 + 3, 227));
+                float tz = Mathf.Lerp(-10000f, -2600f, (float)Eastland.Hash(k * 13 + 11, 311));
                 float gy = GroundY(tx, tz);
                 if (gy < 10f || gy > 135f) continue;
                 // Only place cacti on level desert floor or canyon bottom — never jutting out of a steep cliff wall
@@ -329,10 +295,10 @@ namespace Ooda.Fx
         {
             (float x, float z)[] poles =
             {
-                (2690f, -5100f),   // Alpine Town Airfield
-                (22100f, 4780f),   // City Airport
-                (20520f, -6380f),  // Desert Strip
-                (-12150f, -8120f), // SW Island Strip
+                (-3010f, -9100f),  // Alpine Town Airfield
+                (-4230f, -6490f),   // City Airport
+                (18985f, -9120f),  // Desert Strip
+                (-11690f, -6530f), // SW Island Strip
             };
             foreach (var (x, z) in poles)
             {

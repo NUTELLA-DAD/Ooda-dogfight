@@ -10,9 +10,9 @@ using UnityEngine.InputSystem;
 namespace Ooda.Turn
 {
     /// <summary>
-    /// The Squadron's raid on the Adlerhorst (Turn/Core/Castle.cs): the castle with its red flags on its summit in the
+    /// The Squadron's raid on the Adlerhorst (Turn/Core/Castle.cs): the castle with its red flags on its crag by the
     /// snowy north (Fx/CastleScape, there in every mission as part of the island), and before the raid a map of the north
-    /// on which you pick the run-in track the bombers fly to it: Up the Valley, Over the Glacier or the North Sea Gap. The
+    /// on which you pick the run-in track the bombers fly to it: the Canyon Run, Over the Lagoon or the North Sea Gap. The
     /// map draws each track, the castle, the heavy flak guns (with how far each reaches at the bombers' height on the
     /// picked track) and where the Bf 109s will meet you; the panel gives each track's length, height and guns. Fly this
     /// run-in starts the raid; Restart comes back to the map. The ground guns in the Squadron are heavy flak (88s): their
@@ -142,9 +142,10 @@ namespace Ooda.Turn
 
         // ---------- the map: picking the run-in ----------
 
-        // the view of the north: x east and z north, metres
-        static readonly Vector2 NorthCentre = new Vector2(1150, 2600);
-        const float NorthHalf = 8300f;
+        // the view of the castle's country, the volcano to the canyon and the north sea: x east and z north, metres
+        static readonly Vector2 NorthCentre = new Vector2(14700, 4700);
+        const float NorthHalf = 9000f;
+        Texture2D northRelief;
         Rect northRect;
         Vector2 ToNorth(Vector2 w) => new Vector2(northRect.x + (w.x - NorthCentre.x + NorthHalf) / (2 * NorthHalf) * northRect.width,
                                                   northRect.y + (1 - (w.y - NorthCentre.y + NorthHalf) / (2 * NorthHalf)) * northRect.height);
@@ -194,13 +195,11 @@ namespace Ooda.Turn
 
         void RunInGUI(float sw, float sh)
         {
-            if (relief == null) MakeRelief();
+            if (northRelief == null) northRelief = ReliefOf(NorthCentre, NorthHalf);
             Fill(new Rect(0, 0, sw, sh), new Color(0.06f, 0.07f, 0.08f, 1f));
             float size = Mathf.Min(sh - 40, sw - 420);
             northRect = new Rect(20, 20, size, size);
-            // the relief, cut to the north
-            float u0 = (NorthCentre.x - NorthHalf + IslandHalfM) / (2 * IslandHalfM), v0 = (NorthCentre.y - NorthHalf + IslandHalfM) / (2 * IslandHalfM);
-            GUI.DrawTextureWithTexCoords(northRect, relief, new Rect(u0, v0, 2 * NorthHalf / (2 * IslandHalfM), 2 * NorthHalf / (2 * IslandHalfM)));
+            GUI.DrawTexture(northRect, northRelief);
             GUI.BeginClip(northRect);
             var keep = northRect;
             northRect = new Rect(0, 0, keep.width, keep.height);
@@ -385,7 +384,7 @@ namespace Ooda.Turn
 
         /// <summary>
         /// -castleshots (from the title straight into the Squadron, or with -squadron): castle_1 the run-in map, castle_2
-        /// the map with Over the Glacier picked, castle_3 the castle from the valley side, castle_4 close on the keep and its
+        /// the map with Over the Lagoon picked, castle_3 the castle from the valley side, castle_4 close on the keep and its
         /// flags, castle_5 from above as the bombers see it, castle_6 the raid's first turn from behind you, castle_7 the
         /// heavy flak bursting round the formation, castle_8 an 88 in its pit, castle_9 the bombs on the castle;
         /// BMPs beside the game. Then it quits.

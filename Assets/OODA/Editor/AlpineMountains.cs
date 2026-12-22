@@ -110,14 +110,12 @@ namespace Ooda.EditorTools
         /// <summary>The rocks the views are composed round: model, where (m), how wide (m), how tall for its width (1: as made), its turn.</summary>
         static readonly (LandModel model, float x, float z, float width, float tall, float yaw)[] Staged =
         {
-            // the horn over the main valley, seen from the lake and the farmland
-            (HornA, -1800, 3450, 3000, 1.00f, 20),
+            // the skyline straight behind the city, from its north end to its south
+            (HornA, -5150, 1900, 2600, 0.85f, 20), (RangeA, -5650, -400, 2500, 0.75f, 95), (HornB, -5900, -2700, 2100, 0.75f, 60), (WallA, -5200, 3300, 1500, 0.85f, 80),
             // the walls either side of the lake
-            (CragA, -1950, -1500, 1500, 0.95f, 200), (WallA, -1650, -2900, 1500, 0.75f, 80), (CragB, 1900, -1250, 1400, 0.95f, 30), (WallB, 1650, -2700, 1350, 0.70f, 100),
-            // the Gate: the shoulders the viaduct's tunnels come out of
-            (CragB, -560, 900, 1000, 0.60f, 110), (CragA, 1650, 950, 1000, 0.60f, 250),
-            // the snowy range across the head of the valley and behind the High Pass
-            (RangeA, -900, 7750, 2600, 1.10f, 5), (HornB, 2500, 6900, 2800, 0.95f, 60), (RangeB, -6400, 7000, 2600, 0.95f, 40),
+            (CragA, -3000, 3300, 1300, 0.80f, 200), (CragB, 100, 4700, 1200, 0.75f, 30), (WallB, -3300, 5100, 1300, 0.80f, 100),
+            // the snowy range across the head of the valley, up to the volcano's shoulder
+            (HornB, -2900, 7500, 2700, 0.85f, 60), (RangeB, 1500, 8000, 2600, 0.80f, 5), (HornA, 700, 6300, 2000, 0.85f, 140), (RangeA, -4300, 5700, 2300, 0.85f, 40),
         };
 
         static void PlaceMountains(float[,] h, bool[,] guard, List<Vector3> rail)
@@ -142,7 +140,7 @@ namespace Ooda.EditorTools
             }
             for (int j = 0; j < Res; j++)
                 for (int i = 0; i < Res; i++)
-                    if (Mathf.Max(Mathf.Abs(X(i)), Mathf.Abs(X(j))) > 8000f || Island.MainCoastM(X(i), X(j)) > -900) guard[j, i] = true;
+                    if (Mathf.Max(Mathf.Abs(X(i)), Mathf.Abs(X(j))) > 8600f || Island.MainCoastM(X(i), X(j)) > -500) guard[j, i] = true;
 
             // and none over a town's or an airfield's pad or the slope down to it: the ground there is levelled now, as it
             // will be, so a big model whose middle is further off but whose flank reaches in is sunk under it (or left out)
@@ -159,16 +157,6 @@ namespace Ooda.EditorTools
                         }
             }
 
-            // keep Adlerhorst Castle's eagle's-nest crag (1836, 5312) clear of mountain model skirts so the castle
-            // stays proudly on the highest ground within 300 m
-            {
-                const float cx = 1836f, cz = 5312f, cr = 550f;
-                int ci = Idx(cx), cj = Idx(cz), rc = Mathf.CeilToInt(cr / Cell) + 1;
-                for (int j = Mathf.Max(0, cj - rc); j <= Mathf.Min(Res - 1, cj + rc); j++)
-                    for (int i = Mathf.Max(0, ci - rc); i <= Mathf.Min(Res - 1, ci + rc); i++)
-                        if ((X(i) - cx) * (X(i) - cx) + (X(j) - cz) * (X(j) - cz) < cr * cr) guard[j, i] = true;
-            }
-
             // First the ones the views are staged round, where the design wants them (a copy still sinks to stay out of the
             // valleys); then the rest by kind, wherever there is room.
             var rnd = new System.Random(2026);
@@ -183,11 +171,11 @@ namespace Ooda.EditorTools
             LandModel[] horns = { HornA, HornB, RangeA, RangeB }, ranges = { RangeA, RangeB, RangeB, WallA }, cliffs = { WallA, WallB, CragA, CragB }, crags = { CragA, CragB };
             var kinds = new[]
             {
-                new Kind { models = horns,  name = "great",   want = 11, tries =  9000, lo = 2300, hi = 3700, squat = 0.70f, tall = 1.05f, rise = 200, summit = 4600, maxGround = 9999, minGround = 480, apart = 0.52f, zMin = 1500 },
-                new Kind { models = horns,  name = "maze",    want =  9, tries =  9000, lo = 1500, hi = 2600, squat = 0.70f, tall = 1.10f, rise = 160, summit = 4200, maxGround = 9999, minGround = 480, apart = 0.45f, ring = true },
-                new Kind { models = ranges, name = "pass",    want =  9, tries =  9000, lo = 1200, hi = 2100, squat = 0.65f, tall = 1.00f, rise = 130, summit = 3400, maxGround = 9999, minGround = 380, apart = 0.55f, besidePass = true },
-                new Kind { models = cliffs, name = "cliff",   want = 30, tries = 16000, lo =  800, hi = 1700, squat = 0.55f, tall = 0.95f, rise =  90, summit = 2600, maxGround = 2100, minGround = 230, apart = 0.60f, zMin = -4600, zMax = 7800 },
-                new Kind { models = crags,  name = "outcrop", want = 70, tries = 24000, lo =  170, hi =  520, squat = 0.35f, tall = 0.75f, rise =  25, summit = 1900, maxGround = 1500, minGround =  60, apart = 0.85f, zMin = -7600, zMax = 7000 },
+                new Kind { models = horns,  name = "great",   want = 12, tries =  9000, lo = 1500, hi = 2600, squat = 0.65f, tall = 0.95f, rise = 120, summit = 2700, maxGround = 9999, minGround = 420, apart = 0.45f, zMin = -4500 },
+                new Kind { models = horns,  name = "maze",    want =  9, tries =  9000, lo = 1200, hi = 2200, squat = 0.65f, tall = 1.00f, rise = 100, summit = 2600, maxGround = 9999, minGround = 300, apart = 0.45f, ring = true },
+                new Kind { models = ranges, name = "pass",    want =  7, tries =  9000, lo = 1000, hi = 1800, squat = 0.60f, tall = 0.95f, rise =  90, summit = 2200, maxGround = 9999, minGround = 160, apart = 0.50f, besidePass = true },
+                new Kind { models = cliffs, name = "cliff",   want = 30, tries = 16000, lo =  600, hi = 1400, squat = 0.50f, tall = 0.90f, rise =  60, summit = 1900, maxGround = 1500, minGround = 110, apart = 0.60f, zMin = -5500, zMax = 8400 },
+                new Kind { models = crags,  name = "outcrop", want = 70, tries = 24000, lo =  150, hi =  480, squat = 0.35f, tall = 0.75f, rise =  20, summit = 1500, maxGround = 1200, minGround =  30, apart = 0.85f, zMin = -8400, zMax = 8400 },
             };
             float start = MainLength(NarrowFrom), total = MainLength();
             var maze = PeakMaze;
@@ -198,7 +186,7 @@ namespace Ooda.EditorTools
                 for (int t = 0; t < k.tries && made < k.want; t++)
                 {
                     float w = Rand(rnd, k.lo, k.hi);
-                    var pos = V(Rand(rnd, -7600f, 7600f), Rand(rnd, -7600f, 7600f));
+                    var pos = V(Rand(rnd, -8000f, 4500f), Rand(rnd, -8000f, 8400f));
                     if (k.besidePass)
                     {
                         Vector2 c = AlongMain(Rand(rnd, start, total - 300f), out Vector2 dir);
@@ -211,8 +199,6 @@ namespace Ooda.EditorTools
                         pos = ArenaAt(maze, along) + across * (rnd.Next(2) == 0 ? -1 : 1) * Rand(rnd, 1500f, 2650f);
                     }
                     else if ((k.zMin != 0 && pos.y < k.zMin) || (k.zMax != 0 && pos.y > k.zMax)) continue;
-                    // Keep big Mountain spires back from the eastern foothill taper so peaks descend naturally into Eastland
-                    if (k.name != "outcrop" && pos.x > 6500f + 0.22f * (pos.y - 2500f)) continue;
                     var model = k.models[rnd.Next(k.models.Length)];
                     float s = w / model.size;
                     var p = new Peak
@@ -220,7 +206,7 @@ namespace Ooda.EditorTools
                         model = model, kind = k.name, width = w, yaw = Rand(rnd, 0f, 360f), pos = new Vector3(pos.x, 0, pos.y),
                         scale = new Vector3(s * Rand(rnd, 0.88f, 1.15f) * (rnd.Next(2) == 0 ? -1 : 1), s * Rand(rnd, k.squat, k.tall), s * Rand(rnd, 0.88f, 1.15f)),
                     };
-                    if (Mathf.Abs(p.pos.x) > 7800f || Mathf.Abs(p.pos.z) > 7800f) continue;
+                    if (Mathf.Abs(p.pos.x) > 8300f || Mathf.Abs(p.pos.z) > 8400f) continue;
                     if (guard[Idx(p.pos.z), Idx(p.pos.x)]) { Why("its middle in a valley"); continue; }
                     float minG = k.minGround;
                     if (h[Idx(p.pos.z), Idx(p.pos.x)] < minG) { Why("ground too low"); continue; }
