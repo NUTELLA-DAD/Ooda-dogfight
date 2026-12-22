@@ -62,7 +62,11 @@ void SampleTerrainTriplanar(float3 p, float3 N, float scaleM, out half4 detail, 
 
 half3 ToonLandLightEx(half3 base, float3 positionWS, half3 N, half ao, half specStrength, half roughness)
 {
-    Light sun = GetMainLight(TransformWorldToShadowCoord(positionWS));
+    // the shadow is looked up a little way out from the surface, further out the more the light grazes it and the coarser
+    // the far shadow maps get: a wall the sun only skims was covered in dark scratches
+    float graze = 1.0 - saturate(dot(N, GetMainLight().direction));
+    float lift = _ToonGhibli * graze * clamp(length(GetCameraPositionWS() - positionWS) * 0.006, 0.4, 7.0);
+    Light sun = GetMainLight(TransformWorldToShadowCoord(positionWS + N * lift));
     sun.color = clamp(sun.color, 0, 16);     // a first frame can arrive before the lighting is set up
     half shadow = sun.shadowAttenuation * sun.distanceAttenuation;
     half ndl = dot(N, sun.direction);

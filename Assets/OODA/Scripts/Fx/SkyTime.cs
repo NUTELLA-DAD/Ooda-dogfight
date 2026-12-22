@@ -335,7 +335,10 @@ namespace Ooda.Fx
             Shader.SetGlobalColor("_CloudSkyBotCol", Color.Lerp(p.CloudSkyBot, stormSlateHi, ov * 0.55f));
             Shader.SetGlobalColor("_CloudStormBotCol", Color.Lerp(p.CloudStormBot, p.CloudStormBot * 0.72f, ov));
             Shader.SetGlobalColor("_CloudCirrusCol", p.CloudCirrus);
-            Shader.SetGlobalColor("_CloudRainCol", Color.Lerp(p.CloudRain, p.CloudRain * 0.78f, ov));
+            // (by fair weather a far shower is a pale veil, over-bright here because the rain's own shading darkens it by half: at
+            // the storm's slate it was a dirty smudge hanging in a blue sky)
+            Color showers = Color.Lerp(p.CloudRain, new Color(1.02f, 1.16f, 1.32f), 0.85f * (1f - p.SunsetFactor));
+            Shader.SetGlobalColor("_CloudRainCol", Color.Lerp(showers, p.CloudRain * 0.62f, Mathf.Clamp01(ov * 1.7f)));
             Shader.SetGlobalColor("_LowFogCol", Color.Lerp(p.LowFogColor, stormSlateLow, ov * 0.45f));
             Shader.SetGlobalColor("_LowFogSunCol", Color.Lerp(p.LowFogSunColor, stormSlateLow, ov * 0.45f));
             Shader.SetGlobalVector("_CloudTimeParams", new Vector4(p.SunsetFactor, p.LowFogDensity * w.LowFogMul, 1f, 0f));

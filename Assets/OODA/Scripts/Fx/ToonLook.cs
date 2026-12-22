@@ -156,6 +156,7 @@ namespace Ooda.Fx
             SeaSurface.Apply(SceneManager.GetActiveScene());
             TerrainLook.Apply();
             EnsureVolume();
+            SunShafts.Ensure();
             ApplyQuality();
             Cameras();
         }

@@ -246,13 +246,17 @@ Shader "Ooda/ToonLandModel"
                         roughness = lerp(0.82, 0.26, saturate(wetCoast * 1.15));
                     }
 
+                    // the reds held back to a dry, sun-faded sandstone (they built up through all the steps above to a pure orange)
+                    half redLum = dot(vc, half3(0.35, 0.50, 0.15));
+                    vc = lerp(vc, lerp(vc, redLum * half3(1.36, 0.94, 0.74), 0.55), red * _ToonGhibli * (1 - lavaMask) * max(ground, stone));
+
                     half3 vlit = ToonLandLightEx(vc, p, Nlit, ao, specStrength, roughness);
                     // Luminous warm Monument Valley / Zion red-rock canyon radiosity bounce on shaded slot-canyon walls!
                     if (_ToonGhibli > 0.5 && red > 0.05)
                     {
                         Light sunC = GetMainLight();
                         half inShade = 1.0 - smoothstep(0.02, 0.22, dot(Nlit, sunC.direction));
-                        half3 canyonBounce = vc * half3(0.68, 0.26, 0.18) * (red * inShade * (0.45 + 0.55 * steep) * saturate(dot(sunC.color, 0.36)));
+                        half3 canyonBounce = vc * half3(0.42, 0.25, 0.20) * (red * inShade * (0.45 + 0.55 * steep) * saturate(dot(sunC.color, 0.36)));
                         vlit += canyonBounce;
                     }
                     // Glowing molten lava inside Volcano Isle's caldera stays vividly emissive even in shadow/twilight!

@@ -46,8 +46,8 @@ namespace Ooda.Fx
         readonly List<Object> made = new List<Object>();
 
         // ---- the greens, by kind (round, tall, pine): low and inside, tips and crown, and the second green some stands lean to
-        static readonly Color[] LeafLow = { new Color(0.28f, 0.42f, 0.19f), new Color(0.24f, 0.39f, 0.19f), new Color(0.12f, 0.27f, 0.20f) };
-        static readonly Color[] LeafHigh = { new Color(0.63f, 0.70f, 0.31f), new Color(0.55f, 0.65f, 0.30f), new Color(0.41f, 0.55f, 0.27f) };
+        static readonly Color[] LeafLow = { new Color(0.22f, 0.34f, 0.18f), new Color(0.19f, 0.32f, 0.18f), new Color(0.12f, 0.27f, 0.20f) };
+        static readonly Color[] LeafHigh = { new Color(0.53f, 0.62f, 0.29f), new Color(0.46f, 0.57f, 0.28f), new Color(0.41f, 0.55f, 0.27f) };
         static readonly Color[] LeafAlt = { new Color(0.47f, 0.60f, 0.29f), new Color(0.41f, 0.56f, 0.30f), new Color(0.25f, 0.43f, 0.29f) };
 
         void Dress()

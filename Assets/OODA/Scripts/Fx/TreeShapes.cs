@@ -24,7 +24,8 @@ namespace Ooda.Fx
 
         // ---- the leafy trees' lobes: centre, then half width and half height (m)
         struct Lobe { public Vector3 at; public float wide, tall; public Lobe(float x, float y, float z, float w, float t) { at = new Vector3(x, y, z); wide = w; tall = t; } }
-        static readonly Lobe[] RoundLobes = { new Lobe(0f, 7.6f, 0f, 4.4f, 4.0f), new Lobe(2.9f, 5.8f, 1.2f, 3.0f, 2.6f), new Lobe(-2.7f, 6.1f, -1.3f, 3.1f, 2.7f) };
+        static readonly Lobe[] RoundLobes = { new Lobe(0f, 7.6f, 0f, 4.4f, 4.0f), new Lobe(2.9f, 5.8f, 1.2f, 3.0f, 2.6f), new Lobe(-2.7f, 6.1f, -1.3f, 3.1f, 2.7f),
+                                               new Lobe(0.6f, 5.6f, -3.2f, 2.6f, 2.1f), new Lobe(-1.0f, 9.7f, 1.6f, 2.7f, 2.3f), new Lobe(-0.8f, 5.4f, 3.0f, 2.5f, 2.0f) };
         static readonly Lobe[] TallLobes = { new Lobe(0f, 8.6f, 0f, 2.7f, 6.2f), new Lobe(0.7f, 5.2f, 0.5f, 2.5f, 3.4f) };
 
         sealed class Part
@@ -113,7 +114,7 @@ namespace Ooda.Fx
 
         static void Leafy(Part p, Lobe[] lobes, Weight weight, float tall)
         {
-            int count = weight == Weight.Near ? lobes.Length : weight == Weight.Far ? Mathf.Min(2, lobes.Length) : 1;
+            int count = weight == Weight.Near ? lobes.Length : weight == Weight.Far ? Mathf.Min(3, lobes.Length) : 1;
             // a crown's lights and darks go by the whole tree, not by each lobe: the normals lean toward the crown's own
             Vector3 heart = lobes[0].at;
             for (int k = 0; k < count; k++)

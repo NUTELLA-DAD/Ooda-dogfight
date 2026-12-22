@@ -29,7 +29,7 @@ namespace Ooda.Fx
         static readonly Color32 StackRock = EastlandScape.Stone(EastlandScape.Hex(0x7a7878));
         static readonly Color32 StackMoss = C(0x477d42);
         // the volcano's smoke: lit from below by the lava, dark ash low down, paler as it climbs
-        static readonly Color PlumeGlow = EastlandScape.Hex(0xc8673a), PlumeDark = EastlandScape.Hex(0x36323e), PlumeMid = EastlandScape.Hex(0x55525f), PlumeTop = EastlandScape.Hex(0x807f8c);
+        static readonly Color PlumeGlow = EastlandScape.Hex(0xc8673a), PlumeDark = EastlandScape.Hex(0x36323e), PlumeMid = EastlandScape.Hex(0x716e7a), PlumeTop = EastlandScape.Hex(0xbfc0ca);
 
         /// <summary>Finds the x coordinate where Harbour Town's shore, on its east, meets sea level at a given z.</summary>
         static bool FindHarbourShoreX(float z, out float shoreX)
@@ -230,7 +230,7 @@ namespace Ooda.Fx
         void BuildVolcanoPlume(Material land)
         {
             const float S = 2.4f;                   // the plume's size to the volcano's
-            const int Steps = 13, Round = 18, Rings = 12;
+            const int Steps = 24, Round = 18, Rings = 12;
             Vector3 crater = new Vector3((float)Island.VolcanoX, (float)Island.VolcanoTopM - 120f, (float)Island.VolcanoZ);
             var verts = new System.Collections.Generic.List<Vector3>();
             var colours = new System.Collections.Generic.List<Color32>();
@@ -264,8 +264,9 @@ namespace Ooda.Fx
             {
                 float u = k / (float)(Steps - 1);
                 float lean = Mathf.Pow(u, 1.55f);
-                Vector3 c = crater + new Vector3(lean * 560f + Mathf.Sin(u * 5.2f) * 34f, Mathf.Pow(u, 0.88f) * 520f, lean * 230f + Mathf.Cos(u * 4.4f) * 26f) * S;
-                float r = Mathf.Lerp(70f, 170f, Mathf.Pow(u, 0.72f)) * S * (k == Steps - 1 ? 0.7f : 1f);
+                Vector3 c = crater + new Vector3(lean * 1750f + Mathf.Sin(u * 7.2f) * 40f, Mathf.Pow(u, 0.62f) * 640f, lean * 700f + Mathf.Cos(u * 6.4f) * 40f) * S;
+                // (it swells, then thins to a tail downwind)
+                float r = Mathf.Lerp(70f, 190f, Mathf.Pow(Mathf.Min(1f, u * 1.7f), 0.8f)) * S * Mathf.Lerp(1f, 0.26f, Mathf.InverseLerp(0.55f, 1f, u));
                 Puff(c, r, u, k);
                 for (int j = 0; j < 4; j++)
                 {

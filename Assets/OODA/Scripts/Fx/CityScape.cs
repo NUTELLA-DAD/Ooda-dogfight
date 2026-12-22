@@ -51,8 +51,8 @@ namespace Ooda.Fx
         enum Pal { RoofLight, RoofDark, Asphalt, Pavement, Park, Plaza, Concrete, Tree, Trunk, Bank, Count }
         static readonly Color[] Palette =
         {
-            new Color(0.74f, 0.75f, 0.78f), new Color(0.55f, 0.58f, 0.64f), new Color(0.35f, 0.37f, 0.42f), new Color(0.78f, 0.76f, 0.71f),
-            new Color(0.34f, 0.68f, 0.32f), new Color(0.88f, 0.83f, 0.71f), new Color(0.82f, 0.80f, 0.76f), new Color(0.22f, 0.54f, 0.25f),
+            new Color(0.74f, 0.75f, 0.78f), new Color(0.55f, 0.58f, 0.64f), new Color(0.45f, 0.45f, 0.47f), new Color(0.72f, 0.69f, 0.63f),
+            new Color(0.42f, 0.54f, 0.26f), new Color(0.82f, 0.77f, 0.67f), new Color(0.82f, 0.80f, 0.76f), new Color(0.24f, 0.42f, 0.22f),
             new Color(0.45f, 0.31f, 0.20f), new Color(0.68f, 0.65f, 0.59f),
         };
         static Vector2 PalUv(Pal p) { int i = (int)p; return new Vector2((i % PalW + 0.5f) / PalW, (i / PalW + 0.5f) / PalW); }
@@ -60,10 +60,10 @@ namespace Ooda.Fx
         struct Facade { public Color wall, glass, trim; public bool curtain; public float smooth; }
         static readonly Facade[] Facades =
         {
-            new Facade { wall = new Color(0.56f, 0.72f, 0.78f), glass = new Color(0.16f, 0.44f, 0.60f), trim = new Color(0.76f, 0.84f, 0.88f), curtain = true, smooth = 0.50f },   // deep coastal teal glass
-            new Facade { wall = new Color(0.54f, 0.62f, 0.76f), glass = new Color(0.16f, 0.30f, 0.58f), trim = new Color(0.72f, 0.78f, 0.88f), curtain = true, smooth = 0.50f },   // steel cobalt sky glass
-            new Facade { wall = new Color(0.92f, 0.82f, 0.63f), glass = new Color(0.22f, 0.36f, 0.52f), trim = new Color(0.97f, 0.93f, 0.82f), curtain = false, smooth = 0.15f },  // warm sunlit cream limestone
-            new Facade { wall = new Color(0.82f, 0.42f, 0.30f), glass = new Color(0.22f, 0.32f, 0.44f), trim = new Color(0.93f, 0.84f, 0.72f), curtain = false, smooth = 0.12f },  // vibrant terracotta brick
+            new Facade { wall = new Color(0.62f, 0.71f, 0.75f), glass = new Color(0.22f, 0.44f, 0.56f), trim = new Color(0.76f, 0.84f, 0.88f), curtain = true, smooth = 0.50f },   // deep coastal teal glass
+            new Facade { wall = new Color(0.62f, 0.67f, 0.74f), glass = new Color(0.22f, 0.34f, 0.52f), trim = new Color(0.72f, 0.78f, 0.88f), curtain = true, smooth = 0.50f },   // steel cobalt sky glass
+            new Facade { wall = new Color(0.84f, 0.77f, 0.66f), glass = new Color(0.22f, 0.36f, 0.52f), trim = new Color(0.97f, 0.93f, 0.82f), curtain = false, smooth = 0.15f },  // warm sunlit cream limestone
+            new Facade { wall = new Color(0.70f, 0.46f, 0.37f), glass = new Color(0.22f, 0.32f, 0.44f), trim = new Color(0.93f, 0.84f, 0.72f), curtain = false, smooth = 0.12f },  // vibrant terracotta brick
             new Facade { wall = new Color(0.68f, 0.66f, 0.62f), glass = new Color(0.24f, 0.34f, 0.48f), trim = new Color(0.84f, 0.82f, 0.78f), curtain = false, smooth = 0.15f },  // warm travertine stone
         };
         static int FlatSub => Facades.Length;
@@ -287,7 +287,18 @@ namespace Ooda.Fx
                     cellOn[j * gx + i] = City.InPeninsula(cx, cz) && Mathf.Abs(cx - City.CentreX) >= City.RiverHalfM;
                 }
             bool On(int i, int j) => i >= 0 && j >= 0 && i < gx && j < gz && cellOn[j * gx + i];
-            var uAsphalt = PalUv(Pal.Asphalt);
+            // a tile is a street only near a block; the rest of the peninsula is a green belt, planted, so the city ends in
+            // parkland that runs on into the fields and not in a grey staircase of tarmac
+            const float StreetReachM = 34f;
+            var streetOn = new bool[gx * gz];
+            foreach (var pad in city.pads)
+            {
+                int i0 = Mathf.Max(0, Mathf.FloorToInt((pad.x0 - StreetReachM - minX) / Tile)), i1 = Mathf.Min(gx - 1, Mathf.FloorToInt((pad.x1 + StreetReachM - minX) / Tile));
+                int j0 = Mathf.Max(0, Mathf.FloorToInt((pad.z0 - StreetReachM - minZ) / Tile)), j1 = Mathf.Min(gz - 1, Mathf.FloorToInt((pad.z1 + StreetReachM - minZ) / Tile));
+                for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) streetOn[j * gx + i] = true;
+            }
+            Vector2 uStreet = PalUv(Pal.Asphalt), uBelt = PalUv(Pal.Park);
+            var beltRng = new Lcg(7207);
             var uBank = PalUv(Pal.Bank);
             void Skirt(Vector3 a, Vector3 b, Vector3 normal)
             {
@@ -305,6 +316,11 @@ namespace Ooda.Fx
                     if (x0 < riverE && x1 > riverE) x0 = riverE;
                     if (x1 - x0 < 0.5f) continue;
                     int c = Chunk((x0 + x1) / 2, (z0 + z1) / 2);
+                    bool street = streetOn[j * gx + i];
+                    var uAsphalt = street ? uStreet : uBelt;
+                    if (!street)
+                        for (int t = 0; t < 5; t++)
+                            Tree(near[c], new Vector3(Mathf.Lerp(x0 + 6, x1 - 6, (float)beltRng.Next()), City.StreetM, Mathf.Lerp(z0 + 6, z1 - 6, (float)beltRng.Next())), 11 + 8 * (float)beltRng.Next(), (float)beltRng.Next() * Mathf.PI);
                     foreach (var p in new[] { near[c], far[c] })
                         p.Quad(FlatSub, new Vector3(x0, City.StreetM, z0), new Vector3(x0, City.StreetM, z1), new Vector3(x1, City.StreetM, z1), new Vector3(x1, City.StreetM, z0), Vector3.up, uAsphalt, uAsphalt, uAsphalt, uAsphalt);
                     // Seawall & river-bank skirts wherever a city deck tile borders water or curved park shoreline
