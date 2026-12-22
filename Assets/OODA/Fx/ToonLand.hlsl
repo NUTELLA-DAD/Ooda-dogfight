@@ -65,7 +65,7 @@ half3 ToonLandLightEx(half3 base, float3 positionWS, half3 N, half ao, half spec
     // the shadow is looked up a little way out from the surface, further out the more the light grazes it and the coarser
     // the far shadow maps get: a wall the sun only skims was covered in dark scratches
     float graze = 1.0 - saturate(dot(N, GetMainLight().direction));
-    float lift = _ToonGhibli * graze * clamp(length(GetCameraPositionWS() - positionWS) * 0.006, 0.4, 7.0);
+    float lift = _ToonGhibli * (0.35 + 0.65 * graze) * clamp(length(GetCameraPositionWS() - positionWS) * 0.012, 1.5, 9.0);
     Light sun = GetMainLight(TransformWorldToShadowCoord(positionWS + N * lift));
     sun.color = clamp(sun.color, 0, 16);     // a first frame can arrive before the lighting is set up
     half shadow = sun.shadowAttenuation * sun.distanceAttenuation;
@@ -99,7 +99,7 @@ half3 ToonLandLightEx(half3 base, float3 positionWS, half3 N, half ao, half spec
     half3 skyRef = max(sh, half3(0.40, 0.51, 0.72) * max(sunLuma, 0.35)) * max(_Ambient, 0.72);
     half3 shadeTint = lerp(half3(0.60, 0.67, 0.86), half3(0.74, 0.83, 0.97), skyUp * 0.58);
     // (light enough that a shaded cliff is a soft blue-grey, as in the concept art, and not navy)
-    half3 minCobalt = half3(0.54, 0.585, 0.68) * max(sunLuma, 0.16);
+    half3 minCobalt = half3(0.60, 0.645, 0.735) * max(sunLuma, 0.16);
     half3 shadowLight = max(skyRef * shadeTint, minCobalt) * lerp(0.76, 1.0, ao);
 
     // Balanced warm storybook sunlight (preserves saturated apricot desert sand and lush spring-emerald meadows without neon clipping)

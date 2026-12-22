@@ -266,7 +266,7 @@ namespace Ooda.Fx
                 float lean = Mathf.Pow(u, 1.55f);
                 Vector3 c = crater + new Vector3(lean * 1750f + Mathf.Sin(u * 7.2f) * 40f, Mathf.Pow(u, 0.62f) * 640f, lean * 700f + Mathf.Cos(u * 6.4f) * 40f) * S;
                 // (it swells, then thins to a tail downwind)
-                float r = Mathf.Lerp(70f, 190f, Mathf.Pow(Mathf.Min(1f, u * 1.7f), 0.8f)) * S * Mathf.Lerp(1f, 0.26f, Mathf.InverseLerp(0.55f, 1f, u));
+                float r = Mathf.Lerp(70f, 190f, Mathf.Pow(Mathf.Min(1f, u * 1.7f), 0.8f)) * S * Mathf.Lerp(1f, 0.42f, Mathf.InverseLerp(0.6f, 1f, u));
                 Puff(c, r, u, k);
                 for (int j = 0; j < 4; j++)
                 {

@@ -144,7 +144,7 @@ namespace Ooda.Fx
             {
                 float u = k / (float)Segs;
                 Vector2 q = Vector2.Lerp(highPt, poolPt, u);
-                float hw = widthM * 0.5f * Mathf.Lerp(0.68f, 1.25f, u);
+                float hw = widthM * 0.5f * Mathf.Lerp(0.55f, 1.9f, u);
                 float gy = Mathf.Max(GroundY(q.x, q.y), Mathf.Max(GroundY(q.x - side.x * hw, q.y - side.y * hw), GroundY(q.x + side.x * hw, q.y + side.y * hw)));
                 float y = Mathf.Max(gy + 6.5f, Mathf.Lerp(yTop, yBot + 2f, Mathf.Pow(u, 0.92f)));
                 Vector3 c = new Vector3(q.x, y, q.y);

@@ -18,7 +18,7 @@ Shader "Ooda/SunShafts"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
-            static const int Taps = 20;
+            static const int Taps = 14;
             static const float Reach = 0.85;        // how far of the way to the sun a pixel looks
             float4 _ToonSunDir;
             half4 _SunShaftColor;                   // rgb: the light, a: how strong (set by SunShafts.cs)

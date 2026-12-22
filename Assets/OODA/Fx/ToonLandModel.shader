@@ -159,11 +159,14 @@ Shader "Ooda/ToonLandModel"
                         vc = lerp(vc, navajo, redCliff * 0.92);
                         // the mesas' tops and the canyon's floor: dusty rose and buff in drifts, with sage scrub in patches
                         half redFloor = red * ground * (1.0 - steep) * (1.0 - lavaMask);
+                        if (redFloor > 0.01)
+                        {
                         float drift = LandNoise2(p.xz / 330.0) * 0.6 + LandNoise2(p.xz / 74.0 + 4.0) * 0.4;
                         half3 dust = lerp(half3(0.70, 0.42, 0.29), half3(0.86, 0.66, 0.47), smoothstep(0.34, 0.66, drift));
                         float scrub = smoothstep(0.60, 0.70, LandNoise(p.xz / 9.0)) * smoothstep(0.46, 0.66, LandNoise2(p.xz / 210.0 + 9.0));
                         dust = lerp(dust, half3(0.46, 0.48, 0.30), scrub * 0.75 * (1.0 - smoothstep(3.0, 9.0, metresPx)));
                         vc = lerp(vc, dust, redFloor * 0.82);
+                        }
                     }
                     else
                     {
@@ -180,7 +183,7 @@ Shader "Ooda/ToonLandModel"
                     }
 
                     // Organic meadow, scrub, rock, and desert ground variation
-                    half3 painted = PaintGround(vc, p, green * ground, 0, rock * ground, 0, sand * ground);
+                    half3 painted = PaintGround(vc, p, green * ground, 0, rock * ground, 0, sand * ground * (1 - 0.8 * red * _ToonGhibli));
                     if (_ToonGhibli > 0.5)
                     {
                         vc = lerp(vc, painted, saturate(ground * 0.88));
@@ -192,7 +195,7 @@ Shader "Ooda/ToonLandModel"
                         // Storybook golden-apricot desert dunes (Images 4 & 5) with warm ochre wind ripples & wet tidal coast
                         half wetCoast = (1.0 - smoothstep(0.4, 2.4, p.y)) * smoothstep(-1.5, 0.1, p.y) * ground * (1.0 - steep);
                         vc = lerp(vc, vc * half3(0.66, 0.58, 0.48), wetCoast * 0.80);
-                        vc = lerp(vc, vc * half3(0.84, 0.68, 0.48), sand * (1 - red) * ground * 0.58);
+                        vc = lerp(vc, vc * half3(0.92, 0.84, 0.70), sand * (1 - red) * ground * 0.58);
                         vc *= lerp(1.0, lerp(0.92, 1.07, smoothstep(0.35, 0.65, det.a)), sand * ground * 0.60);
 
                         // Clean masonry courses on pyramids, obelisks, castles and dam
@@ -248,7 +251,11 @@ Shader "Ooda/ToonLandModel"
 
                     // the reds held back to a dry, sun-faded sandstone (they built up through all the steps above to a pure orange)
                     half redLum = dot(vc, half3(0.35, 0.50, 0.15));
-                    vc = lerp(vc, lerp(vc, redLum * half3(1.36, 0.94, 0.74), 0.55), red * _ToonGhibli * (1 - lavaMask) * max(ground, stone));
+                    vc = lerp(vc, lerp(vc, redLum * half3(1.32, 0.95, 0.77), 0.68), red * _ToonGhibli * (1 - lavaMask) * max(ground, stone));
+
+                    // and the dry hills' mustard and the dunes' orange held to straw and pale gold
+                    half dryLum = dot(vc, half3(0.35, 0.50, 0.15));
+                    vc = lerp(vc, dryLum * half3(1.17, 1.00, 0.68), 0.45 * sand * ground * (1 - red) * _ToonGhibli);
 
                     half3 vlit = ToonLandLightEx(vc, p, Nlit, ao, specStrength, roughness);
                     // Luminous warm Monument Valley / Zion red-rock canyon radiosity bounce on shaded slot-canyon walls!

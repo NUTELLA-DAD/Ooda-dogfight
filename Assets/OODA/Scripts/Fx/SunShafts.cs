@@ -13,7 +13,7 @@ namespace Ooda.Fx
     {
         // ---- the numbers
         /// <summary>How strong the light is with the sun in the middle of the picture (0 to 1).</summary>
-        const float Strength = 0.42f;
+        const float Strength = 0.58f;
         /// <summary>The cosine of the angle between the view and the sun where it starts, and where it is full.</summary>
         const float StartsAt = 0.35f, FullAt = 0.85f;
         /// <summary>After the clouds and their veil, before the tracers and the lines.</summary>
