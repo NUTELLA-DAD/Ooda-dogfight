@@ -95,13 +95,16 @@ namespace Ooda.Fx
         /// <summary>Alpha 100: the ground itself, which the shader enriches with triplanar micro-normals &amp; detail.</summary>
         static Color32 Land(Color c) { var k = (Color32)c; k.a = 100; return k; }
 
-        static readonly double[] share = new double[Horseshoe.Kinds];
+        // one per thread: the ground's colours are worked out on many threads at once (Build), and a shared array let one
+        // thread's shares overwrite another's half-way through, which speckled the land black, white and orange
+        [System.ThreadStatic] static double[] shareOfThread;
 
         /// <summary>The ground's colour at a point: every kind of country's own colour, mixed by its share there
         /// (Horseshoe.BiomesAt), then bare rock where it is steep, snow on the high ground, the volcano's basalt, and sand at
         /// the water's edge. One mix everywhere, so nothing changes along a line.</summary>
         static Color32 GroundColour(double x, double z, float h, Vector3 n)
         {
+            var share = shareOfThread ??= new double[Horseshoe.Kinds];
             Horseshoe.BiomesAt(x, z, share);
             float macro = (float)Eastland.Noise(x / 620 + 1.3, z / 620 + 5.7);
             float patch = (float)Eastland.Noise(x / 140 + 0.5, z / 140 + 9.1), detail = (float)Eastland.Noise(x / 68 + 4.1, z / 68 + 7.9);
