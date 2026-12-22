@@ -276,6 +276,8 @@ Shader "Ooda/ToonWater"
 
             // ---------- Main Fragment Shader ----------
 
+            half4 _ToonSkyEdge;     // the sky where it meets the sea (Scripts/Fx/SkyTime.cs)
+
             half4 frag(Varyings i) : SV_Target
             {
                 float3 p = i.positionWS;
@@ -672,7 +674,7 @@ Shader "Ooda/ToonWater"
                     // Alpine Lakes: delicate lacy shore lapping (no cartoon white ring).
                     float lapWave = 0.5 + 0.5 * sin(t * 0.95 + foamMacro * 6.2831853);
                     float shoreW = _FoamWidth * (0.40 + 0.35 * foamLace + 0.16 * lapWave);
-                    float lakeLap = (1.0 - smoothstep(shoreW * 0.35, shoreW, depth)) * smoothstep(0.30, 0.72, foamLace + 0.10) * 0.72;
+                    float lakeLap = (1.0 - smoothstep(shoreW * 0.35, shoreW, depth)) * smoothstep(0.30, 0.72, foamLace + 0.10) * 0.40;
 
                     // Alpine River: seamless flow-advected frothy rapids & gentle bank foam (zero chevron seams!).
                     half rapids = 0;
@@ -704,7 +706,10 @@ Shader "Ooda/ToonWater"
                 }
 
                 if (AnyIsNaN(col) || AnyIsInf(col)) col = midCol;
-                return half4(MixFog(ToonAtmosphere(col, p, 1.0), i.fog), alpha);
+                col = ToonAtmosphere(col, p, 1.0);
+                // out at the edge of the world the sea is the sky's own colour, so there is no ruled line where it ends
+                if (isSea && _ToonGhibli > 0.5) col = lerp(col, _ToonSkyEdge.rgb, smoothstep(9000.0, 38000.0, viewDist) * 0.92);
+                return half4(MixFog(col, i.fog), alpha);
             }
             ENDHLSL
         }

@@ -76,7 +76,7 @@ namespace Ooda.Fx
                 AtmoColor = Hex("#8cbfe4"), AtmoSunColor = Hex("#ffdba8"), AtmoSunPower = 4.2f,
                 CloudSun = Hex("#fffef7"), CloudRim = Hex("#fff9ee"), CloudMid = Hex("#d6e4f5"),
                 CloudSkyTop = Hex("#c7e0fc"), CloudSkyBot = Hex("#abc4e3"), CloudStormBot = Hex("#7d94b5"),
-                CloudCirrus = Hex("#e0eaf5"), CloudRain = Hex("#5e6f87"),
+                CloudCirrus = Hex("#e0eaf5"), CloudRain = Hex("#93a8bf"),
                 LowFogColor = Hex("#b4d6ee"), LowFogSunColor = Hex("#fff2d6"),
                 CloudInside = new Color(0.90f, 0.91f, 0.96f),
                 WaterShallow = Hex("#62d6cb"), WaterMid = Hex("#1b84a2"), WaterDeep = Hex("#0d3f70"),
@@ -321,7 +321,10 @@ namespace Ooda.Fx
                 warm.a = p.AtmoSunPower;
                 Shader.SetGlobalColor("_ToonAtmoSunColor", warm);
             }
-            if (RenderSettings.fog) RenderSettings.fogColor = horizon;
+            // (the far sea and hills fade to what the sky's edge really shows, which is its horizon with some of the pale belt over it)
+            Color skyEdge = Color.Lerp(horizon, Color.Lerp(p.HorizonBand, stormSlateLow, ov * 0.45f), p.HorizonBandStrength * (1f - ov * 0.45f) * 0.6f);
+            if (RenderSettings.fog) RenderSettings.fogColor = skyEdge;
+            Shader.SetGlobalColor("_ToonSkyEdge", skyEdge);
 
             // 4. Global volumetric cloud, rain, cirrus, and low-fog shader palettes (Unity auto-converts SetGlobalColor to Linear).
             Shader.SetGlobalVector("_ToonSunDir", toSun);

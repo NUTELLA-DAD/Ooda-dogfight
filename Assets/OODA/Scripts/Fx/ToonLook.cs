@@ -189,12 +189,12 @@ namespace Ooda.Fx
 
             adjust = p.Add<ColorAdjustments>(false);
             adjust.postExposure.Override(0.07f);
-            adjust.contrast.Override(5f);
+            adjust.contrast.Override(3f);
             adjust.saturation.Override(3f);
 
             // warm golden afternoon sun, deep cobalt-indigo painted shadows: Studio Ghibli colour-temperature harmony
             smh = p.Add<ShadowsMidtonesHighlights>(false);
-            smh.shadows.Override(new Vector4(0.90f, 0.96f, 1.14f, -0.01f));
+            smh.shadows.Override(new Vector4(0.96f, 0.99f, 1.07f, 0.005f));
             smh.midtones.Override(new Vector4(1.015f, 1.005f, 0.985f, 0f));
             smh.highlights.Override(new Vector4(1.045f, 1.01f, 0.95f, 0.015f));
 

@@ -74,7 +74,7 @@ namespace Ooda.EditorTools
             Shot(cam, rt, dir, "s_city_balloons", new Vector3(-1700, 620, 2900), new Vector3(-1700, 330, -1200));
 
             Shot(cam, rt, dir, "t_low_meadow", new Vector3(-5600, 62, -8900), new Vector3(-4300, 60, -6500));
-            Shot(cam, rt, dir, "t2_valley_into_the_sun", new Vector3(-2500, 420, 6900), new Vector3(-1500, 180, 4500));
+            Shot(cam, rt, dir, "t2_valley_into_the_sun", new Vector3(-1800, 430, 6700), new Vector3(-1350, 130, 2500));
             Shot(cam, rt, dir, "t3_ridges_far", new Vector3(-7200, 1500, 6800), new Vector3(6000, 1100, 7600));
 
             cam.targetTexture = null;

@@ -146,10 +146,10 @@ Shader "Ooda/ToonLandModel"
                         float bandBroad = LandNoise2(float2(sy / 92.0, 1.7));
                         float bandMid   = sin(sy * 0.095 + bandBroad * 2.8) * 0.5 + 0.5;
                         float bandThin  = pow(saturate(sin(sy * 0.25 + bandBroad * 4.4) * 0.5 + 0.5), 2.2);
-                        half3 strataDark = half3(0.46, 0.14, 0.12);
-                        half3 strataRed  = half3(0.86, 0.30, 0.12);
-                        half3 strataGold = half3(0.98, 0.54, 0.18);
-                        half3 strataBuff = half3(0.99, 0.78, 0.42);
+                        half3 strataDark = half3(0.50, 0.24, 0.20);
+                        half3 strataRed  = half3(0.77, 0.38, 0.23);
+                        half3 strataGold = half3(0.87, 0.57, 0.34);
+                        half3 strataBuff = half3(0.92, 0.77, 0.56);
                         // Crisp cel step transitions between mesa bands
                         half3 navajo = lerp(strataDark, strataRed, smoothstep(0.32, 0.44, bandBroad));
                         navajo = lerp(navajo, strataGold, smoothstep(0.54, 0.66, bandMid) * 0.72);
@@ -157,6 +157,13 @@ Shader "Ooda/ToonLandModel"
                         navajo *= lerp(0.86, 1.10, smoothstep(0.28, 0.72, det.r));
                         half redCliff = red * saturate(steep * 1.15 + stone * 0.75) * max(ground, stone) * (1.0 - lavaMask);
                         vc = lerp(vc, navajo, redCliff * 0.92);
+                        // the mesas' tops and the canyon's floor: dusty rose and buff in drifts, with sage scrub in patches
+                        half redFloor = red * ground * (1.0 - steep) * (1.0 - lavaMask);
+                        float drift = LandNoise2(p.xz / 330.0) * 0.6 + LandNoise2(p.xz / 74.0 + 4.0) * 0.4;
+                        half3 dust = lerp(half3(0.70, 0.42, 0.29), half3(0.86, 0.66, 0.47), smoothstep(0.34, 0.66, drift));
+                        float scrub = smoothstep(0.60, 0.70, LandNoise(p.xz / 9.0)) * smoothstep(0.46, 0.66, LandNoise2(p.xz / 210.0 + 9.0));
+                        dust = lerp(dust, half3(0.46, 0.48, 0.30), scrub * 0.75 * (1.0 - smoothstep(3.0, 9.0, metresPx)));
+                        vc = lerp(vc, dust, redFloor * 0.82);
                     }
                     else
                     {
