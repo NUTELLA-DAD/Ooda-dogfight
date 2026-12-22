@@ -113,6 +113,15 @@ Shader "Ooda/VolcanoSmoke"
                 return Remap01(shape, 1.0 - thick) * saturate(thick * 1.45);
             }
 
+            // The fine noise eating into the billows' edges.
+            float Erode(float d, float3 p, float thick, float high)
+            {
+                float3 n = SAMPLE_TEXTURE3D_LOD(_CloudDetailTex, sampler_CloudDetailTex, p / _DetailScale - float3(0.0, high * 0.20, 0.0), 0).rgb;
+                float w = n.r * 0.625 + n.g * 0.25 + n.b * 0.125;
+                w = lerp(w, 1.0 - w, smoothstep(0.14, 0.60, high));
+                return Remap01(d, w * _DetailStrength * (1.0 - thick * 0.30));
+            }
+
             float4 Field(float3 p)
             {
                 float3 uvw = (p - _SmokeMin.xyz) / _SmokeSize.xyz;
@@ -126,13 +135,7 @@ Shader "Ooda/VolcanoSmoke"
                 float3 q = p - _SmokeRise.xyz * _ToonTime;
                 float d = Carve(q, f.r);
                 if (d <= 0.003) return 0.0;
-                if (fine)
-                {
-                    float3 n = SAMPLE_TEXTURE3D_LOD(_CloudDetailTex, sampler_CloudDetailTex, q / _DetailScale, 0).rgb;
-                    float w = n.r * 0.625 + n.g * 0.25 + n.b * 0.125;
-                    w = lerp(w, 1.0 - w, smoothstep(0.14, 0.60, f.a));
-                    d = Remap01(d, w * _DetailStrength * (1.0 - f.r * 0.30));
-                }
+                if (fine) d = Erode(d, q, f.r, f.a);
                 return pow(saturate(d), 0.84) * _DensityScale;
             }
 
@@ -175,7 +178,7 @@ Shader "Ooda/VolcanoSmoke"
                 float2 hit = HitBox(ro - drift, rd, _CloudShadowMin.xyz, _CloudShadowSize.xyz);
                 float t0 = max(hit.x, 0.0), t1 = min(hit.y, tSmoke);
                 if (t1 <= t0) return 1.0;
-                const int Steps = 64;   // (fewer show as dots along the edge of a cloud)
+                const int Steps = 88;   // (fewer show as dots along the edge of a cloud)
                 float dt = (t1 - t0) / Steps, tau = 0.0;
                 for (int k = 0; k < Steps && tau < 5.0; k++)
                 {
@@ -186,7 +189,12 @@ Shader "Ooda/VolcanoSmoke"
                     f.r *= smoothstep(0.0, 0.04, min(edge.x, edge.y));
                     if (f.r <= 0.004) continue;
                     float mist = smoothstep(0.35, 0.56, f.g) * (1.0 - smoothstep(0.60, 0.88, f.g));
-                    tau += Carve(p - drift * 1.15, f.r) * 0.022 * lerp(0.8, 0.2, mist) * dt;
+                    // (eaten by the fine noise too, as the clouds are: without it they hide more smoke than they cover, and leave a blue rim)
+                    float3 q = p - drift * 1.15;
+                    float d = Carve(q, f.r);
+                    if (d <= 0.003) continue;
+                    d = pow(Erode(d, q, f.r, f.a), 0.84);
+                    tau += d * 0.022 * lerp(0.8, 0.2, mist) * dt;
                 }
                 return exp(-tau);
             }
