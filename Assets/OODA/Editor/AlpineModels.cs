@@ -28,12 +28,14 @@ namespace Ooda.EditorTools
             var ti = (TextureImporter)AssetImporter.GetAtPath(m.Tex);
             int max = m.byHeight ? 2048 : 4096;
             if (ti != null && ti.maxTextureSize != max) { ti.maxTextureSize = max; ti.SaveAndReimport(); }
-            m.mat = TestWorldBuilder.Mat(m.name, Color.white, 0.12f);
-            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(m.Tex);
+            m.mat = TestWorldBuilder.Mat(m.matName ?? m.name, Color.white, 0.12f);
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(m.Tex);     // none for the chiselled rocks: the shader paints them whole
             m.mat.SetTexture("_BaseMap", tex);
             m.mat.SetTexture("_MainTex", tex);
-            // the mountain and the grass hill take their colour from their shape, in the toon look (ToonWorld)
-            if (m == MountainModel || m == FoothillModel) ToonWorld.LandModelMaterial(m.mat, m == MountainModel);
+            // the mountains and the grass hill take their colour from their shape, in the toon look (ToonWorld)
+            bool rock = m == MountainModel || RockModels.Contains(m);
+            if (rock || m == FoothillModel) ToonWorld.LandModelMaterial(m.mat, rock);
+            if (tex == null) m.mat.SetFloat("_TexSnow", 0f);                // with no picture there is no painted snow to read
             if (m == ChaletModel) ToonWorld.Building(m.mat);
             if (!heights) return;
             m.hf = ModelHeights(m.near, m.fit, m.centre);

@@ -832,7 +832,7 @@ namespace Ooda.UI
                     {
                         float g = (float)east.GroundM(wx, wz);
                         hgt[i] = g;
-                        bool damRiver = wz > Eastland.DamRiverFromZ && Mathf.Abs(wx - (float)Eastland.DamRiverX(wz)) < Eastland.DamRiverHalfM + 30f;
+                        bool damRiver = wz > Eastland.DamRiverFromZ && wx < City.CentreX && Eastland.DamRiverDistance(wx, wz, out _) < Eastland.DamRiverHalfM + 30f;
                         if (g < 1.5f) { if (g > -20f && g < -4f && (Eastland.ValleyWeight(wx, wz) > 0.5f || damRiver)) kind[i] = 5; continue; }   // the rivers and the oasis
                         kind[i] = (byte)(east.MonumentM(wx, wz) > g + 0.5f ? 6 : 1);
                         if (g <= Eastland.ReservoirLevelM + 0.5f && Eastland.ReservoirR(wx, wz) < 1.05 && wz < Eastland.DamZ) kind[i] = 2;   // the reservoir

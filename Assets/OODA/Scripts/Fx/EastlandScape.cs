@@ -82,7 +82,7 @@ namespace Ooda.Fx
         static readonly Color[] Crops = { Hex(0x69aa3b), Hex(0x82b846), Hex(0xb4b84c), Hex(0x5ba03e), Hex(0xc4b152) };
         static readonly Color Limestone = Hex(0xe8d3a2), StepStone = Hex(0xd9bc84), Gold = Hex(0xf2ba38);
         static readonly Color Granite = Hex(0xb87362), PaleObelisk = Hex(0xdcc89a);
-        static readonly Color Scrub = Hex(0x9aa452), DrySteppe = Hex(0xbaa85c);
+        static readonly Color Savanna = Hex(0xc4b34e), Scrub = Hex(0xb0a652), DrySteppe = Hex(0xbaa85c);
         static readonly Color Woods = Hex(0x2c7238), WoodsDark = Hex(0x1f5a2d), FoothillCrag = Hex(0x8e8d94);
         static readonly Color RedRock = Hex(0xd65f36), RedRockPale = Hex(0xe8995a), RedRockDark = Hex(0x993e22), RedTalus = Hex(0xb85a38);
         static readonly Color Basalt = Hex(0x494452), Ash = Hex(0x746b6a), SulfurRim = Hex(0xb8933c), Lava = Hex(0xff841c), IsleGrass = Hex(0x489c42);
@@ -171,13 +171,18 @@ namespace Ooda.Fx
 
             Color c;
             if (dw < 0.28f)
-                c = Color.Lerp(meadow, Scrub, Mathf.SmoothStep(0, 1, dw / 0.28f));
+                c = dw < 0.14f ? Color.Lerp(meadow, Savanna, Mathf.SmoothStep(0, 1, dw / 0.14f))      // the grass turns gold first,
+                               : Color.Lerp(Savanna, Scrub, Mathf.SmoothStep(0, 1, (dw - 0.14f) / 0.14f));   // then thins to scrub
             else if (dw < 0.55f)
                 c = Color.Lerp(Scrub, Color.Lerp(DrySteppe, Badlands, macro), Mathf.SmoothStep(0, 1, (dw - 0.28f) / 0.27f));
             else if (dw < 0.78f)
                 c = Color.Lerp(Color.Lerp(DrySteppe, Badlands, macro), Color.Lerp(Badlands, sand, 0.55f), Mathf.SmoothStep(0, 1, (dw - 0.55f) / 0.23f));
             else
                 c = Color.Lerp(Color.Lerp(Badlands, sand, 0.55f), sand, Mathf.SmoothStep(0, 1, (dw - 0.78f) / 0.22f));
+
+            // the sand reddens toward the mesas, so Red Canyon has no hard edge
+            float redSoil = (float)Eastland.RedSoilWeight(x, z) * dw;
+            if (redSoil > 0.01f) c = Color.Lerp(c, Color.Lerp(RedTalus, RedRockPale, patch), redSoil * 0.72f);
 
             if (v > 0.05f && h > 0.8f && h < 18f)
             {

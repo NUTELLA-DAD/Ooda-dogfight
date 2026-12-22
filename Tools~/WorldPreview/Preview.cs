@@ -142,6 +142,8 @@ namespace Ooda.EditorTools
                 foreach (var r in Island.Roads)
                 {
                     float low = float.MaxValue, steep = 0, roadLen = 0; Vector2 lowAt = default, steepAt = default;
+                    int ri = Array.IndexOf(Island.Roads, r);
+                    float Deck(Vector2 q) { float g = G(q.x, q.y); return g > 2 ? g : Mathf.Max(g, (float)Island.RoadLevelM(ri, q.x, q.y)); }   // a river is bridged
                     double[] rl = Island.RoadLine(r, 400);
                     for (int k = 0; k + 2 < rl.Length; k += 2)
                     {
@@ -150,7 +152,7 @@ namespace Ooda.EditorTools
                         for (int q = 0; q < n; q++)
                         {
                             Vector2 p0 = Vector2.Lerp(a, b, q / (float)n), p1 = Vector2.Lerp(a, b, (q + 1) / (float)n);
-                            float g0 = G(p0.x, p0.y), g1 = G(p1.x, p1.y);
+                            float g0 = Deck(p0), g1 = Deck(p1);
                             if (g0 < low) { low = g0; lowAt = p0; }
                             float gr = Math.Abs(g1 - g0) / Vector2.Distance(p0, p1); if (gr > steep) { steep = gr; steepAt = p0; }
                         }
@@ -169,7 +171,7 @@ namespace Ooda.EditorTools
                     }
                 Check(shallow > 120 && floorHi < 30, $"Red Canyon is at least {shallow:F0} m deep, its floor at most {floorHi:F0} m up");
                 // the reservoir: water behind the dam, the dam above it, the river below at the sea's level
-                float bed = G(Eastland.ReservoirX, Eastland.ReservoirZ), below = G(Eastland.DamRiverX(Eastland.DamZ + 300), Eastland.DamZ + 300);
+                float bed = G(Eastland.ReservoirX, Eastland.ReservoirZ), below = G(Eastland.ReservoirX, Eastland.DamZ + 300);
                 double crest = east.HeightM(Eastland.ReservoirX, Eastland.DamZ);
                 float leastShore = float.MaxValue;
                 for (int k = 0; k < 72; k++)
@@ -340,7 +342,7 @@ namespace Ooda.EditorTools
               }
               Check(wet > dry * 0.85, $"the river shows water along {wet * 100 / Math.Max(1, dry)} % of its course outside the lakes ({wet * 10 / 1000f:F1} km)"); }
             Check(footbridges.Count >= 3, $"{footbridges.Count} stone bridges over the river");
-            Check(Peaks.Count(p => p.model == MountainModel) >= 55, $"{Peaks.Count(p => p.model == MountainModel)} mountains and {Peaks.Count(p => p.model == FoothillModel)} grass hills");
+            Check(Peaks.Count(p => p.kind != "outcrop") >= 50, $"{Peaks.Count(p => p.kind != "outcrop")} mountains and cliffs and {Peaks.Count(p => p.kind == "outcrop")} outcrops: " + string.Join(", ", Peaks.GroupBy(p => p.kind).Select(g => $"{g.Count()} {g.Key}")));
             var cover = new double[CoverLayers]; var w = new float[CoverLayers];
             for (int j = 0; j < 256; j++) for (int i = 0; i < 256; i++) { GroundCover(h, -Size / 2 + (i + 0.5f) * Size / 256, -Size / 2 + (j + 0.5f) * Size / 256, w); for (int k = 0; k < CoverLayers; k++) cover[k] += w[k] / 65536.0; }
             Console.WriteLine($"  ground: meadow {cover[0]:P0}, forest {cover[1]:P0}, rock {cover[2]:P0}, snow {cover[3]:P0}, wheat {cover[4] + cover[6]:P0}, young grain {cover[7]:P0}, pasture {cover[5]:P0}");
@@ -402,8 +404,7 @@ namespace Ooda.EditorTools
             if (UnderMountain(x, z))
             {
                 float y = SampleArr(h, x, z);
-                bool hill = Peaks.Any(p => p.model == FoothillModel && Vector2.Distance(V(p.pos.x, p.pos.z), V(x, z)) < p.width * 0.5f);
-                c = hill ? new Vector3(0.42f, 0.62f, 0.26f) : y > 2300 ? new Vector3(0.93f, 0.95f, 0.99f) : y > 1600 ? new Vector3(0.62f, 0.62f, 0.66f) : new Vector3(0.46f, 0.50f, 0.42f);
+                c = y > 2300 ? new Vector3(0.93f, 0.95f, 0.99f) : y > 1600 ? new Vector3(0.62f, 0.62f, 0.66f) : new Vector3(0.46f, 0.50f, 0.42f);
             }
             float d = Cell;
             var n = new Vector3(SampleArr(h, x - d, z) - SampleArr(h, x + d, z), 2 * d, SampleArr(h, x, z - d) - SampleArr(h, x, z + d)).normalized;
@@ -434,7 +435,9 @@ namespace Ooda.EditorTools
                         c = g < 2.5f ? new Vector3(0.90f, 0.84f, 0.62f) : g > 2100 ? new Vector3(0.95f, 0.96f, 0.98f) : g > 1500 ? new Vector3(0.60f, 0.60f, 0.62f) : g > 250 ? new Vector3(0.30f, 0.48f, 0.28f) : new Vector3(0.52f, 0.70f, 0.36f);
                         if (!alps || x > 8400)
                         {
-                            if (g >= 2.5f) c = Vector3.Lerp(c, new Vector3(0.86f, 0.74f, 0.50f), dw);
+                            if (g >= 2.5f) c = dw < 0.2f ? Vector3.Lerp(c, new Vector3(0.76f, 0.70f, 0.36f), dw / 0.2f) : Vector3.Lerp(new Vector3(0.76f, 0.70f, 0.36f), new Vector3(0.90f, 0.76f, 0.50f), (dw - 0.2f) / 0.6f);
+                            if (g >= 2.5f) c = Vector3.Lerp(c, new Vector3(0.80f, 0.52f, 0.34f), (float)Eastland.RedSoilWeight(x, z) * dw * 0.72f);
+                            if (g >= 1f && g < 18) c = Vector3.Lerp(c, new Vector3(0.45f, 0.68f, 0.32f), (float)Eastland.ValleyWeight(x, z));
                             if (mesa > 0) c = Vector3.Lerp(c, new Vector3(0.72f, 0.42f, 0.28f), mesa);
                             if (City.Skyline.Over(x, z)) c = new Vector3(0.62f, 0.60f, 0.66f);
                             if (!alps && east.MonumentM(x, z) > east.GroundM(x, z) + 0.5) c = new Vector3(0.25f, 0.2f, 0.2f);
@@ -520,7 +523,7 @@ namespace Ooda.EditorTools
             foreach (var b in bridges) Dot(b.at.x, b.at.z, new Vector3(0.95f, 0.95f, 0.85f), 4);
             Dot(TownCentre.x, TownCentre.y, new Vector3(0.3f, 0.3f, 0.3f), 9);
             Line(RunwayStart, RunwayEnd, new Vector3(0.85f, 0.85f, 0.85f), 2);
-            foreach (var p in Peaks.Where(p => p.model == MountainModel)) Dot(p.pos.x, p.pos.z, new Vector3(0.2f, 0.2f, 0.25f), 1);
+            foreach (var p in Peaks) Dot(p.pos.x, p.pos.z, new Vector3(0.2f, 0.2f, 0.25f), 1);
             Save(Path.Combine(dir, "map.ppm"), img);
             DrawWorld(dir, h);
 
@@ -586,6 +589,8 @@ namespace Ooda.EditorTools
 
     static class Program
     {
-        static int Main(string[] args) => AlpineWorld.Preview(args.Length > 0 ? args[0] : "out");
+        static int Main(string[] args) => args.Length > 0 && args[0] == "-horseshoe"
+            ? HorseshoeMap.Draw(args.Length > 1 ? args[1] : "horseshoe.ppm")
+            : AlpineWorld.Preview(args.Length > 0 ? args[0] : "out");
     }
 }

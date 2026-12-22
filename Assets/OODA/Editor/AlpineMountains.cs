@@ -17,7 +17,7 @@ namespace Ooda.EditorTools
     /// </summary>
     internal static partial class AlpineWorld
     {
-        const float ValleyGuard = 150f, RailGuard = 350f;
+        const float ValleyGuard = 150f, RailGuard = 170f;
         const int Hf = 512;                        // a model's own height grid
 
         /// <summary>A model from Hi3D, made light enough to use many times: a near and a far mesh made from the FBX with
@@ -27,6 +27,7 @@ namespace Ooda.EditorTools
             public string name, dir; public int nearTris, farTris;
             public bool byHeight; public float size;  // its frame: size metres across its longer side, or tall
             public Mesh near, far; public float fit; public Vector3 centre; public float[,] hf; public float top; public Material mat;
+            public string matName;                    // the material it shares, when several models wear one (null: its own)
             public string Fbx => $"{dir}/{name}.fbx";
             public string NearObj => $"{dir}/{name}_Near.obj";
             public string FarObj => $"{dir}/{name}_Far.obj";
@@ -35,6 +36,12 @@ namespace Ooda.EditorTools
 
         static readonly LandModel MountainModel = new LandModel { name = "Mountain", dir = "Assets/OODA/Art/Mountain", nearTris = 60000, farTris = 8000, size = 1000 };
         static readonly LandModel FoothillModel = new LandModel { name = "Foothill", dir = "Assets/OODA/Art/Foothill", nearTris = 30000, farTris = 5000, size = 1000 };
+        // the chiselled mountains, made by Tools~/ArtPipeline/alps_models.py: horns, ranges of peaks, cliff walls with grassy
+        // tops, and stepped crags; two of each, all in one material
+        static LandModel Rock(string name) => new LandModel { name = name, dir = "Assets/OODA/Art/Alps", size = 1000, matName = "AlpsRock" };
+        static readonly LandModel HornA = Rock("HornA"), HornB = Rock("HornB"), RangeA = Rock("RangeA"), RangeB = Rock("RangeB"),
+                                  WallA = Rock("WallA"), WallB = Rock("WallB"), CragA = Rock("CragA"), CragB = Rock("CragB");
+        static readonly LandModel[] RockModels = { HornA, HornB, RangeA, RangeB, WallA, WallB, CragA, CragB };
         static readonly LandModel RoundTree = new LandModel { name = "RoundTree", dir = "Assets/OODA/Art/Tree", nearTris = 2000, farTris = 250, byHeight = true, size = 12 };
         static readonly LandModel TallTree = new LandModel { name = "TallTree", dir = "Assets/OODA/Art/Tree", nearTris = 2000, farTris = 250, byHeight = true, size = 15 };
         static readonly LandModel PineTree = new LandModel { name = "PineTree", dir = "Assets/OODA/Art/Tree", nearTris = 2000, farTris = 250, byHeight = true, size = 16 };
@@ -92,13 +99,26 @@ namespace Ooda.EditorTools
 
         struct Kind
         {
-            public LandModel model; public string name; public int want, tries; public float lo, hi;
+            public LandModel[] models; public string name; public int want, tries; public float lo, hi;
             public float squat, tall;                  // the height stretch's range
-            public float rise, summit, maxGround;      // at least rise over the ground there; summit and the ground at its middle at most this
+            public float rise, summit, maxGround, minGround, apart;      // at least rise over the ground there; summit and the ground at its middle at most this
             public bool besidePass;                    // put beside the main pass, so the bombers weave between them
             public bool ring;                          // in a ring round the Peak Maze's bowl
             public float zMin, zMax;                   // only this far north and south (0 and 0: anywhere)
         }
+
+        /// <summary>The rocks the views are composed round: model, where (m), how wide (m), how tall for its width (1: as made), its turn.</summary>
+        static readonly (LandModel model, float x, float z, float width, float tall, float yaw)[] Staged =
+        {
+            // the horn over the main valley, seen from the lake and the farmland
+            (HornA, -1800, 3450, 3000, 1.00f, 20),
+            // the walls either side of the lake
+            (CragA, -1950, -1500, 1500, 0.95f, 200), (WallA, -1650, -2900, 1500, 0.75f, 80), (CragB, 1900, -1250, 1400, 0.95f, 30), (WallB, 1650, -2700, 1350, 0.70f, 100),
+            // the Gate: the shoulders the viaduct's tunnels come out of
+            (CragB, -560, 900, 1000, 0.60f, 110), (CragA, 1650, 950, 1000, 0.60f, 250),
+            // the snowy range across the head of the valley and behind the High Pass
+            (RangeA, -900, 7750, 2600, 1.10f, 5), (HornB, 2500, 6900, 2800, 0.95f, 60), (RangeB, -6400, 7000, 2600, 0.95f, 40),
+        };
 
         static void PlaceMountains(float[,] h, bool[,] guard, List<Vector3> rail)
         {
@@ -107,14 +127,14 @@ namespace Ooda.EditorTools
             modelTop = new float[Res, Res];
             modelUp = new float[Res, Res];
             for (int j = 0; j < Res; j++) for (int i = 0; i < Res; i++) modelTop[j, i] = float.MinValue;
-            Load(MountainModel, true);
-            Load(FoothillModel, true);
-            if (MountainModel.near == null) { Debug.LogWarning("OODA: no mountain mesh: the land is noise only."); return; }
+            foreach (var m in RockModels) Load(m, true);
+            if (RockModels.Any(m => m.near == null)) { Debug.LogWarning("OODA: no mountain mesh: the land is noise only."); return; }
 
             // more places they must not show: the railway, and near the sea
             int rr = Mathf.CeilToInt(RailGuard / Cell) + 1;
             for (int k = 0; k < rail.Count; k += 4)
             {
+                if (InRailTunnel(rail[k])) continue;             // the rock stands right over a tunnel
                 int ci = Idx(rail[k].x), cj = Idx(rail[k].z);
                 for (int j = Mathf.Max(0, cj - rr); j <= Mathf.Min(Res - 1, cj + rr); j++)
                     for (int i = Mathf.Max(0, ci - rr); i <= Mathf.Min(Res - 1, ci + rr); i++)
@@ -149,24 +169,30 @@ namespace Ooda.EditorTools
                         if ((X(i) - cx) * (X(i) - cx) + (X(j) - cz) * (X(j) - cz) < cr * cr) guard[j, i] = true;
             }
 
-            // Richly dress the sculpted Alpine cordillera and pastoral foothills with our existing Hi3D Mountain & Foothill
-            // models, keeping them cleanly clear of valleys, arenas, rail, castle crag, and the eastern transition band
-            // (x < 6800 for tall mountains) so peaks unite into natural ranges with zero vertical seam cliff.
+            // First the ones the views are staged round, where the design wants them (a copy still sinks to stay out of the
+            // valleys); then the rest by kind, wherever there is room.
+            var rnd = new System.Random(2026);
+            foreach (var (model, x, z, width, tall, yaw) in Staged)
+            {
+                var k = new Kind { name = "staged", rise = 30, summit = 5500 };
+                whyNot.Clear();
+                if (!FindStage(h, guard, k, model, V(x, z), width, tall, yaw, out var p)) { Debug.LogWarning($"OODA: the staged {model.name} at ({x:F0}, {z:F0}) found no room: {string.Join(", ", whyNot.Keys)}."); continue; }
+                Stamp(h, guard, p);
+                Peaks.Add(p);
+            }
+            LandModel[] horns = { HornA, HornB, RangeA, RangeB }, ranges = { RangeA, RangeB, RangeB, WallA }, cliffs = { WallA, WallB, CragA, CragB }, crags = { CragA, CragB };
             var kinds = new[]
             {
-                new Kind { model = MountainModel, name = "great",    want = 16, tries = 10000, lo = 2300, hi = 4000, squat = 0.92f, tall = 1.45f, rise = 160, summit = 5500, maxGround = 9999, zMin = 1500 },
-                new Kind { model = MountainModel, name = "maze",     want = 12, tries =  9000, lo = 1600, hi = 2900, squat = 0.90f, tall = 1.40f, rise = 150, summit = 5300, maxGround = 9999, ring = true },
-                new Kind { model = MountainModel, name = "pass",     want = 18, tries = 10000, lo = 1300, hi = 2400, squat = 0.80f, tall = 1.30f, rise = 130, summit = 4200, maxGround = 9999, besidePass = true },
-                new Kind { model = MountainModel, name = "crest",    want = 32, tries = 16000, lo = 1050, hi = 2100, squat = 0.72f, tall = 1.24f, rise =  95, summit = 3800, maxGround = 3400, zMin = -3800, zMax = 8200 },
-                new Kind { model = MountainModel, name = "ridge",    want = 22, tries = 14000, lo =  880, hi = 1650, squat = 0.65f, tall = 1.15f, rise =  75, summit = 3200, maxGround = 2800, zMin = -4200, zMax = 7800 },
-                new Kind { model = FoothillModel, name = "foothill", want = 24, tries = 12000, lo = 1000, hi = 2100, squat = 0.42f, tall = 0.92f, rise =  55, summit = 1250, maxGround =  900, zMin = -7600, zMax = 2200 },
+                new Kind { models = horns,  name = "great",   want = 11, tries =  9000, lo = 2300, hi = 3700, squat = 0.70f, tall = 1.05f, rise = 200, summit = 4600, maxGround = 9999, minGround = 480, apart = 0.52f, zMin = 1500 },
+                new Kind { models = horns,  name = "maze",    want =  9, tries =  9000, lo = 1500, hi = 2600, squat = 0.70f, tall = 1.10f, rise = 160, summit = 4200, maxGround = 9999, minGround = 480, apart = 0.45f, ring = true },
+                new Kind { models = ranges, name = "pass",    want =  9, tries =  9000, lo = 1200, hi = 2100, squat = 0.65f, tall = 1.00f, rise = 130, summit = 3400, maxGround = 9999, minGround = 380, apart = 0.55f, besidePass = true },
+                new Kind { models = cliffs, name = "cliff",   want = 30, tries = 16000, lo =  800, hi = 1700, squat = 0.55f, tall = 0.95f, rise =  90, summit = 2600, maxGround = 2100, minGround = 230, apart = 0.60f, zMin = -4600, zMax = 7800 },
+                new Kind { models = crags,  name = "outcrop", want = 70, tries = 24000, lo =  170, hi =  520, squat = 0.35f, tall = 0.75f, rise =  25, summit = 1900, maxGround = 1500, minGround =  60, apart = 0.85f, zMin = -7600, zMax = 7000 },
             };
-            var rnd = new System.Random(2026);
             float start = MainLength(NarrowFrom), total = MainLength();
             var maze = PeakMaze;
             foreach (var k in kinds)
             {
-                if (k.model.near == null) continue;
                 int made = 0;
                 whyNot.Clear();
                 for (int t = 0; t < k.tries && made < k.want; t++)
@@ -186,27 +212,46 @@ namespace Ooda.EditorTools
                     }
                     else if ((k.zMin != 0 && pos.y < k.zMin) || (k.zMax != 0 && pos.y > k.zMax)) continue;
                     // Keep big Mountain spires back from the eastern foothill taper so peaks descend naturally into Eastland
-                    if (k.model == MountainModel && pos.x > 6500f + 0.22f * (pos.y - 2500f)) continue;
-                    float s = w / k.model.size;
+                    if (k.name != "outcrop" && pos.x > 6500f + 0.22f * (pos.y - 2500f)) continue;
+                    var model = k.models[rnd.Next(k.models.Length)];
+                    float s = w / model.size;
                     var p = new Peak
                     {
-                        model = k.model, kind = k.name, width = w, yaw = Rand(rnd, 0f, 360f), pos = new Vector3(pos.x, 0, pos.y),
+                        model = model, kind = k.name, width = w, yaw = Rand(rnd, 0f, 360f), pos = new Vector3(pos.x, 0, pos.y),
                         scale = new Vector3(s * Rand(rnd, 0.88f, 1.15f) * (rnd.Next(2) == 0 ? -1 : 1), s * Rand(rnd, k.squat, k.tall), s * Rand(rnd, 0.88f, 1.15f)),
                     };
                     if (Mathf.Abs(p.pos.x) > 7800f || Mathf.Abs(p.pos.z) > 7800f) continue;
                     if (guard[Idx(p.pos.z), Idx(p.pos.x)]) { Why("its middle in a valley"); continue; }
-                    float minG = k.model == FoothillModel ? 25f : (k.name == "crest" || k.name == "ridge" ? 210f : 480f);
+                    float minG = k.minGround;
                     if (h[Idx(p.pos.z), Idx(p.pos.x)] < minG) { Why("ground too low"); continue; }
                     if (h[Idx(p.pos.z), Idx(p.pos.x)] > k.maxGround) { Why("ground too high"); continue; }
-                    if (Peaks.Any(q => q.model == k.model && Vector2.Distance(V(q.pos.x, q.pos.z), V(p.pos.x, p.pos.z)) < 0.34f * (q.width + w) / 2)) { Why("on another"); continue; }
+                    if (Peaks.Any(q => Vector2.Distance(V(q.pos.x, q.pos.z), V(p.pos.x, p.pos.z)) < k.apart * (q.width + w) / 2)) { Why("on another"); continue; }
                     if (!FitPeak(h, guard, k, ref p, 3) || !FitPeak(h, guard, k, ref p, 1)) continue;
                     Stamp(h, guard, p);
                     Peaks.Add(p);
                     made++;
                 }
-                Debug.Log($"OODA: {made} of {k.want} {k.name} {k.model.name.ToLower()}s found room" + (made < k.want ? " (the others: " + string.Join(", ", whyNot.Select(w => $"{w.Key} {w.Value}")) + ")." : "."));
+                Debug.Log($"OODA: {made} of {k.want} {k.name} rocks found room" + (made < k.want ? " (the others: " + string.Join(", ", whyNot.Select(w => $"{w.Key} {w.Value}")) + ")." : "."));
             }
             Debug.Log($"OODA: {Peaks.Count} placed alpine peaks & foothills: " + string.Join(", ", Peaks.Take(16).Select(q => $"{q.kind} ({q.pos.x:F0}, {q.pos.z:F0}) {q.width:F0} m")) + ".");
+        }
+
+        /// <summary>The nearest place to a staged rock's spot that it fits: its own first, then rings round it out to 900 m, and
+        /// if none will do, the same again a little smaller.</summary>
+        static bool FindStage(float[,] h, bool[,] guard, Kind k, LandModel model, Vector2 at, float width, float tall, float yaw, out Peak p)
+        {
+            p = default;
+            foreach (float size in new[] { 1f, 0.85f, 0.7f })
+                for (float ring = 0; ring <= 900f; ring += 150f)
+                    for (int a = 0; a < (ring > 0 ? 8 : 1); a++)
+                    {
+                        float s = width * size / model.size, t = a * Mathf.PI / 4;
+                        var c = at + V(Mathf.Cos(t), Mathf.Sin(t)) * ring;
+                        p = new Peak { model = model, kind = "staged", width = width * size, yaw = yaw, pos = new Vector3(c.x, 0, c.y), scale = new Vector3(s, s * tall, s) };
+                        if (guard[Idx(c.y), Idx(c.x)]) { Why("its middle in a valley"); continue; }
+                        if (FitPeak(h, guard, k, ref p, 3) && FitPeak(h, guard, k, ref p, 1)) return true;
+                    }
+            return false;
         }
 
         /// <summary>Visits the ground cells under a copy (every stride-th), with the model's height over its base there.</summary>
@@ -254,6 +299,7 @@ namespace Ooda.EditorTools
 
         static void Stamp(float[,] h, bool[,] guard, Peak p)
         {
+            var over = new Dictionary<(int i, int j), float>();
             foreach (var (i, j, rel) in Footprint(p, 1))
             {
                 float surf = p.pos.y + rel;
@@ -261,9 +307,22 @@ namespace Ooda.EditorTools
                 if (surf > modelTop[j, i])
                 {
                     modelTop[j, i] = surf;
-                    modelUp[j, i] = p.model == FoothillModel ? 0 : rel / Mathf.Max(1f, p.model.top * p.scale.y);
+                    modelUp[j, i] = rel / Mathf.Max(1f, p.model.top * p.scale.y);
                 }
-                if (!guard[j, i]) h[j, i] = Mathf.Max(h[j, i], surf - 6f);   // just under the model: it is what you see
+                over[(i, j)] = surf;
+            }
+            // The ground is raised to just under the model, so the battle's ground check and the AI see it: under the lowest of
+            // the model round each cell, because a cliff is far steeper than the 20 m ground mesh, whose slope would stand out
+            // through the rock's foot.
+            foreach (var c in over)
+            {
+                var (i, j) = c.Key;
+                if (guard[j, i]) continue;
+                float low = c.Value;
+                for (int dj = -1; dj <= 1; dj++)
+                    for (int di = -1; di <= 1; di++)
+                        low = Mathf.Min(low, over.TryGetValue((i + di, j + dj), out float s) ? s : float.MinValue);
+                if (low > float.MinValue) h[j, i] = Mathf.Max(h[j, i], low - 6f);
             }
         }
 

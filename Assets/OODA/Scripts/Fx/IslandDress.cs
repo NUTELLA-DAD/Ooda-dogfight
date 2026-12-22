@@ -41,7 +41,7 @@ namespace Ooda.Fx
 
         static Color32 C(int rgb) => EastlandScape.Plain(EastlandScape.Hex(rgb));
 
-        static readonly Color32 Asphalt = C(0x4a4a4e), Apron = C(0x8c8a84), Paint = C(0xf0eee6), RoadMain = C(0x8a8478), RoadLane = C(0xb39a6c), Verge = C(0x8c8358);
+        static readonly Color32 Asphalt = C(0x4a4a4e), Apron = C(0x8c8a84), Paint = C(0xf0eee6), RoadMain = C(0x8a8478), RoadLane = C(0xb39a6c), Verge = C(0x8c8358), BridgeStone = C(0xb9a98c);
         static readonly Color32 HangarWall = C(0x9aa0a0), HangarRoof = C(0x5d6f66), TowerWall = C(0xe6e2d6), TowerGlass = C(0x3e5c6a);
 
         /// <summary>The ground under a point: the Alps' terrain inside their square, else the lands round them.</summary>
@@ -59,7 +59,7 @@ namespace Ooda.Fx
         {
             float t0 = Time.realtimeSinceStartup;
             var roads = new EastlandScape.Part();
-            foreach (var r in Island.Roads) RoadMesh(roads, r);
+            for (int r = 0; r < Island.Roads.Length; r++) RoadMesh(roads, r);
             Add("Roads", roads, land, false);
 
             var fields = new EastlandScape.Part();
@@ -98,23 +98,53 @@ namespace Ooda.Fx
 
         /// <summary>A road: a ribbon on the ground along its line (a smooth curve through its corners), a step every 12 m, a
         /// verge either side; lifted a little so the ground between the grid's samples doesn't show through.</summary>
-        static void RoadMesh(EastlandScape.Part p, Island.Road road)
+        static void RoadMesh(EastlandScape.Part p, int index)
         {
+            var road = Island.Roads[index];
             var line = new List<Vector2>();
             double[] xz = Island.RoadLine(road, 12);
             for (int k = 0; k + 1 < xz.Length; k += 2) line.Add(new Vector2((float)xz[k], (float)xz[k + 1]));
             float half = (float)road.widthM / 2, verge = half + 2.5f;
             Color32 col = road.main ? RoadMain : RoadLane;
-            Vector3 Lift(Vector2 q, float up) => new Vector3(q.x, GroundY(q.x, q.y) + up, q.y);
+            // over a river the road runs level with its bed either side, as a bridge
+            float Deck(Vector2 q) { float g = GroundY(q.x, q.y); return g > 2f ? g : Mathf.Max(g, (float)Island.RoadLevelM(index, q.x, q.y)); }
+            Vector3 Lift(Vector2 q, float up) => new Vector3(q.x, Deck(q) + up, q.y);
             for (int k = 0; k + 1 < line.Count; k++)
             {
                 Vector2 a = line[k], b = line[k + 1];
+                if (GroundY(a.x, a.y) < 0 || GroundY(b.x, b.y) < 0) BridgeSpan(p, a, b, Deck(a), Deck(b), verge, k % 3 == 0);
                 Vector2 da = (line[Mathf.Min(k + 1, line.Count - 1)] - line[Mathf.Max(k - 1, 0)]).normalized, db = (line[Mathf.Min(k + 2, line.Count - 1)] - line[k]).normalized;
                 Vector2 sa = new Vector2(da.y, -da.x), sb = new Vector2(db.y, -db.x);
                 p.Quad(Lift(a - sa * verge, 0.55f), Lift(a + sa * verge, 0.55f), Lift(b + sb * verge, 0.55f), Lift(b - sb * verge, 0.55f), Vector3.up, Verge);
                 p.Quad(Lift(a - sa * half, 0.8f), Lift(a + sa * half, 0.8f), Lift(b + sb * half, 0.8f), Lift(b - sb * half, 0.8f), Vector3.up, col);
                 if (road.main && k % 4 < 2)
                     p.Quad(Lift(a - sa * 0.25f, 0.9f), Lift(a + sa * 0.25f, 0.9f), Lift(b + sb * 0.25f, 0.9f), Lift(b - sb * 0.25f, 0.9f), Vector3.up, Paint);
+            }
+        }
+
+        /// <summary>One 12 m length of a road bridge from a to b, its deck at ya and yb: the stone sides and underside, a low
+        /// parapet either side, and a pier down to the river's bed under some of them.</summary>
+        static void BridgeSpan(EastlandScape.Part p, Vector2 a, Vector2 b, float ya, float yb, float half, bool pier)
+        {
+            const float thick = 1.6f, parapet = 1.5f;
+            Vector2 along = (b - a).normalized, side = new Vector2(along.y, -along.x);
+            Vector3 At(Vector2 q, float s, float y) => new Vector3(q.x + side.x * s, y, q.y + side.y * s);
+            void Face(Vector3 q0, Vector3 q1, Vector3 q2, Vector3 q3, Vector3 n) => p.Quad(q0, q1, q2, q3, n, BridgeStone);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Vector3 outward = new Vector3(side.x * s, 0, side.y * s);
+                Face(At(a, s * half, ya - thick), At(b, s * half, yb - thick), At(b, s * half, yb + parapet), At(a, s * half, ya + parapet), outward);
+                Face(At(a, s * (half - 0.6f), ya), At(b, s * (half - 0.6f), yb), At(b, s * (half - 0.6f), yb + parapet), At(a, s * (half - 0.6f), ya + parapet), -outward);
+                Face(At(a, s * (half - 0.6f), ya + parapet), At(b, s * (half - 0.6f), yb + parapet), At(b, s * half, yb + parapet), At(a, s * half, ya + parapet), Vector3.up);
+            }
+            Face(At(a, -half, ya - thick), At(b, -half, yb - thick), At(b, half, yb - thick), At(a, half, ya - thick), Vector3.down);
+            if (!pier) return;
+            Vector2 m = (a + b) / 2, w = along * 1.5f;
+            float top = (ya + yb) / 2 - thick, foot = GroundY(m.x, m.y) - 1f, wide = half - 1f;
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Face(At(m + w * s, -wide, foot), At(m + w * s, wide, foot), At(m + w * s, wide, top), At(m + w * s, -wide, top), new Vector3(along.x * s, 0, along.y * s));
+                Face(At(m - w, wide * s, foot), At(m + w, wide * s, foot), At(m + w, wide * s, top), At(m - w, wide * s, top), new Vector3(side.x * s, 0, side.y * s));
             }
         }
 

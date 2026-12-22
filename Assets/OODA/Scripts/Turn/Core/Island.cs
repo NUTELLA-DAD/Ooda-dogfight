@@ -57,7 +57,7 @@ namespace Ooda.Turn.Core
 
         static double SMax(double a, double b, double k) => -SMin(-a, -b, k);
 
-        // The six overlapping geological provinces that form the island's dramatic curved silhouette:
+        // The nine overlapping geological provinces that form the island's dramatic curved silhouette:
         // alpine backbone curving SW->NE, southern pastoral headland, central foothill isthmus, Skyline harbour peninsula,
         // and the rain-shadow desert/oasis/Red Canyon peninsula curving SE across the Grand Emerald Gulf.
         static readonly Oval[] Provinces =
@@ -65,10 +65,12 @@ namespace Ooda.Turn.Core
             new Oval(-3200,  1400, 6200, 7600, -14),   // 0. Western Alpine Cordillera (High Pass, Chalet Lake, Harbour headlands)
             new Oval( 4600,  4600, 7400, 4700,  10),   // 1. North-East Alpine Massif & wooded foothills (Peak Maze, Castle, Reservoir)
             new Oval(  600, -5600, 7300, 3300,   4),   // 2. Southern Pastoral Peninsula (Farmland, Factory Town, river plain)
-            new Oval(11800,   750, 4400, 3400, -12),   // 3. Central Foothill Isthmus (Crossroads ridge north of the Grand Emerald Gulf)
+            new Oval(11800,  2300, 5200, 6400,   0),   // 3. Central Foothills (a broad shoulder of land from the Alps to the city, north of the Grand Emerald Gulf)
             new Oval(17300,  3300, 6750, 5150, -10),   // 4. Skyline Harbour & NE Headland (Skyline City peninsula & City Airport)
             new Oval(21200, -3500, 6200, 4900, -20),   // 5. Eastern Desert & Red Canyon Peninsula (dunes, Red Canyon, Causeway cape)
             new Oval(16500, -4500, 3200, 4100,   8),   // 6. Pyramid & Oasis Bluff (framing the east shore of the Grand Emerald Gulf)
+            new Oval( 7400, -1500, 4700, 3300,   0),   // 7. Crossroads Plain (joins the farmland to the foothills, where a pinched bay used to part them)
+            new Oval(14300,  6500, 4200, 2700,   0),   // 8. North Shore (the lowland the dam's river crosses on its way round the city)
         };
 
         // Deep bays, fjords and coves carved into the mainland silhouette (rotDeg anticlockwise from east)
@@ -78,9 +80,8 @@ namespace Ooda.Turn.Core
             new Oval(    0, -9200,  560, 1080,   4),   // Main Alpine River Estuary, south
             new Oval( 7450, -8250, 2100,  940,   8),   // Sheltered Emerald Lagoon, behind the curved sand spit & lighthouse
             new Oval(-8250,  5450, 1800,  340, -12),   // NW Glacier Fjord, slicing beneath High Pass toward Volcano Isle
-            new Oval(11650, -7350, 3050, 4000,  16),   // Grand Emerald Gulf: sweeping turquoise bay dividing Alps & Pyramid Peninsula
-            new Oval(12400,  8400, 1800, 2000, -12),   // Skyline West Harbour Cove (between Dam River fjord and the city seawall)
-            new Oval(20500,  8800, 1950, 1550,  18),   // Skyline East Bay (between the city headland and City Airport)
+            new Oval(11450, -7350, 3150, 4000,  12),   // Grand Emerald Gulf: sweeping turquoise bay dividing Alps & Pyramid Peninsula
+            new Oval(20500,  9700, 1900, 1150,  12),   // Skyline East Bay (between the city headland and City Airport)
             new Oval(27200, -5350, 1250,  520, -22),   // Red Canyon Sea-Mouth Cove, east coast
         };
 
@@ -300,18 +301,19 @@ namespace Ooda.Turn.Core
         /// <summary>A runway: its two ends, its width, and which pad it lies on.</summary>
         public struct Runway { public string name; public double ax, az, bx, bz, widthM, levelM; }
 
-        public const int HarbourTown = 0, Crossroads = 1, OasisTown = 2, CityAirport = 3, DesertStrip = 4, IslandStrip = 5, Causeway = 6, Spit = 7;
+        public const int HarbourTown = 0, Crossroads = 1, OasisTown = 2, CityAirport = 3, DesertStrip = 4, IslandStrip = 5, Causeway = 6, Spit = 7, BridgeSouth = 8;
 
         public static readonly Pad[] Pads =
         {
             Round("Harbour Town", -7600, -2550, 470, 1100, 9),
-            Round("Crossroads",   11300, -1450, 520,  360, 32),
+            Round("Crossroads",   11300, -1450, 520,  850, 40),
             Round("Oasis Town",   18250, -6950, 380,  300, 28),
             Along("City Airport", 21200,  4500, 23200,  5400, 300, 380, 14),
             Along("Desert Strip", 20050, -6850, 21250, -5650, 220, 320, 42),
             Along("Island Strip", -12850, -8537, -11550, -8063, 200, 160, 12),
             Along("Causeway",     25050, -1680, 29150, -2000,  54, 340, 6),
             Round("Sand spit",     9910, -8760,   65,  140, 2.8),   // lighthouse promontory at the east tip of the curved sand spit
+            Round("Harbour Bridge south", -8950, -3180,  110,  260, 12),   // the headland the Harbour Bridge comes down on
         };
 
         public static readonly Runway[] Runways =
@@ -399,12 +401,33 @@ namespace Ooda.Turn.Core
             return made;
         }
 
+        /// <summary>The height of a road's surface at its point nearest (x, z): its graded bed. Over a river the bed is not
+        /// filled in, so this is where the bridge's deck runs.</summary>
+        public static double RoadLevelM(int road, double x, double z)
+        {
+            var all = grades;
+            if (all == null) { Eastland.Raw(Roads[road].xz[0], Roads[road].xz[1]); all = grades; }
+            var g = all[road];
+            double best = double.MaxValue, at = 0;
+            for (int k = 0; k + 1 < g.y.Length; k++)
+            {
+                double ax = g.xz[k * 2], az = g.xz[k * 2 + 1], vx = g.xz[k * 2 + 2] - ax, vz = g.xz[k * 2 + 3] - az;
+                double len2 = vx * vx + vz * vz, t = len2 < 1e-9 ? 0 : ((x - ax) * vx + (z - az) * vz) / len2;
+                t = t < 0 ? 0 : t > 1 ? 1 : t;
+                double dx = x - (ax + vx * t), dz = z - (az + vz * t), d2 = dx * dx + dz * dz;
+                if (d2 < best) { best = d2; at = g.y[k] + (g.y[k + 1] - g.y[k]) * t; }
+            }
+            return at;
+        }
+
         /// <summary>The ground with the roads' beds cut into it. bare is the ground without them (what the beds are
         /// graded from).</summary>
         public static double WithRoads(double x, double z, double h, Func<double, double, double> bare)
         {
             var all = grades;
             if (all == null) { all = MakeGrades(bare); grades = all; }
+            double dry = Eastland.Smooth(-4, -1, h);      // a river's bed is left alone: the road bridges it
+            if (dry <= 0) return h;
             foreach (var g in all)
             {
                 double reach = g.halfM + GradeEaseM;
@@ -422,7 +445,7 @@ namespace Ooda.Turn.Core
                     if (d2 < best) { best = d2; at = g.y[k] + (g.y[k + 1] - g.y[k]) * t; }
                 }
                 if (best >= reach * reach) continue;
-                h += (at - h) * (1 - Eastland.Smooth(g.halfM, reach, Math.Sqrt(best)));
+                h += (at - h) * dry * (1 - Eastland.Smooth(g.halfM, reach, Math.Sqrt(best)));
             }
             return h;
         }

@@ -15,5 +15,6 @@
     <Compile Include="../../Assets/OODA/Editor/AlpineDress.cs" />
     <Compile Include="Shim.cs" />
     <Compile Include="Preview.cs" />
+    <Compile Include="HorseshoeMap.cs" />
   </ItemGroup>
 </Project>

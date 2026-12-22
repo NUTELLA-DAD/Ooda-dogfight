@@ -12,10 +12,10 @@ namespace Ooda.Turn.Core
     /// north, south and west, and the rain-shadow east lands.
     ///
     /// The east lands flow organically from the Alps: rolling conifer foothills step down into a highland emerald
-    /// reservoir behind a concrete dam whose river winds north to a rocky cove; south of the foothills the coastal ridge
+    /// reservoir behind a concrete dam whose river swings round the north of the city and joins its river; south of the foothills the coastal ridge
     /// of Crossroads overlooks the turquoise Grand Emerald Gulf; further east Skyline City rises across a curved maritime
     /// harbour peninsula with its river running north to the sea. South of the city the river winds up an emerald irrigated
-    /// valley of palm groves and fields to an oasis lake framed by desert plateaus: on the west sandstone bluff overlooking
+    /// valley of palm groves and fields, through an oasis lake, to a delta on the south coast, framed by desert plateaus: on the west sandstone bluff overlooking
     /// both the valley and the Grand Emerald Gulf stand the Great Pyramids and their Queens, on the east bank a step
     /// pyramid at the head of an obelisk avenue and two further pyramids, and out in the sweeping golden dune sea a lone
     /// pair of pyramids, an obelisk ring, and the deep 450 m crimson Navajo mesas of Red Canyon slicing out to the east coast.
@@ -93,14 +93,18 @@ namespace Ooda.Turn.Core
             return City.CentreX + meander * Smooth(south, south - 1150, z);
         }
 
-        /// <summary>The river's half width: the city's 200 m, narrowing to 110 m up the oasis valley.</summary>
+        /// <summary>The river's half width: the city's 200 m, narrowing to 110 m through the oasis valley and opening again
+        /// into the delta where it reaches the south coast.</summary>
         public static double RiverHalf(double z)
         {
             double south = City.CentreZ - City.HalfZ;
-            return 110 + 90 * Smooth(south - 1000, south, z);
+            return 110 + 90 * Smooth(south - 1000, south, z) + 170 * Smooth(-8000, DeltaZ, z);
         }
 
-        /// <summary>The oasis lake the river rises in, near the south peninsula coast: its middle and half axes.</summary>
+        /// <summary>Where the river's green valley ends: its delta on the south coast.</summary>
+        public const float DeltaZ = -9600f;
+
+        /// <summary>The oasis lake the river widens into on its way to the south coast: its middle and half axes.</summary>
         public const float LakeZ = -6750f, LakeRx = 680f, LakeRz = 440f;
         public static double LakeX => RiverX(LakeZ);
 
@@ -108,20 +112,26 @@ namespace Ooda.Turn.Core
         /// Sahara desert &amp; red-rock peninsula): sweeping organically south &amp; east in the rain shadow of the Alps.</summary>
         public static double DesertWeight(double x, double z)
         {
-            double south = Smooth(City.CentreZ - City.HalfZ + 500, City.CentreZ - City.HalfZ - 1100, z);
+            double south = Smooth(City.CentreZ - City.HalfZ + 1700, City.CentreZ - City.HalfZ - 2300, z + 1300 * (Noise(x / 2100 + 1.9, z / 2100 + 5.2) - 0.5));
             // East of Skyline City too, while the NE headland around City Airport stays lush coastal meadow
-            double east = Smooth(City.CentreX + City.HalfX + 550, City.CentreX + City.HalfX + 1850, x)
-                        * Smooth(4100, 1700, z + 950 * (Noise(x / 1900 + 6.6, z / 1900 + 1.4) - 0.5));
+            double east = Smooth(City.CentreX + City.HalfX + 100, City.CentreX + City.HalfX + 2500, x)
+                        * Smooth(4700, 600, z + 950 * (Noise(x / 1900 + 6.6, z / 1900 + 1.4) - 0.5));
             // Organic rain-shadow front curving SE past Crossroads and across the Grand Emerald Gulf
-            double front = Smooth(12400, 15200, x + 1250 * (Noise(x / 2300 + 3.7, z / 2300 + 8.2) - 0.5));
+            double front = Smooth(10400, 15800, x + 1250 * (Noise(x / 2300 + 3.7, z / 2300 + 8.2) - 0.5));
             return Math.Max(south, east) * front;
         }
 
         /// <summary>How much of the oasis river's lush green valley a point is in, 0 to 1 (its fields, palms &amp; flat floor).</summary>
         public static double ValleyWeight(double x, double z)
         {
-            return (1 - Smooth(900, 1180, Math.Abs(x - RiverX(z)))) * Smooth(LakeZ - LakeRz - 680, LakeZ - LakeRz, z);
+            return (1 - Smooth(900, 1180, Math.Abs(x - RiverX(z)))) * Smooth(DeltaZ - 700, DeltaZ, z);
         }
+
+        // The lines below come before the pyramids, because placing those already asks for the ground.
+        static readonly double[] DamRiverPx = { 11250, 11260, 11420, 11900, 12750, 13800, 15000, 16600 };
+        static readonly double[] DamRiverPz = {  5138,  5650,  6200,  6750,  7300,  7800,  8150,  8300 };
+        static readonly double[] DryRidgeX = { 24700, 24500, 24250, 23000, 21400 }, DryRidgeZ = { 3900, 2700, 1200, 300, -350 };
+        static readonly double[] DryRidgeTop = { 70, 150, 210, 250, 280 };
 
         public static readonly Pyramid[] Pyramids = MakePyramids();
         public static readonly Obelisk[] Obelisks = MakeObelisks();
@@ -224,7 +234,7 @@ namespace Ooda.Turn.Core
         {
             double wx = x + 900 * (Noise(x / 2100 + 4.2, z / 2100 + 8.7) - 0.5);
             double wz = z + 800 * (Noise(x / 1800 + 9.1, z / 1800 + 2.3) - 0.5);
-            return Smooth(13400, 9600, wx) * Smooth(-1900, 1200, wz);
+            return Smooth(14000, 9800, wx) * Smooth(-2500, 900, wz);
         }
 
         /// <summary>The reservoir's shore: 1 on it, less in the water.</summary>
@@ -234,13 +244,26 @@ namespace Ooda.Turn.Core
             return Math.Sqrt(ex * ex + ez * ez) * (1 + 0.08 * Math.Sin(3 * Math.Atan2(ez, ex) + 0.4));
         }
 
-        /// <summary>The dam's gorge river: winds organically N-NW from the dam's foot to the northern coastal fjord.</summary>
-        public static double DamRiverX(double z)
-        {
-            double s = Math.Max(0, z - DamZ);
-            return ReservoirX + 210 * Math.Sin(s / 680) - 240 * Smooth(DamZ + 200, DamZ + 2800, z);
-        }
+        /// <summary>The dam's gorge river: from the dam's foot it swings east through the foothills, round the north of the
+        /// city, and joins the city's river just above its mouth (the corners of its line are DamRiverPx and DamRiverPz).</summary>
         public const float DamRiverFromZ = DamZ - 12f, DamRiverHalfM = 55f;
+
+        /// <summary>How far a point is from the middle of the dam's river (m), and how far down its course, 0 at the dam
+        /// to 1 where it joins the city's river.</summary>
+        public static double DamRiverDistance(double x, double z, out double along)
+        {
+            double best = double.MaxValue; along = 0;
+            int n = DamRiverPx.Length - 1;
+            for (int k = 0; k < n; k++)
+            {
+                double ax = DamRiverPx[k], az = DamRiverPz[k], vx = DamRiverPx[k + 1] - ax, vz = DamRiverPz[k + 1] - az;
+                double t = ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz);
+                t = t < 0 ? 0 : t > 1 ? 1 : t;
+                double dx = x - (ax + vx * t), dz = z - (az + vz * t), d2 = dx * dx + dz * dz;
+                if (d2 < best) { best = d2; along = (k + t) / n; }
+            }
+            return Math.Sqrt(best);
+        }
 
         // ---------- Red Canyon ----------
 
@@ -265,10 +288,37 @@ namespace Ooda.Turn.Core
             return Math.Sqrt(best);
         }
 
+        /// <summary>How red the desert's soil is, 0 to 1: full at the mesas' feet, fading into the sand some 1.5 km out.</summary>
+        public static double RedSoilWeight(double x, double z)
+        {
+            if (x < 17000 || z > 3000 || z < -9500) return 0;
+            return Smooth(3000, 1450, CanyonDistance(x, z) + 900 * (Noise(x / 1100 + 5.5, z / 1100 + 3.1) - 0.5));
+        }
+
+        // The dry hills' crest (DryRidgeX, Z and Top) runs from the airport's headland down the east coast to the mesas.
+        const double DryRidgeHalfM = 1150;
+
+        /// <summary>How much of the dry hills a point is in (1 on their crest, 0 past their feet), and the crest's height there.</summary>
+        static double DryRidge(double x, double z, out double topM)
+        {
+            topM = 0;
+            if (x < 19500 || x > 26500 || z > 5500 || z < -2000) return 0;
+            double best = double.MaxValue;
+            for (int k = 0; k + 1 < DryRidgeX.Length; k++)
+            {
+                double ax = DryRidgeX[k], az = DryRidgeZ[k], vx = DryRidgeX[k + 1] - ax, vz = DryRidgeZ[k + 1] - az;
+                double t = ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz);
+                t = t < 0 ? 0 : t > 1 ? 1 : t;
+                double dx = x - (ax + vx * t), dz = z - (az + vz * t), d2 = dx * dx + dz * dz;
+                if (d2 < best) { best = d2; topM = DryRidgeTop[k] + (DryRidgeTop[k + 1] - DryRidgeTop[k]) * t; }
+            }
+            return Smooth(DryRidgeHalfM, 0, Math.Sqrt(best));
+        }
+
         /// <summary>How much of the Navajo mesas a point is on, 0 to 1 (a sharp cliff rim).</summary>
         public static double MesaWeight(double x, double z)
         {
-            if (x < CanyonX[0] - 2200 || x > 27200 || z > CanyonZ[0] + 2200 || z < CanyonZ[CanyonZ.Length - 1] - 2200) return 0;
+            if (x < CanyonX[0] - 2200 || x > 29000 || z > CanyonZ[0] + 2200 || z < CanyonZ[CanyonZ.Length - 1] - 2200) return 0;
             double d = CanyonDistance(x, z) + 440 * (Noise(x / 520 + 1.3, z / 520 + 7.7) - 0.5);
             return Smooth(0.3, 0.7, 1 - Smooth(980, 1540, d)) * Calm(x, z);
         }
@@ -281,15 +331,16 @@ namespace Ooda.Turn.Core
             double h = SeaFloorM;
             if (coast < 900)
             {
-                h = Mainland(x, z);
+                h = Mainland(x, z, coast);
                 h += (SeaFloorM - h) * Island.MainSea(coast);
             }
             double off = Island.OffshoreM(x, z);
             return off > h ? off : h;
         }
 
-        /// <summary>The main island's ground outside the Alps, before its coast.</summary>
-        static double Mainland(double x, double z)
+        /// <summary>The main island's ground outside the Alps, before its coast (coastM: how far past the waterline, Island.MainCoastM;
+        /// the dunes flatten out toward the beach).</summary>
+        static double Mainland(double x, double z, double coastM)
         {
             double n1 = Noise(x / 2600 + 13.1, z / 2600 + 7.7), n2 = Noise(x / 700 + 3.3, z / 700 + 91.2);
             double dw = DesertWeight(x, z);
@@ -302,7 +353,10 @@ namespace Ooda.Turn.Core
                 double r = 1 - Math.Abs(2 * Noise(x / 1550 + 21.7, z / 1550 + 5.9) - 1);
                 double r2 = 1 - Math.Abs(2 * Noise(x / 760 + 4.3, z / 760 + 17.8) - 1);
                 double crestBoost = Smooth(10800, 12000, x) * Smooth(13200, 11800, x);
-                green += fw * (36 + 245 * Math.Pow(r, 1.35) + 34 * n2 + crestBoost * (150 * Math.Pow(r, 1.2) + 55 * Math.Pow(r2, 1.45)));
+                // they stand highest against the Alps and step down eastward, so the mountains don't stop at a line
+                double r3 = 1 - Math.Abs(2 * Noise(x / 390 + 12.6, z / 390 + 6.1) - 1);
+                double tall = 1 + 1.7 * Smooth(11600, 9000, x);
+                green += fw * (36 + tall * 245 * Math.Pow(r, 1.35) + tall * 62 * r2 * r3 + 34 * n2 + crestBoost * (150 * Math.Pow(r, 1.2) + 55 * Math.Pow(r2, 1.45)));
             }
 
             double plateau = 36 + 32 * n1 + 7 * n2;
@@ -311,7 +365,16 @@ namespace Ooda.Turn.Core
             double mesa = MesaWeight(x, z);
             double calm = Calm(x, z);
             // Sweeping golden transverse mega-dunes across the rain-shadow desert peninsula
-            h += 58 * Dunes(x, z) * dw * (0.55 + 0.6 * n1) * calm * (1 - mesa);
+            h += 58 * Smooth(-150, -1300, coastM) * Dunes(x, z) * dw * dw * (0.55 + 0.6 * n1) * calm * (1 - mesa);
+
+            // The high ground climbs again east of the city: dry hills that rise southward into Red Canyon's mesas, so the
+            // mesas grow out of the land instead of standing alone in the dunes
+            double rise = DryRidge(x, z, out double ridgeTop);
+            if (rise > 0)
+            {
+                double r = 1 - Math.Abs(2 * Noise(x / 900 + 2.6, z / 900 + 11.4) - 1);
+                h += ridgeTop * rise * (0.45 + 0.75 * r) * calm * (1 - mesa);
+            }
 
             // Dramatic wind-carved sandstone desert escarpments & buttes framing the desert away from monuments, roads & city
             double eastEscarp = Smooth(13500, 15000, x) * Smooth(25400, 24000, x) * Smooth(0.45, 0.80, dw) * calm * (1 - mesa);
@@ -360,15 +423,15 @@ namespace Ooda.Turn.Core
                 h = Math.Max(h, (ReservoirLevelM + 38 + 24 * n2) * (1 - Smooth(1.5, 2.6, rr)));
                 if (rr < 1.7 && z < DamZ + 20) h = Math.Min(h, rr < 1 ? ReservoirLevelM - 24 * (1 - rr * rr) : ReservoirLevelM + (rr - 1) * 155);
             }
-            if (z > DamRiverFromZ && Math.Abs(x - ReservoirX) < 2800)
+            if (z > DamRiverFromZ && x > DamRiverPx[0] - 2500 && x < City.CentreX + 200)
             {
-                double d = Math.Abs(x - DamRiverX(z));
-                double slope = 0.30 + (0.12 - 0.30) * Smooth(DamRiverFromZ, DamRiverFromZ + 2000, z);
+                double d = DamRiverDistance(x, z, out double along);
+                d = Math.Max(0, d + 40 * (Noise(x / 260 + 2.7, z / 260 + 8.8) - 0.5) * Smooth(60, 200, d));
+                double slope = 0.30 + (0.10 - 0.30) * Smooth(0, 0.7, along);
                 h = Math.Min(h, d < DamRiverHalfM ? RiverBedM : -1.5 + (d - DamRiverHalfM) * slope);
             }
 
-            // Oasis River channel & Oasis Lake
-            if (z > LakeZ)
+            // Oasis River channel, down past the Oasis Lake to its delta on the south coast
             {
                 double d = Math.Abs(x - RiverX(z)), half = RiverHalf(z);
                 h = Math.Min(h, d < half ? RiverBedM : -1.5 + (d - half) * 0.12);
