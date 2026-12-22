@@ -248,7 +248,7 @@ Shader "Ooda/ToonLandModel"
                 }
 
                 // Storybook lush spring Alpine meadow ledges in true linear space matching ToonTerrain (Images 6, 7, 8)
-                half grass = smoothstep(_GrassSlope - 0.10, _GrassSlope + 0.06, up) * (1 - smoothstep(_GrassHigh - 140, _GrassHigh + 140, p.y + (n - 0.5) * 200));
+                half grass = smoothstep(_GrassSlope - 0.14, _GrassSlope + 0.08, up) * (1 - smoothstep(_GrassHigh - 140, _GrassHigh + 140, p.y + (n - 0.5) * 200));
                 half3 meadowCol = lerp(_GrassA.rgb, _GrassB.rgb, smoothstep(0.32, 0.68, n));
                 if (_ToonGhibli > 0.5)
                 {
@@ -283,6 +283,7 @@ Shader "Ooda/ToonLandModel"
                     ao = lerp(1.0, saturate(0.72 + det.r * 0.36), rockW * 0.35);
                     specStrength = max(snow * 0.18, rockW * 0.05);
                     roughness = lerp(0.82, 0.40, snow);
+                    col *= lerp(1.0, StoryPlane(Nlit, GetMainLight().direction), rockW);
                 }
 
                 half3 lit = ToonLandLightEx(col, p, Nlit, ao, specStrength, roughness);

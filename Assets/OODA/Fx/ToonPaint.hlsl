@@ -91,15 +91,15 @@ float2 PaintFacets(float2 p, float cell, float px)
 }
 
 // ---- the storybook cliffs and meadows (colours are linear, not sRGB) ----
-static const half3 StoryRockCool = half3(0.34, 0.33, 0.38);      // blue-grey granite
-static const half3 StoryRockMid  = half3(0.46, 0.41, 0.375);     // the grey most of a cliff is
-static const half3 StoryRockWarm = half3(0.61, 0.50, 0.40);      // sun-bleached buff
-static const float3 StoryBlock = float3(150.0, 300.0, 150.0);    // a big block, m (taller than wide: buttresses)
-static const float3 StoryChip  = float3(46.0, 80.0, 46.0);       // a chip off one, m
-static const half StoryBlockTurn = 0.62;                         // how far a big block's face turns from the hill's own
-static const half StoryChipTurn = 0.26;                          // the same for a chip
-static const half3 StoryMeadowDeep = half3(0.115, 0.250, 0.045); // grass in the hollows
-static const half3 StoryMeadowSun  = half3(0.290, 0.410, 0.070); // grass on the sunny swells
+static const half3 StoryRockCool = half3(0.40, 0.40, 0.46);      // blue-grey granite
+static const half3 StoryRockMid  = half3(0.52, 0.485, 0.46);     // the grey most of a cliff is
+static const half3 StoryRockWarm = half3(0.68, 0.59, 0.50);      // sun-bleached buff
+static const float3 StoryBlock = float3(105.0, 440.0, 105.0);    // a big block, m (much taller than wide: buttresses)
+static const float3 StoryChip  = float3(38.0, 105.0, 38.0);      // a chip off one, m
+static const half StoryBlockTurn = 0.80;                         // how far a big block's face turns from the hill's own
+static const half StoryChipTurn = 0.34;                          // the same for a chip
+static const half3 StoryMeadowDeep = half3(0.210, 0.390, 0.060); // grass in the hollows
+static const half3 StoryMeadowSun  = half3(0.480, 0.620, 0.100); // grass on the sunny swells
 
 float3 PaintHash3(float3 c)
 {
@@ -145,10 +145,14 @@ half3 StoryRock(float3 ws, float px, half grain, out half3 turn, out half tone)
     half3 col = lerp(StoryRockCool, StoryRockMid, smoothstep(0.12, 0.48, tone));
     col = lerp(col, StoryRockWarm, smoothstep(0.52, 0.90, tone));
     col *= lerp(0.94, 1.05, grain);
-    col *= lerp(half3(1, 1, 1), half3(0.66, 0.68, 0.78), max(bigGap * 0.8, smallGap * 0.45));
+    col *= lerp(half3(1, 1, 1), half3(0.66, 0.68, 0.78), bigGap * 0.22);
     turn = (big - 0.5) * half3(1, 0.7, 1) * (2.0 * StoryBlockTurn) + (small - 0.5) * half3(1, 0.7, 1) * (2.0 * StoryChipTurn);
     return col;
 }
+
+// Inside the sunlit band the toon light is one flat tone, which would hide the blocks; this gives each turned face its
+// own tone, by how squarely it meets the sun. N: the turned normal. Multiply the rock's colour by it.
+half StoryPlane(half3 N, half3 toSun) { return lerp(0.70, 1.16, smoothstep(0.05, 0.90, dot(N, toSun))); }
 
 // Meadow grass: sweeps a few hundred metres across with soft edges, and smaller ones inside them.
 half3 StoryMeadow(float2 p)

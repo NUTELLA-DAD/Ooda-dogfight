@@ -95,7 +95,7 @@ half3 ToonLandLightEx(half3 base, float3 positionWS, half3 N, half ao, half spec
     half3 skyRef = max(sh, half3(0.32, 0.46, 0.78) * max(sunLuma, 0.35)) * max(_Ambient, 0.72);
     half3 shadeTint = lerp(half3(0.42, 0.54, 0.88), half3(0.58, 0.72, 0.98), skyUp * 0.58);
     // (light enough that a shaded cliff is a soft blue-grey, as in the concept art, and not navy)
-    half3 minCobalt = half3(0.29, 0.35, 0.55) * max(sunLuma, 0.16);
+    half3 minCobalt = half3(0.43, 0.48, 0.65) * max(sunLuma, 0.16);
     half3 shadowLight = max(skyRef * shadeTint, minCobalt) * lerp(0.76, 1.0, ao);
 
     // Balanced warm storybook sunlight (preserves saturated apricot desert sand and lush spring-emerald meadows without neon clipping)

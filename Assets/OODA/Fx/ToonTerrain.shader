@@ -262,6 +262,7 @@ Shader "Ooda/ToonTerrain"
                     ao *= lerp(1.0, saturate(0.80 + det.g * 0.26), (grassW + forestW) * 0.40);
                     specStrength = max(wetShore * 0.40, max(snowMask * 0.18, rockMask * 0.05));
                     roughness = lerp(0.82, 0.26, saturate(wetShore * 1.15 + snowMask * 0.45));
+                    base *= lerp(1.0, StoryPlane(Nlit, GetMainLight().direction), rockMask * (1.0 - snowMask));
                 }
 
                 half3 col = ToonLandLightEx(base, i.positionWS, Nlit, ao, specStrength, roughness);
