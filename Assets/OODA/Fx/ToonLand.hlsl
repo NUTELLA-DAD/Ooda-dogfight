@@ -62,7 +62,11 @@ void SampleTerrainTriplanar(float3 p, float3 N, float scaleM, out half4 detail, 
 
 half3 ToonLandLightEx(half3 base, float3 positionWS, half3 N, half ao, half specStrength, half roughness)
 {
-    Light sun = GetMainLight(TransformWorldToShadowCoord(positionWS));
+    // the shadow is looked up a little way out from the surface, further out the more the light grazes it and the coarser
+    // the far shadow maps get: a wall the sun only skims was covered in dark scratches
+    float graze = 1.0 - saturate(dot(N, GetMainLight().direction));
+    float lift = _ToonGhibli * (0.35 + 0.65 * graze) * clamp(length(GetCameraPositionWS() - positionWS) * 0.012, 1.5, 9.0);
+    Light sun = GetMainLight(TransformWorldToShadowCoord(positionWS + N * lift));
     sun.color = clamp(sun.color, 0, 16);     // a first frame can arrive before the lighting is set up
     half shadow = sun.shadowAttenuation * sun.distanceAttenuation;
     half ndl = dot(N, sun.direction);
@@ -82,9 +86,9 @@ half3 ToonLandLightEx(half3 base, float3 positionWS, half3 N, half ao, half spec
     // Step 1: crisp cel shadow terminator with real cast-shadow cutoff
     // (a cloud takes most of the sun but not all of it, so land under one is cooler and quieter, not in the dark)
     half castShad = smoothstep(0.30, 0.68, shadow) * ToonCloudShadow(positionWS, sun.direction);
-    half litBand  = smoothstep(0.02, 0.13, ndl) * castShad;
+    half litBand  = smoothstep(-0.02, 0.24, ndl) * castShad;     // (soft enough that a hill rolls into its shade)
     // Step 2: bright sun-facing crown highlight band for chiseled peaks, ridges, and rolling hilltops
-    half crownBand = smoothstep(0.54, 0.72, ndl) * castShad;
+    half crownBand = smoothstep(0.42, 0.84, ndl) * castShad;
     // Slight smooth micro-modulation inside each cel band so faceted rock relief still reads crisply
     half bandDetail = lerp(0.93, 1.05, saturate(ndl * 0.65 + 0.35)) * lerp(0.84, 1.04, ao);
 
@@ -92,10 +96,10 @@ half3 ToonLandLightEx(half3 base, float3 positionWS, half3 N, half ao, half spec
     half3 sh = clamp(SampleSH(N), 0, 8);
     half skyUp = saturate(N.y * 0.5 + 0.5);
     half sunLuma = saturate(dot(sun.color, half3(0.30, 0.55, 0.15)));
-    half3 skyRef = max(sh, half3(0.32, 0.46, 0.78) * max(sunLuma, 0.35)) * max(_Ambient, 0.72);
-    half3 shadeTint = lerp(half3(0.42, 0.54, 0.88), half3(0.58, 0.72, 0.98), skyUp * 0.58);
+    half3 skyRef = max(sh, half3(0.40, 0.51, 0.72) * max(sunLuma, 0.35)) * max(_Ambient, 0.72);
+    half3 shadeTint = lerp(half3(0.60, 0.67, 0.86), half3(0.74, 0.83, 0.97), skyUp * 0.58);
     // (light enough that a shaded cliff is a soft blue-grey, as in the concept art, and not navy)
-    half3 minCobalt = half3(0.43, 0.48, 0.65) * max(sunLuma, 0.16);
+    half3 minCobalt = half3(0.655, 0.695, 0.775) * max(sunLuma, 0.16);
     half3 shadowLight = max(skyRef * shadeTint, minCobalt) * lerp(0.76, 1.0, ao);
 
     // Balanced warm storybook sunlight (preserves saturated apricot desert sand and lush spring-emerald meadows without neon clipping)
@@ -107,7 +111,8 @@ half3 ToonLandLightEx(half3 base, float3 positionWS, half3 N, half ao, half spec
     // Subtle crisp sunlit rim highlight on grazing peaks, mesas, and cliff edges
     float3 V = normalize(GetCameraPositionWS() - positionWS);
     half ndv = saturate(dot(N, V));
-    half rim = smoothstep(0.48, 0.88, pow(1.0 - ndv, 3.2)) * saturate(ndl + 0.20) * castShad;
+    // (a soft bloom of light toward the edge: with a crisp one every ridge had a pale line drawn along it)
+    half rim = pow(1.0 - ndv, 3.0) * saturate(ndl + 0.20) * castShad;
     shaded += base * sun.color * half3(0.22, 0.20, 0.15) * (rim * 0.26);
 
     // Subtle crisp cel specular accent (wet coastal sand, snow sparkle, glazed stone)

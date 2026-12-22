@@ -72,8 +72,10 @@ Shader "Ooda/Ink"
             #endif
                 float3 ws = ComputeWorldSpacePosition(uv, raw, UNITY_MATRIX_I_VP);
                 half3 inkTint = _ToonGhibli > 0.5 ? half3(0.08, 0.14, 0.28) : _InkColor.rgb;
-                half inkAlpha = _ToonGhibli > 0.5 ? 0.56 : _InkColor.a;
-                half3 col = lerp(unity_FogColor.rgb, ToonAtmosphere(inkTint, ws, 1), fog);
+                half inkAlpha = _ToonGhibli > 0.5 ? 0.20 : _InkColor.a;      // (a hint: the light and the air part the ridges now)
+                half3 col = ToonAtmosphere(inkTint, ws, 1);
+                // (the scene's fog is left out in the storybook look: it came out full at any distance, and the ink was a white line)
+                if (_ToonGhibli <= 0.5) col = lerp(unity_FogColor.rgb, col, fog);
                 return half4(col, ink * inkAlpha * (1 - 0.78 * ToonAtmoAmount(ws)));
             }
             ENDHLSL

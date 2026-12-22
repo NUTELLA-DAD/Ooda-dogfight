@@ -46,9 +46,9 @@ namespace Ooda.Fx
         readonly List<Object> made = new List<Object>();
 
         // ---- the greens, by kind (round, tall, pine): low and inside, tips and crown, and the second green some stands lean to
-        static readonly Color[] LeafLow = { new Color(0.27f, 0.47f, 0.17f), new Color(0.23f, 0.44f, 0.18f), new Color(0.13f, 0.35f, 0.22f) };
-        static readonly Color[] LeafHigh = { new Color(0.60f, 0.76f, 0.28f), new Color(0.52f, 0.71f, 0.28f), new Color(0.40f, 0.65f, 0.27f) };
-        static readonly Color[] LeafAlt = { new Color(0.50f, 0.71f, 0.29f), new Color(0.43f, 0.65f, 0.29f), new Color(0.29f, 0.57f, 0.31f) };
+        static readonly Color[] LeafLow = { new Color(0.22f, 0.34f, 0.18f), new Color(0.19f, 0.32f, 0.18f), new Color(0.12f, 0.27f, 0.20f) };
+        static readonly Color[] LeafHigh = { new Color(0.53f, 0.62f, 0.29f), new Color(0.46f, 0.57f, 0.28f), new Color(0.41f, 0.55f, 0.27f) };
+        static readonly Color[] LeafAlt = { new Color(0.47f, 0.60f, 0.29f), new Color(0.41f, 0.56f, 0.30f), new Color(0.25f, 0.43f, 0.29f) };
 
         void Dress()
         {
@@ -67,7 +67,7 @@ namespace Ooda.Fx
                 made.Add(drawFar[k] = TreeShapes.Make(k, TreeShapes.Weight.Far, into));
                 made.Add(drawLow[k] = TreeShapes.Make(k, TreeShapes.Weight.Low, into));
                 var m = new Material(basis) { name = $"Storybook tree {k}", hideFlags = HideFlags.HideAndDontSave, enableInstancing = true };
-                m.SetColor("_LeafLow", LeafLow[k]); m.SetColor("_LeafHigh", LeafHigh[k]); m.SetColor("_LeafAlt", LeafAlt[k]);
+                m.SetColor("_LeafLow", LeafLow[k]); m.SetColor("_LeafHigh", LeafHigh[k]); m.SetColor("_LeafAlt", LeafAlt[k]); m.SetFloat("_Vary", 0.22f);
                 made.Add(drawMaterials[k] = m);
             }
             drawLowMaterials = drawMaterials;

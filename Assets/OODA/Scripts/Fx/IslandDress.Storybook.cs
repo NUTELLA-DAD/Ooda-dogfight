@@ -18,8 +18,8 @@ namespace Ooda.Fx
     {
         static readonly Color32 VermilionBridge = C(0xc93524);
         static readonly Color32 VermilionDark = C(0x8f2218);
-        static readonly Color32 BlossomA = C(0xe84a2a);
-        static readonly Color32 BlossomB = C(0xf57433);
+        static readonly Color32 BlossomA = C(0xb8492c);
+        static readonly Color32 BlossomB = C(0xd08a3c);
         static readonly Color32 PineStoryA = C(0x1f6e36);
         static readonly Color32 PineStoryB = C(0x2f873e);
         static readonly Color32 PineStoryC = C(0x4ba33c);
@@ -33,7 +33,7 @@ namespace Ooda.Fx
         static readonly Color32 CactusGreen = C(0x3a8542);
         static readonly Color32 CactusDark = C(0x276130);
         static readonly Color32 PalmFrond = C(0x43963c);
-        static readonly Color32 FallsTurquoise = C(0x52e0dc);
+        static readonly Color32 FallsWater = C(0xa9d3e0);
         static readonly Color32 FallsFoam = C(0xf4fbff);
         static readonly Color32 FallsMist = C(0xe2f6ff);
         static readonly Color32 SockRed = C(0xd93224);
@@ -139,28 +139,35 @@ namespace Ooda.Fx
             const int Segs = 10;
             Vector2 dir = (poolPt - highPt).normalized;
             Vector2 side = new Vector2(-dir.y, dir.x);
-            Vector3 prevL = Vector3.zero, prevR = Vector3.zero, prevCL = Vector3.zero, prevCR = Vector3.zero;
+            Vector3 prevL = Vector3.zero, prevR = Vector3.zero;
             for (int k = 0; k <= Segs; k++)
             {
                 float u = k / (float)Segs;
                 Vector2 q = Vector2.Lerp(highPt, poolPt, u);
-                float hw = widthM * 0.5f * Mathf.Lerp(0.68f, 1.25f, u);
-                float cw = hw * 0.45f;
+                float hw = widthM * 0.5f * Mathf.Lerp(0.55f, 1.9f, u);
                 float gy = Mathf.Max(GroundY(q.x, q.y), Mathf.Max(GroundY(q.x - side.x * hw, q.y - side.y * hw), GroundY(q.x + side.x * hw, q.y + side.y * hw)));
                 float y = Mathf.Max(gy + 6.5f, Mathf.Lerp(yTop, yBot + 2f, Mathf.Pow(u, 0.92f)));
                 Vector3 c = new Vector3(q.x, y, q.y);
                 Vector3 s3 = new Vector3(side.x, 0f, side.y);
-                Vector3 L = c - s3 * hw, R = c + s3 * hw, CL = c - s3 * cw, CR = c + s3 * cw;
+                Vector3 L = c - s3 * hw, R = c + s3 * hw;
                 if (k > 0)
                 {
                     Vector3 n = Vector3.Cross(R - L, L - prevL).normalized;
                     if (n.y < 0) n = -n;
-                    p.Quad(prevL, prevR, R, L, n, FallsTurquoise);
-                    // Bright foaming white core sheet slightly proud of the turquoise cascade
-                    Vector3 lift = n * 0.9f;
-                    p.Quad(prevCL + lift, prevCR + lift, CR + lift, CL + lift, n, FallsFoam);
+                    p.Quad(prevL, prevR, R, L, n, FallsWater);
+                    // white strands down the sheet, no two as wide or as bright, each breaking off and starting again
+                    // (a cyan ribbon with one white stripe read as paint, not water)
+                    const int Strands = 7;
+                    for (int m = 0; m < Strands; m++)
+                    {
+                        if (Eastland.Hash(m * 31 + k * 7, 53) < 0.22) continue;
+                        float at0 = (m + 0.15f + 0.3f * (float)Eastland.Hash(m * 13, k + 3)) / Strands, at1 = at0 + (0.35f + 0.5f * (float)Eastland.Hash(m * 17, k + 9)) / Strands;
+                        float bt0 = (m + 0.15f + 0.3f * (float)Eastland.Hash(m * 13, k + 2)) / Strands, bt1 = bt0 + (0.35f + 0.5f * (float)Eastland.Hash(m * 17, k + 8)) / Strands;
+                        Vector3 lift = n * (0.8f + 0.5f * (m % 3));
+                        p.Quad(Vector3.Lerp(prevL, prevR, bt0) + lift, Vector3.Lerp(prevL, prevR, bt1) + lift, Vector3.Lerp(L, R, at1) + lift, Vector3.Lerp(L, R, at0) + lift, n, m % 2 == 0 ? FallsFoam : FallsMist);
+                    }
                 }
-                prevL = L; prevR = R; prevCL = CL; prevCR = CR;
+                prevL = L; prevR = R;
             }
             // Billowing mist & foam puffs at the plunge pool
             Vector3 foot = new Vector3(poolPt.x, yBot + 4f, poolPt.y);
@@ -328,10 +335,18 @@ namespace Ooda.Fx
 
         static void AddBlossomTree(EastlandScape.Part p, Vector3 foot, float scale, int seed)
         {
-            Color32 leaf = seed % 2 == 0 ? BlossomA : BlossomB;
+            Color32 leaf = seed % 3 == 0 ? BlossomB : BlossomA;
+            Color32 low = Color32.Lerp(leaf, C(0x5a2c2c), 0.35f), high = Color32.Lerp(leaf, C(0xf0b45a), 0.35f);
             EastlandScape.Tower(p, foot, 1.3f * scale, 0.9f * scale, -1f, 5.5f * scale, 5, TrunkWood);
-            AddPuffBall(p, foot + Vector3.up * (9.5f * scale), 6.8f * scale, 5.0f * scale, leaf);
-            AddPuffBall(p, foot + new Vector3(3.0f * scale, 8.2f * scale, -2.0f * scale), 4.8f * scale, 3.8f * scale, BlossomB);
+            // a broad crown of several heads round a darker heart, the sunny ones on top (two balls looked like pumpkins)
+            AddPuffBall(p, foot + Vector3.up * (8.0f * scale), 4.6f * scale, 3.4f * scale, low);
+            for (int k = 0; k < 6; k++)
+            {
+                float a = k * 1.047f + seed * 0.7f, r = Mathf.Lerp(2.6f, 4.0f, (float)Eastland.Hash(seed * 7 + k, 21));
+                float up = Mathf.Lerp(7.2f, 9.6f, (float)Eastland.Hash(seed * 5 + k, 83)), fat = Mathf.Lerp(2.1f, 3.1f, (float)Eastland.Hash(seed * 3 + k, 47));
+                AddPuffBall(p, foot + new Vector3(Mathf.Cos(a) * r, up, Mathf.Sin(a) * r) * scale, fat * scale, fat * 0.74f * scale, k % 2 == 0 ? leaf : low);
+            }
+            AddPuffBall(p, foot + Vector3.up * (11.0f * scale), 3.3f * scale, 2.5f * scale, high);
         }
 
         static void AddDatePalm(EastlandScape.Part p, Vector3 foot, float scale, int seed)

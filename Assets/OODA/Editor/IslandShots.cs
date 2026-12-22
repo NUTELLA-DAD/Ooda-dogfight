@@ -73,6 +73,10 @@ namespace Ooda.EditorTools
             Shot(cam, rt, dir, "r_fleet", new Vector3(7300, 260, -2300), new Vector3(8900, 10, -700));
             Shot(cam, rt, dir, "s_city_balloons", new Vector3(-1700, 620, 2900), new Vector3(-1700, 330, -1200));
 
+            Shot(cam, rt, dir, "t_low_meadow", new Vector3(-5600, 62, -8900), new Vector3(-4300, 60, -6500));
+            Shot(cam, rt, dir, "t2_valley_into_the_sun", new Vector3(-1800, 430, 6700), new Vector3(-1350, 130, 2500));
+            Shot(cam, rt, dir, "t3_ridges_far", new Vector3(-7200, 1500, 6800), new Vector3(6000, 1100, 7600));
+
             cam.targetTexture = null;
             Object.DestroyImmediate(camGo);
             Debug.Log($"OODA island shots: saved to {dir}");
@@ -80,6 +84,9 @@ namespace Ooda.EditorTools
 
         static void Shot(Camera cam, RenderTexture rt, string dir, string name, Vector3 from, Vector3 at)
         {
+            // OODA_SHOTS=f,h2,t (an environment variable) takes only the shots whose name starts with one of these and a "_"
+            string only = System.Environment.GetEnvironmentVariable("OODA_SHOTS");
+            if (!string.IsNullOrEmpty(only) && System.Array.IndexOf(only.Split(','), name.Split('_')[0]) < 0) return;
             cam.transform.position = from;
             cam.transform.LookAt(at);
             cam.Render();

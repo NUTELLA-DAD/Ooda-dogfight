@@ -276,6 +276,8 @@ Shader "Ooda/ToonWater"
 
             // ---------- Main Fragment Shader ----------
 
+            half4 _ToonSkyEdge;     // the sky where it meets the sea (Scripts/Fx/SkyTime.cs)
+
             half4 frag(Varyings i) : SV_Target
             {
                 float3 p = i.positionWS;
@@ -510,7 +512,7 @@ Shader "Ooda/ToonWater"
                 if (!isSea && _ToonGhibli > 0.5)
                 {
                     // Luminous storybook Alpine glacier-turquoise for Chalet Lake, rivers, and reservoirs (Images 6, 7, 8)
-                    half3 glacierTurq = lerp(half3(0.12, 0.64, 0.72), half3(0.03, 0.42, 0.58), smoothstep(0.15, 0.85, d01));
+                    half3 glacierTurq = lerp(half3(0.30, 0.70, 0.76), half3(0.09, 0.43, 0.61), smoothstep(0.15, 0.85, d01));
                     volumeCol = lerp(volumeCol, glacierTurq, 0.80 * (1.0 - sunset * 0.65));
                 }
 
@@ -559,7 +561,7 @@ Shader "Ooda/ToonWater"
                     }
 
                     // Physical Beer-Lambert absorption: crystal clear sand -> glowing turquoise shallows -> deep ocean sapphire.
-                    half3 absorbRate = isSea ? half3(0.24, 0.075, 0.038) : half3(0.32, 0.11, 0.058);
+                    half3 absorbRate = isSea ? half3(0.24, 0.075, 0.038) : half3(0.44, 0.22, 0.13);
                     half3 trans = exp(-refrDepth * absorbRate);
                     half3 deepScatter = volumeCol * directLight;
                     waterBody = bedCol * trans + deepScatter * (1.0 - trans);
@@ -672,7 +674,7 @@ Shader "Ooda/ToonWater"
                     // Alpine Lakes: delicate lacy shore lapping (no cartoon white ring).
                     float lapWave = 0.5 + 0.5 * sin(t * 0.95 + foamMacro * 6.2831853);
                     float shoreW = _FoamWidth * (0.40 + 0.35 * foamLace + 0.16 * lapWave);
-                    float lakeLap = (1.0 - smoothstep(shoreW * 0.35, shoreW, depth)) * smoothstep(0.30, 0.72, foamLace + 0.10) * 0.72;
+                    float lakeLap = (1.0 - smoothstep(shoreW * 0.35, shoreW, depth)) * smoothstep(0.30, 0.72, foamLace + 0.10) * 0.40;
 
                     // Alpine River: seamless flow-advected frothy rapids & gentle bank foam (zero chevron seams!).
                     half rapids = 0;
@@ -704,7 +706,10 @@ Shader "Ooda/ToonWater"
                 }
 
                 if (AnyIsNaN(col) || AnyIsInf(col)) col = midCol;
-                return half4(MixFog(ToonAtmosphere(col, p, 1.0), i.fog), alpha);
+                col = ToonAtmosphere(col, p, 1.0);
+                // out at the edge of the world the sea is the sky's own colour, so there is no ruled line where it ends
+                if (isSea && _ToonGhibli > 0.5) col = lerp(col, _ToonSkyEdge.rgb, smoothstep(9000.0, 38000.0, viewDist) * (1.0 - smoothstep(0.12, 0.45, V.y)) * 0.92);   // (looking down from very high, it stays blue)
+                return half4(MixFog(col, i.fog), alpha);
             }
             ENDHLSL
         }
