@@ -34,7 +34,7 @@ namespace Ooda.Turn.Core
         /// coast past the Alps (City: its towers are the ground there, so they are as solid as the rock), the cloud sea
         /// out over the open water to the south-east (Skyscape: towering cloud all round, a cloud deck under the fight),
         /// the desert valley south of the city, up the river between the pyramids and the obelisks (Eastland: the
-        /// stone is ground too), Red Canyon through the mesas east of it, and Volcano Isle off the north-west coast (Island).
+        /// stone is ground too), Red Canyon through the mesas east of it, and the volcano crowning the Alps (Island).
         /// </summary>
         public static readonly Arena[] All =
         {
@@ -54,8 +54,8 @@ namespace Ooda.Turn.Core
                         x = City.CentreX, z = -4350, altFt = 1850, axisDeg = 0, halfLengthM = 2900, halfWidthM = 900 },
             new Arena { name = "Red Canyon", blurb = "A deep 450 m slot canyon through towering Navajo mesas, from the desert out to the sea. Fly the rim, or drop into the slot and hope it bends your way.",
                         x = 22450, z = -3200, altFt = 3150, axisDeg = 118, halfLengthM = 2600, halfWidthM = 900 },
-            new Arena { name = "Volcano Isle", blurb = "Out past the north-west coast, with the towering 840 m volcanic cone between you and them. Go round it, or over the smoking crater.",
-                        x = Island.VolcanoX, z = Island.VolcanoZ, altFt = 4450, axisDeg = 20, halfLengthM = 3000, halfWidthM = 900 },
+            new Arena { name = "Volcano Peak", blurb = "Round the volcano crowning the Alps, 4,600 m high, lava running down its face. Go round the cone, or over the smoking crater.",
+                        x = Island.VolcanoX, z = Island.VolcanoZ, altFt = 17000, axisDeg = 20, halfLengthM = 3000, halfWidthM = 900 },
         };
 
         /// <summary>The city's arena's number in All.</summary>
@@ -69,7 +69,7 @@ namespace Ooda.Turn.Core
         /// <summary>The desert's arena's number in All.</summary>
         public const int DesertIndex = 6;
 
-        /// <summary>Red Canyon's and Volcano Isle's numbers in All.</summary>
+        /// <summary>Red Canyon's and the volcano's numbers in All.</summary>
         public const int CanyonIndex = 7, VolcanoIndex = 8;
 
         public static int Count => All.Length;

@@ -149,6 +149,15 @@ namespace Ooda.EditorTools
                         if ((X(i) - cx) * (X(i) - cx) + (X(j) - cz) * (X(j) - cz) < cr * cr) guard[j, i] = true;
             }
 
+            // and none on the volcano's cone: it is the Alps' highest peak, its own shape all the way up
+            {
+                float cx = (float)Island.VolcanoX, cz = (float)Island.VolcanoZ, cr = (float)Island.VolcanoRadiusM * 0.8f;
+                int ci = Idx(cx), cj = Idx(cz), rc = Mathf.CeilToInt(cr / Cell) + 1;
+                for (int j = Mathf.Max(0, cj - rc); j <= Mathf.Min(Res - 1, cj + rc); j++)
+                    for (int i = Mathf.Max(0, ci - rc); i <= Mathf.Min(Res - 1, ci + rc); i++)
+                        if ((X(i) - cx) * (X(i) - cx) + (X(j) - cz) * (X(j) - cz) < cr * cr) guard[j, i] = true;
+            }
+
             // Richly dress the sculpted Alpine cordillera and pastoral foothills with our existing Hi3D Mountain & Foothill
             // models, keeping them cleanly clear of valleys, arenas, rail, castle crag, and the eastern transition band
             // (x < 6800 for tall mountains) so peaks unite into natural ranges with zero vertical seam cliff.
@@ -244,10 +253,14 @@ namespace Ooda.EditorTools
             float b = Mathf.Min(natural, limit);
             if (natural - b > peak * 0.4f) return Why("would sink too far");
             if (b + peak > k.summit) return Why("too tall");
+            if (b + peak > VolcanoRival) return Why("taller than the volcano");
             if (b + peak - underPeak < k.rise) return Why("too low");
             p.pos.y = b;
             return true;
         }
+
+        /// <summary>No mountain may stand within 600 m of the volcano's height: it is the Alps' highest peak.</summary>
+        static readonly float VolcanoRival = (float)Island.VolcanoTopM - 600f;
 
         static readonly Dictionary<string, int> whyNot = new Dictionary<string, int>();
         static bool Why(string reason) { whyNot[reason] = whyNot.TryGetValue(reason, out int n) ? n + 1 : 1; return false; }

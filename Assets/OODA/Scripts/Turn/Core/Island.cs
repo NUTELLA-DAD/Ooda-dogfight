@@ -5,7 +5,7 @@ namespace Ooda.Turn.Core
     /// <summary>
     /// The island's outline: a cohesive tectonic crescent archipelago sculpted from sweeping alpine cordilleras, deep
     /// fjords, the Grand Emerald Gulf, the Skyline Harbour peninsula, the sun-baked eastern desert &amp; Red Canyon cape,
-    /// and asymmetric offshore island arcs (Volcano Isle's volcanic chain, western sea stacks, SW airfield atoll,
+    /// and asymmetric offshore island arcs (volcanic skerries, western sea stacks, SW airfield atoll,
     /// southern sand spit, and the sweeping eastern barrier island). Both the Alps' terrain (Editor/AlpineLayout) and
     /// the procedural eastlands &amp; islands (Eastland) query MainCoastM and OffshoreM so every coast meets seamlessly.
     ///
@@ -77,7 +77,7 @@ namespace Ooda.Turn.Core
             new Oval(-9250, -2600, 1450,  940,  -2),   // Harbour Fjord, west (spanned by the crimson Harbour Bridge)
             new Oval(    0, -9200,  560, 1080,   4),   // Main Alpine River Estuary, south
             new Oval( 7450, -8250, 2100,  940,   8),   // Sheltered Emerald Lagoon, behind the curved sand spit & lighthouse
-            new Oval(-8250,  5450, 1800,  340, -12),   // NW Glacier Fjord, slicing beneath High Pass toward Volcano Isle
+            new Oval(-8250,  5450, 1800,  340, -12),   // NW Glacier Fjord, slicing beneath High Pass
             new Oval(11650, -7350, 3050, 4000,  16),   // Grand Emerald Gulf: sweeping turquoise bay dividing Alps & Pyramid Peninsula
             new Oval(12400,  8400, 1800, 2000, -12),   // Skyline West Harbour Cove (between Dam River fjord and the city seawall)
             new Oval(20500,  8800, 1950, 1550,  18),   // Skyline East Bay (between the city headland and City Airport)
@@ -143,28 +143,35 @@ namespace Ooda.Turn.Core
 
         // ---------- the named offshore islands & natural archipelago arcs ----------
 
-        public const double VolcanoX = -12600, VolcanoZ = 7500, VolcanoRadiusM = 2000, VolcanoTopM = 840, CraterRadiusM = 230;
+        // ---------- the volcano: the Alps' highest peak ----------
 
-        /// <summary>Volcano Isle: a towering 840 m stratovolcano cone with deeply eroded radial basalt ribs and a jagged smoking caldera, the lava 95 m down inside the rim.</summary>
+        /// <summary>The volcano crowning the Alps (where the North Divide Horn stood, between the High Pass and the main pass):
+        /// its middle, the radius of its cone's foot, the height of its crater rim and the crater's radius, metres. The lava
+        /// flows from the rim down its south-south-east face (LavaBearingDeg, clockwise from north) towards the main valley.</summary>
+        public const double VolcanoX = -1750, VolcanoZ = 3450, VolcanoRadiusM = 3400, VolcanoTopM = 4600, CraterRadiusM = 420;
+        public const double LavaBearingDeg = 150;
+
+        /// <summary>The volcano's cone at a point (metres over the sea), 0 past its foot: a stratovolcano, broad and gentle at
+        /// the foot and steepening to the top, with deep radial gullies down its flanks and a jagged crater rim, the lava lake
+        /// 180 m down inside it. The Alps' terrain takes it in before the valleys are carved (Editor/AlpineLayout).</summary>
         public static double VolcanoM(double x, double z)
         {
             double dx = x - VolcanoX, dz = z - VolcanoZ, r = Math.Sqrt(dx * dx + dz * dz);
-            if (r > VolcanoRadiusM + 750) return SeaFloorM;
+            if (r > VolcanoRadiusM * 1.25) return 0;
             double a = Math.Atan2(dz, dx);
-            double edge = VolcanoRadiusM * (1 + 0.11 * Math.Sin(3 * a + 0.6) + 0.07 * Math.Sin(5 * a - 0.9) + 0.05 * Math.Sin(7 * a + 2.0));
-            double u = Math.Max(0, 1 - r / edge);
-            double gully = 0.5 + 0.5 * Math.Sin(13 * a + 5.5 * Eastland.Noise(x / 520 + 1.1, z / 520 + 9.9));
-            double rib = Math.Pow(gully, 1.35);
-            double h = 4 + VolcanoTopM * 1.34 * Math.Pow(u, 1.42) * (1 - 0.21 * rib * (1 - u) * 4 * u);
-            if (r < CraterRadiusM * 1.6)
+            double edge = VolcanoRadiusM * (1 + 0.10 * Math.Sin(3 * a + 0.6) + 0.06 * Math.Sin(5 * a - 0.9) + 0.04 * Math.Sin(7 * a + 2.0));
+            double u = Math.Min(1, Math.Max(0, 1 - (r - CraterRadiusM) / (edge - CraterRadiusM)));   // 1 at the rim, 0 at the foot
+            double gully = 0.5 + 0.5 * Math.Sin(17 * a + 6.5 * Eastland.Noise(x / 900 + 1.1, z / 900 + 9.9));
+            double rib = Math.Pow(gully, 1.6);
+            double h = (VolcanoTopM + 40) * Math.Pow(u, 1.7) * (1 - 0.16 * rib * 4 * u * (1 - u));
+            if (r < CraterRadiusM * 1.7)
             {
-                double rimJag = 24 * Math.Sin(5 * a + 1.1) + 14 * Math.Cos(9 * a - 0.4);
-                double rim = VolcanoTopM + rimJag, lava = VolcanoTopM - 95;
+                double rimJag = 45 * Math.Sin(5 * a + 1.1) + 25 * Math.Cos(9 * a - 0.4);
+                double rim = VolcanoTopM + rimJag, lava = VolcanoTopM - 180;
                 double c = Eastland.Smooth(CraterRadiusM * 0.55, CraterRadiusM, r);
-                h = Math.Min(h, r < CraterRadiusM ? lava + (rim - lava) * c : rim + (h - rim) * Eastland.Smooth(CraterRadiusM, CraterRadiusM * 1.6, r));
+                h = Math.Min(h, r < CraterRadiusM ? lava + (rim - lava) * c : rim + (h - rim) * Eastland.Smooth(CraterRadiusM, CraterRadiusM * 1.7, r));
             }
-            double past = r - edge;
-            return h + (SeaFloorM - h) * Eastland.Smooth(-160, 380, past);
+            return h * (1 - Eastland.Smooth(edge * 0.98, edge * 1.2, r));
         }
 
         /// <summary>Whether a point is on the lava in the crater.</summary>
@@ -185,7 +192,7 @@ namespace Ooda.Turn.Core
         /// Natural asymmetric island arcs &amp; barrier islands replacing the old uniform dotted ring:
         /// - SW Airfield Atoll &amp; flanking coral cays
         /// - Eastern Sweeping Crescent Barrier Island (at the end of the Causeway) &amp; sandstone reef headlands
-        /// - Volcanic satellite skerries trailing off Volcano Isle
+        /// - Volcanic skerries off the north-west coast
         /// - Rocky Alpine fjord islets off the NW/North cliffs
         /// - Turquoise-ringed tropical cays guarding the mouth of the Grand Emerald Gulf &amp; SE dunes
         /// </summary>
@@ -196,7 +203,7 @@ namespace Ooda.Turn.Core
             new Isle { o = new Oval( 29450, -2100,  580, 2350,  -8), topM = 28,  crag = 0.40 }, // Eastern Barrier Island (main ridge)
             new Isle { o = new Oval( 29050, -4550,  480,  860,  24), topM = 34,  crag = 0.55 }, // Eastern Barrier Island (south sandstone spur)
 
-            // Volcanic satellite islets trailing off Volcano Isle (NW tectonic arc)
+            // Volcanic skerries off the north-west coast
             new Isle { o = new Oval(-10850,  9350,  520,  310, -28), topM = 68,  crag = 0.85 },
             new Isle { o = new Oval(-14400,  5150,  460,  290,  35), topM = 54,  crag = 0.75 },
             new Isle { o = new Oval(-13850,  9650,  340,  220, -15), topM = 42,  crag = 0.70 },
@@ -265,12 +272,11 @@ namespace Ooda.Turn.Core
             return h + (SeaFloorM - h) * Eastland.Smooth(-35, 310, past);
         }
 
-        /// <summary>The ground of everything off the main island at a point (Volcano Isle, curved barrier spit, and the
+        /// <summary>The ground of everything off the main island at a point (the curved barrier spit and the
         /// natural offshore island arcs), metres over the sea; the sea floor where there is none.</summary>
         public static double OffshoreM(double x, double z)
         {
             double h = Math.Max(IslesM(x, z), CurvedSpitM(x, z));
-            if (x < VolcanoX + VolcanoRadiusM + 850 && z > VolcanoZ - VolcanoRadiusM - 850) h = Math.Max(h, VolcanoM(x, z));
             return h;
         }
 

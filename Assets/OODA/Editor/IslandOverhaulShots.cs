@@ -82,10 +82,10 @@ namespace Ooda.EditorTools
                 new Vector3(21400f, 155f, -2850f),
                 new Vector3(23450f, 195f, -4200f));
 
-            // 7. Volcano Isle verticality: towering 840 m eroded basalt cone, emerald skirt, smoking caldera & offshore sea stacks.
+            // 7. The volcano crowning the Alps: the 4,600 m cone from the south-east, its smoking crater and the lava down its face.
             Shot(cam, rt, dir, "07_volcano_vertical",
-                new Vector3((float)Island.VolcanoX - 3100f, 680f, (float)Island.VolcanoZ - 2600f),
-                new Vector3((float)Island.VolcanoX, 540f, (float)Island.VolcanoZ));
+                new Vector3((float)Island.VolcanoX + 3600f, 3900f, (float)Island.VolcanoZ - 6600f),
+                new Vector3((float)Island.VolcanoX, 2700f, (float)Island.VolcanoZ));
 
             // 8. Southern Emerald Lagoon, curved golden barrier Sand Spit, Gulf entrance lighthouse & eastern foothills.
             Shot(cam, rt, dir, "08_sand_spit_lagoon",

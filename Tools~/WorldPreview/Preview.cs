@@ -122,8 +122,8 @@ namespace Ooda.EditorTools
                 };
                 int offOk = offSpots.Count(s => east.GroundM(s.x, s.z) > 2);
                 Check(offOk == offSpots.Length, $"natural asymmetric offshore island arcs ({offOk} of {offSpots.Length} island clusters above sea)");
-                double vt = east.GroundM(Island.VolcanoX + Island.CraterRadiusM * 1.05, Island.VolcanoZ), vl = east.GroundM(Island.VolcanoX, Island.VolcanoZ);
-                Check(vt > Island.VolcanoTopM - 60 && vl < vt - 40 && vl > 300, $"Volcano Isle: its rim {vt:F0} m, the lava {vl:F0} m");
+                double vt = Island.VolcanoM(Island.VolcanoX + Island.CraterRadiusM * 1.05, Island.VolcanoZ), vl = Island.VolcanoM(Island.VolcanoX, Island.VolcanoZ);
+                Check(vt > Island.VolcanoTopM - 60 && vl < vt - 40 && vl > 300, $"the volcano: its rim {vt:F0} m, the lava {vl:F0} m");
                 foreach (var p in Island.Pads)
                 {
                     float lo = float.MaxValue, hi = float.MinValue;

@@ -839,8 +839,18 @@ namespace Ooda.EditorTools
                     }
             }
 
-            // 1. North Divide Horn: dramatic 3,350 m Matterhorn-style massif between High Pass & Main Pass
-            RaiseCrag(-1750f, 3450f, 1900f, 1650f, 22f, 3350f, 0f, 160f);
+            // 1. The volcano (Island.VolcanoM): the Alps' highest peak, a 4,600 m stratovolcano between High Pass & Main Pass,
+            // its crater smoking and its lava running down the south-south-east face (Fx/IslandDress.Coast)
+            {
+                float vr = (float)Island.VolcanoRadiusM * 1.25f;
+                int ci = Idx((float)Island.VolcanoX), cj = Idx((float)Island.VolcanoZ), rc = Mathf.CeilToInt(vr / Cell) + 1;
+                for (int j = Mathf.Max(0, cj - rc); j <= Mathf.Min(Res - 1, cj + rc); j++)
+                    for (int i = Mathf.Max(0, ci - rc); i <= Mathf.Min(Res - 1, ci + rc); i++)
+                    {
+                        float cone = (float)Island.VolcanoM(X(i), X(j));
+                        if (cone > 0f) h[j, i] = SmoothMax(h[j, i], cone, 120f);
+                    }
+            }
 
             // 2. Sunlit Ridge Fin: sculpted craggy limestone ridge splitting the eastern basin into twin channels
             RaiseCrag(3150f, 1350f, 1700f, 1100f, 58f, 1560f, 0f, 135f);

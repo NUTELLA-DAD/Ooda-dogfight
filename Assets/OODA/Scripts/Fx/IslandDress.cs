@@ -44,12 +44,15 @@ namespace Ooda.Fx
         static readonly Color32 Asphalt = C(0x4a4a4e), Apron = C(0x8c8a84), Paint = C(0xf0eee6), RoadMain = C(0x8a8478), RoadLane = C(0xb39a6c), Verge = C(0x8c8358);
         static readonly Color32 HangarWall = C(0x9aa0a0), HangarRoof = C(0x5d6f66), TowerWall = C(0xe6e2d6), TowerGlass = C(0x3e5c6a);
 
+        static Terrain alps;
+
         /// <summary>The ground under a point: the Alps' terrain inside their square, else the lands round them.</summary>
         static float GroundY(float x, float z)
         {
             if (Eastland.InAlps(x, z))
             {
                 var t = Terrain.activeTerrain;
+                if (t == null) t = alps != null ? alps : (alps = Object.FindFirstObjectByType<Terrain>());   // (none active yet in a batch render)
                 if (t != null) return t.SampleHeight(new Vector3(x, 0, z)) + t.transform.position.y;
             }
             return (float)Eastland.Land.GroundM(x, z);

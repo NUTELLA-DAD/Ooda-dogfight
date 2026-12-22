@@ -137,33 +137,24 @@ namespace Ooda.Fx
 
         Material plumeMat;
 
-        /// <summary>Volcano Isle's emerald coastal groves, jagged Porco Rosso sea stacks, and true Ghibli cloud-shader caldera plume.</summary>
+        /// <summary>The volcano crowning the Alps (Island.VolcanoM): its lava lake and the lava flowing down its face, its
+        /// smoke plume; and the sea stacks off the west coast.</summary>
         void VolcanoAndStacks(Material land)
         {
             var p = new EastlandScape.Part();
-
-            // 1. Lush emerald coastal groves clothing Volcano Isle's green skirt and nearby islets (dense natural copses)
-            for (int t = 0; t < 720; t++)
-            {
-                float ang = (float)Eastland.Hash(t * 19 + 3, 307) * Mathf.PI * 2f;
-                float rr = Mathf.Lerp(740f, (float)Island.VolcanoRadiusM + 420f, (float)Eastland.Hash(t * 31 + 9, 409));
-                float tx = (float)Island.VolcanoX + Mathf.Cos(ang) * rr;
-                float tz = (float)Island.VolcanoZ + Mathf.Sin(ang) * rr;
-                float gy = GroundY(tx, tz);
-                if (gy < 3.8f || gy > 115f) continue;
-                if (Eastland.Noise(tx / 240.0 + 5.7, tz / 240.0 + 1.9) < 0.30) continue;
-                float sc = Mathf.Lerp(1.25f, 2.35f, (float)Eastland.Hash(t * 13, 83));
-                AddStylizedTree(p, new Vector3(tx, gy, tz), sc, t % 4 == 0, t + 500);
-            }
+            LavaLake(p);
+            int run = LavaFlow(p, (float)Island.LavaBearingDeg, 0f, 300, 7);
+            int tongue = LavaFlow(p, (float)Island.LavaBearingDeg + 38f, 0f, 150, 19);   // a younger tongue off to the south-west
+            Debug.Log($"OODA: the volcano's lava: the crater lake at {GroundY((float)Island.VolcanoX, (float)Island.VolcanoZ):F0} m, flows of {run * 16} m and {tongue * 16} m.");
 
             // 2. Eight towering offshore sea stack spires off Volcano Isle & Harbour Bay headlands (outside start corridors)
             (float x, float z, float r, float h)[] stacks =
             {
-                ((float)Island.VolcanoX - 1850f, (float)Island.VolcanoZ - 1450f, 64f, 148f),
-                ((float)Island.VolcanoX - 1650f, (float)Island.VolcanoZ - 1620f, 38f, 92f),
-                ((float)Island.VolcanoX + 1950f, (float)Island.VolcanoZ - 1150f, 58f, 132f),
-                ((float)Island.VolcanoX + 2150f, (float)Island.VolcanoZ + 900f,  52f, 118f),
-                ((float)Island.VolcanoX - 2100f, (float)Island.VolcanoZ + 1100f, 70f, 155f),
+                (-14450f, 6050f, 64f, 148f),
+                (-14250f, 5880f, 38f, 92f),
+                (-10650f, 6350f, 58f, 132f),
+                (-10450f, 8400f, 52f, 118f),
+                (-14700f, 8600f, 70f, 155f),
                 (-9950f, -1520f, 48f, 112f),
                 (-9820f, -3820f, 58f, 128f),
                 (-10120f, -3960f, 34f, 78f),
@@ -175,11 +166,76 @@ namespace Ooda.Fx
                 AddSeaStack(p, new Vector3(st.x, 0f, st.z), st.r, st.h, s);
             }
 
-            Add("Volcano & Sea Stacks", p, land, true);
+            Add("Volcano Lava & Sea Stacks", p, land, true);
             BuildVolcanoPlume();
         }
 
-        /// <summary>Billowing Ghibli volcanic smoke & steam plume rising from Volcano Isle's crater on Ooda/ToonCloud.</summary>
+        // the lava's colours: glowing (ToonLandModel lights orange vertex colours as molten rock, even in shade) and the
+        // cooled black crust of its levees
+        static Color32 Ground(int rgb) { var k = (Color32)EastlandScape.Hex(rgb); k.a = 100; return k; }   // alpha 100: lit as ground
+        static readonly Color32 LavaHot = Ground(0xffb22e), LavaRed = Ground(0xff841c), LavaCrust = Ground(0x2e2a33), LavaAsh = Ground(0x4a4148);
+
+        /// <summary>The lava lake in the crater: a glowing disc on the crater floor, hottest in the middle, a crust round its edge.</summary>
+        static void LavaLake(EastlandScape.Part p)
+        {
+            var c = new Vector2((float)Island.VolcanoX, (float)Island.VolcanoZ);
+            float rIn = (float)Island.CraterRadiusM * 0.5f, rOut = (float)Island.CraterRadiusM * 0.72f;
+            float y0 = GroundY(c.x, c.y);
+            const int N = 40;
+            for (int k = 0; k < N; k++)
+            {
+                float a0 = k * Mathf.PI * 2f / N, a1 = (k + 1) * Mathf.PI * 2f / N;
+                Vector2 d0 = new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)), d1 = new Vector2(Mathf.Cos(a1), Mathf.Sin(a1));
+                Vector3 P(Vector2 q) => new Vector3(q.x, Mathf.Max(y0, GroundY(q.x, q.y)) + 3f, q.y);
+                Vector3 m = new Vector3(c.x, y0 + 3f, c.y);
+                p.Tri(m, P(c + d1 * rIn), P(c + d0 * rIn), Vector3.up, LavaHot);
+                p.Quad(P(c + d0 * rIn), P(c + d1 * rIn), P(c + d1 * rOut), P(c + d0 * rOut), Vector3.up, LavaRed);
+            }
+        }
+
+        /// <summary>A lava flow from the crater's rim down the volcano's face: it sets off on its bearing (degrees clockwise
+        /// from north) and follows the fall of the ground, meandering, for up to `steps` 16 m steps or until the ground
+        /// levels out; a glowing channel widening as it goes, between black levees of cooled crust.</summary>
+        static int LavaFlow(EastlandScape.Part p, float bearingDeg, float startAlong, int steps, int seed)
+        {
+            var c = new Vector2((float)Island.VolcanoX, (float)Island.VolcanoZ);
+            Vector2 dir = new Vector2(Mathf.Sin(bearingDeg * Mathf.Deg2Rad), Mathf.Cos(bearingDeg * Mathf.Deg2Rad));
+            Vector2 heading = dir;
+            Vector2 q = c + dir * ((float)Island.CraterRadiusM * 1.12f + startAlong);   // from just over the rim
+            const float Step = 16f;
+            Vector2 prevL = default, prevR = default, prevCL = default, prevCR = default;
+            float prevY = 0f;
+            for (int k = 0; k <= steps; k++)
+            {
+                float t = k / (float)steps;
+                // the fall of the ground here
+                float e = 14f;
+                Vector2 grad = new Vector2(GroundY(q.x + e, q.y) - GroundY(q.x - e, q.y), GroundY(q.x, q.y + e) - GroundY(q.x, q.y - e));
+                Vector2 down = grad.sqrMagnitude > 1e-4f ? -grad.normalized : heading;
+                float wander = ((float)Eastland.Noise(k * 0.045 + seed * 3.1, seed * 1.7) - 0.5f) * 1.1f;
+                Vector2 side = new Vector2(heading.y, -heading.x);
+                heading = (heading * 1.3f + down * 1.0f + dir * 0.35f + side * wander).normalized;
+                float ground = GroundY(q.x, q.y);
+                if (k > 20 && ground < Island.VolcanoTopM * 0.3 && grad.magnitude < 2f * e * 0.04f) return k;   // flatter than 1 in 25 low down: it has pooled
+
+                float half = Mathf.Lerp(45f, 130f, Mathf.Sqrt(t)) * (0.8f + 0.4f * (float)Eastland.Noise(k * 0.09 + seed, 4.2));
+                float core = half * Mathf.Lerp(0.75f, 0.45f, t);   // the glowing channel narrows as the crust grows over it
+                Vector2 L = q - side * half, R = q + side * half, CL = q - side * core, CR = q + side * core;
+                if (k > 0)
+                {
+                    Vector3 V3(Vector2 a, float lift) => new Vector3(a.x, GroundY(a.x, a.y) + lift, a.y);
+                    float lift = 3.5f + Mathf.Min(10f, Mathf.Abs(ground - prevY) * 0.35f);
+                    p.Quad(V3(prevL, lift - 0.6f), V3(prevCL, lift), V3(CL, lift), V3(L, lift - 0.6f), Vector3.up, k % 7 == 0 ? LavaAsh : LavaCrust);
+                    p.Quad(V3(prevCR, lift), V3(prevR, lift - 0.6f), V3(R, lift - 0.6f), V3(CR, lift), Vector3.up, k % 7 == 3 ? LavaAsh : LavaCrust);
+                    p.Quad(V3(prevCL, lift + 0.4f), V3(prevCR, lift + 0.4f), V3(CR, lift + 0.4f), V3(CL, lift + 0.4f), Vector3.up, t < 0.55f || k % 3 != 0 ? LavaHot : LavaRed);
+                }
+                prevL = L; prevR = R; prevCL = CL; prevCR = CR; prevY = ground;
+                q += heading * Step;
+            }
+            return steps;
+        }
+
+        /// <summary>Billowing Ghibli volcanic smoke & steam plume rising from the volcano's crater on Ooda/ToonCloud.</summary>
         void BuildVolcanoPlume()
         {
             var sh = Shader.Find("Ooda/ToonCloud");
@@ -195,9 +251,10 @@ namespace Ooda.Fx
             plumeMat.SetColor("_StormMid", new Color(0.62f, 0.59f, 0.64f, 1f));
             plumeMat.SetColor("_StormShade", new Color(0.39f, 0.39f, 0.47f, 1f));
 
-            Vector3 crater = new Vector3((float)Island.VolcanoX, (float)Island.VolcanoTopM - 10f, (float)Island.VolcanoZ);
-            float baseY = crater.y - 35f, topY = crater.y + 620f;
-            Vector3 heart = crater + new Vector3(240f, 260f, 110f);
+            const float S = 2.4f;   // the plume's size to the 4,600 m volcano's
+            Vector3 crater = new Vector3((float)Island.VolcanoX, (float)Island.VolcanoTopM - 120f, (float)Island.VolcanoZ);
+            float baseY = crater.y - 35f * S, topY = crater.y + 620f * S;
+            Vector3 heart = crater + new Vector3(240f, 260f, 110f) * S;
 
             var verts = new System.Collections.Generic.List<Vector3>(256);
             var uv0 = new System.Collections.Generic.List<Vector4>(256);
@@ -205,7 +262,7 @@ namespace Ooda.Fx
             var uv2 = new System.Collections.Generic.List<Vector4>(256);
             var uv3 = new System.Collections.Generic.List<Vector4>(256);
             var tris = new System.Collections.Generic.List<int>(384);
-            var box = new Bounds(heart, Vector3.one * 1200f);
+            var box = new Bounds(heart, Vector3.one * 1200f * S);
 
             void Puff(Vector3 c, float r, float kind, float shape, float lobes, float order, float billow = 0f)
             {
@@ -228,10 +285,10 @@ namespace Ooda.Fx
             for (int k = 0; k < Steps; k++)
             {
                 float u = k / (float)(Steps - 1);
-                float driftX = Mathf.Pow(u, 1.55f) * 560f + Mathf.Sin(u * 5.2f) * 34f;
-                float driftZ = Mathf.Pow(u, 1.55f) * 230f + Mathf.Cos(u * 4.4f) * 26f;
-                float py = Mathf.Pow(u, 0.88f) * 520f;
-                float r = Mathf.Lerp(82f, 185f, Mathf.Pow(u, 0.72f));
+                float driftX = (Mathf.Pow(u, 1.55f) * 560f + Mathf.Sin(u * 5.2f) * 34f) * S;
+                float driftZ = (Mathf.Pow(u, 1.55f) * 230f + Mathf.Cos(u * 4.4f) * 26f) * S;
+                float py = Mathf.Pow(u, 0.88f) * 520f * S;
+                float r = Mathf.Lerp(82f, 185f, Mathf.Pow(u, 0.72f)) * S;
                 Vector3 c = crater + new Vector3(driftX, py, driftZ);
                 float kind = u < 0.45f ? 1f : 0f;   // smoky storm-ash lower down, sunlit steam cumulus higher up
                 float sh0 = (float)Eastland.Hash(k * 13 + 5, 61);
