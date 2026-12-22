@@ -38,11 +38,21 @@ half3 ToonAtmoHaze(float3 positionWS)
     return lerp(_ToonAtmoColor.rgb, _ToonAtmoSunColor.rgb, saturate(toSun + broad));
 }
 
+// Distance in steps of blue: the first few kilometres of air are a deeper, clearer blue than the sky's edge, and only
+// the farthest land pales into the horizon. That order (green, blue-green, blue, pale blue) is what makes one ridge
+// read behind another; one flat haze colour turned the whole distance milky.
+half3 ToonAtmoLayer(half3 haze, half amt)
+{
+    half3 near = haze * half3(0.74, 0.90, 1.03);
+    half3 far = lerp(haze, half3(1, 1, 1), 0.20);
+    return lerp(haze, lerp(near, far, smoothstep(0.10, 0.62, amt)), _ToonGhibli);
+}
+
 // The colour seen through the air. scale: 1 for the world, less for what must stay readable.
 half3 ToonAtmosphere(half3 col, float3 positionWS, half scale)
 {
     half amt = ToonAtmoAmount(positionWS) * scale;
-    half3 haze = ToonAtmoHaze(positionWS);
+    half3 haze = ToonAtmoLayer(ToonAtmoHaze(positionWS), amt);
     // in the painterly pass, shadows pick up slightly more blue valley mist than bright sunlit peaks,
     // so ridges stack in crisp painted depth planes without washing out snow highlights
     half lum = dot(col, half3(0.2126, 0.7152, 0.0722));

@@ -91,15 +91,15 @@ float2 PaintFacets(float2 p, float cell, float px)
 }
 
 // ---- the storybook cliffs and meadows (colours are linear, not sRGB) ----
-static const half3 StoryRockCool = half3(0.40, 0.40, 0.46);      // blue-grey granite
-static const half3 StoryRockMid  = half3(0.52, 0.485, 0.46);     // the grey most of a cliff is
-static const half3 StoryRockWarm = half3(0.68, 0.59, 0.50);      // sun-bleached buff
+static const half3 StoryRockCool = half3(0.46, 0.47, 0.53);      // blue-grey granite
+static const half3 StoryRockMid  = half3(0.57, 0.545, 0.525);     // the grey most of a cliff is
+static const half3 StoryRockWarm = half3(0.69, 0.625, 0.55);      // sun-bleached buff
 static const float3 StoryBlock = float3(105.0, 440.0, 105.0);    // a big block, m (much taller than wide: buttresses)
 static const float3 StoryChip  = float3(38.0, 105.0, 38.0);      // a chip off one, m
-static const half StoryBlockTurn = 0.80;                         // how far a big block's face turns from the hill's own
-static const half StoryChipTurn = 0.34;                          // the same for a chip
-static const half3 StoryMeadowDeep = half3(0.210, 0.390, 0.060); // grass in the hollows
-static const half3 StoryMeadowSun  = half3(0.480, 0.620, 0.100); // grass on the sunny swells
+static const half StoryBlockTurn = 0.44;                         // how far a big block's face turns from the hill's own
+static const half StoryChipTurn = 0.15;                          // the same for a chip
+static const half3 StoryMeadowDeep = half3(0.270, 0.420, 0.140); // grass in the hollows
+static const half3 StoryMeadowSun  = half3(0.580, 0.670, 0.250); // grass on the sunny swells
 
 float3 PaintHash3(float3 c)
 {
@@ -141,7 +141,7 @@ half3 StoryRock(float3 ws, float px, half grain, out half3 turn, out half tone)
     StoryBlocks(ws + 37.0, StoryChip, px, small, smallGap);
     // whole faces lean warm or cool together, then block by block
     half broad = LandNoise(float2(ws.x * 0.7 + ws.z * 0.7, ws.y * 0.8) / 620.0);
-    tone = saturate(0.5 + (broad - 0.5) * 0.7 + (big.x - 0.5) * 0.55 + (small.x - 0.5) * 0.28);
+    tone = saturate(0.5 + (broad - 0.5) * 0.9 + (big.x - 0.5) * 0.36 + (small.x - 0.5) * 0.14);
     half3 col = lerp(StoryRockCool, StoryRockMid, smoothstep(0.12, 0.48, tone));
     col = lerp(col, StoryRockWarm, smoothstep(0.52, 0.90, tone));
     col *= lerp(0.94, 1.05, grain);
@@ -152,7 +152,7 @@ half3 StoryRock(float3 ws, float px, half grain, out half3 turn, out half tone)
 
 // Inside the sunlit band the toon light is one flat tone, which would hide the blocks; this gives each turned face its
 // own tone, by how squarely it meets the sun. N: the turned normal. Multiply the rock's colour by it.
-half StoryPlane(half3 N, half3 toSun) { return lerp(0.70, 1.16, smoothstep(0.05, 0.90, dot(N, toSun))); }
+half StoryPlane(half3 N, half3 toSun) { return lerp(0.80, 1.12, smoothstep(0.05, 0.90, dot(N, toSun))); }
 
 // Meadow grass: sweeps a few hundred metres across with soft edges, and smaller ones inside them.
 half3 StoryMeadow(float2 p)
@@ -160,6 +160,30 @@ half3 StoryMeadow(float2 p)
     float2 q = p + (float2(LandNoise(p / 310.0 + 5.3), LandNoise(p / 310.0 + 41.9)) - 0.5) * 260.0;
     half t = LandNoise(q / 520.0) * 0.62 + LandNoise(q / 170.0 + 8.7) * 0.38;
     return lerp(StoryMeadowDeep, StoryMeadowSun, smoothstep(0.28, 0.66, t));
+}
+
+// Long grass seen from the air. Three things, each gone before it is smaller than a pixel: clumps and strokes combed the
+// way the wind blows; gusts that run across the meadow as pale, slightly silver bands (the undersides of the blades);
+// and a paler, warmer look at a low angle, where the eye meets the tips and not the soil.
+static const float2 GrassWind = float2(0.8, 0.6);        // the way the gusts run (x, z)
+static const float GrassGustSpeed = 17.0;                // m/s
+static const float2 GrassGustSize = float2(95.0, 310.0); // a gust's depth and width, m
+half3 GrassField(half3 base, float3 ws, float px, half amount)
+{
+    float2 q = float2(dot(ws.xz, GrassWind), dot(ws.xz, float2(-GrassWind.y, GrassWind.x)));
+    float clump = LandNoise(q / float2(19.0, 7.0)) - 0.5;
+    float stroke = LandNoise(q / float2(4.6, 1.1) + 17.0) - 0.5;
+    base *= 1.0 + amount * (clump * 0.30 * (1.0 - smoothstep(2.5, 7.0, px)) + stroke * 0.34 * (1.0 - smoothstep(0.4, 1.2, px)));
+
+    float2 g = q;
+    g.x += (LandNoise(q / 260.0) - 0.5) * 190.0;          // (the front of a gust is ragged, not a ruled line)
+    g.x -= _Time.y * GrassGustSpeed;
+    float gust = smoothstep(0.56, 0.86, LandNoise(g / GrassGustSize) * 0.72 + LandNoise(g / (GrassGustSize * 0.37) + 5.0) * 0.28);
+    base = lerp(base, base * half3(1.16, 1.15, 1.22) + 0.035, gust * amount * 0.75 * (1.0 - smoothstep(14.0, 40.0, px)));
+
+    float3 V = normalize(GetCameraPositionWS() - ws);
+    half low = 1.0 - saturate(abs(V.y) * 2.2);
+    return lerp(base, base * half3(1.13, 1.09, 0.98), low * amount * 0.7);
 }
 
 // A line along where a layer's weight crosses a half: halfWidth in metres.
@@ -195,7 +219,8 @@ half3 PaintGround(half3 base, float3 ws, half grass, half forest, half rock, hal
         {
             half3 sunMeadow = base * half3(1.12, 1.08, 0.88);
             half3 coolMeadow = base * half3(0.74, 0.86, 0.82);
-            base = lerp(base, dabTone > 0.0 ? sunMeadow : coolMeadow, abs(dabTone) * grass * 0.60);
+            base = lerp(base, dabTone > 0.0 ? sunMeadow : coolMeadow, abs(dabTone) * grass * 0.36);
+            base = GrassField(base, ws, px, grass);
         }
         // Deep lush emerald-pine woodland floor under conifer forests
         if (forest > 0.02)

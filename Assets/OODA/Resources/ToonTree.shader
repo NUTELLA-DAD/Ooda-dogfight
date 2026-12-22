@@ -33,6 +33,15 @@ Shader "Ooda/ToonTree"
             half4 _LeafLow, _LeafHigh, _LeafAlt, _Trunk, _ShadeColor, _LitTint;
             half _Vary, _BandEdge, _BandSoft, _MidBand, _Ambient;
         CBUFFER_END
+        #include "../Fx/LandNoise.hlsl"
+        // Old stands and young ones: a tree's size goes mostly by where it stands (so a wood's top rolls) and a little by
+        // itself. Every pass must use this, or a tree and its shadow would not match.
+        float3 TreeWS(float3 positionOS)
+        {
+            float3 foot = TransformObjectToWorld(float3(0, 0, 0));
+            float size = lerp(0.70, 1.42, saturate(smoothstep(0.2, 0.8, LandNoise(foot.xz / 150.0)) * 0.6 + LandHash(floor(foot.xz) + 7.5) * 0.4));
+            return foot + (TransformObjectToWorld(positionOS) - foot) * size;
+        }
         ENDHLSL
 
         Pass
@@ -61,7 +70,7 @@ Shader "Ooda/ToonTree"
             {
                 Varyings o = (Varyings)0;
                 UNITY_SETUP_INSTANCE_ID(a); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                o.positionWS = TransformObjectToWorld(a.positionOS.xyz);
+                o.positionWS = TreeWS(a.positionOS.xyz);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(a.normalOS);
                 o.fog = ComputeFogFactor(o.positionCS.z);
@@ -81,6 +90,11 @@ Shader "Ooda/ToonTree"
             {
                 half ao = saturate(0.48 + i.open * 0.58);
                 half3 col = ToonLandLightEx(i.leaf, i.positionWS, normalize(i.normalWS), ao, 0.0, 0.85);
+                // the sun behind a tree shines through its needles: a warm, bright edge on a wood seen against the light
+                Light sun = GetMainLight();
+                half3 look = normalize(i.positionWS - GetCameraPositionWS());
+                half through = pow(saturate(dot(look, sun.direction) * 0.5 + 0.5), 5.0) * i.open;
+                col += i.leaf * sun.color * half3(0.95, 0.90, 0.45) * (through * 0.42 * ToonCloudShadow(i.positionWS, sun.direction));
                 if (AnyIsNaN(col) || AnyIsInf(col)) col = i.leaf * 0.6;
                 return half4(MixFog(ToonAtmosphere(col, i.positionWS, 1), i.fog), 1);
             }
@@ -105,7 +119,7 @@ Shader "Ooda/ToonTree"
             float4 vert(Attributes a) : SV_POSITION
             {
                 UNITY_SETUP_INSTANCE_ID(a);
-                float3 ws = TransformObjectToWorld(a.positionOS.xyz);
+                float3 ws = TreeWS(a.positionOS.xyz);
                 float3 n = TransformObjectToWorldNormal(a.normalOS);
             #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                 float3 toLight = normalize(_LightPosition - ws);
@@ -135,7 +149,7 @@ Shader "Ooda/ToonTree"
             #pragma fragment frag
             #pragma multi_compile_instancing
             struct Attributes { float4 positionOS : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            float4 vert(Attributes a) : SV_POSITION { UNITY_SETUP_INSTANCE_ID(a); return TransformObjectToHClip(a.positionOS.xyz); }
+            float4 vert(Attributes a) : SV_POSITION { UNITY_SETUP_INSTANCE_ID(a); return TransformWorldToHClip(TreeWS(a.positionOS.xyz)); }
             half4 frag(float4 positionCS : SV_POSITION) : SV_Target { return positionCS.z; }
             ENDHLSL
         }
@@ -155,7 +169,7 @@ Shader "Ooda/ToonTree"
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(a);
-                o.positionCS = TransformObjectToHClip(a.positionOS.xyz);
+                o.positionCS = TransformWorldToHClip(TreeWS(a.positionOS.xyz));
                 o.normalWS = TransformObjectToWorldNormal(a.normalOS);
                 return o;
             }

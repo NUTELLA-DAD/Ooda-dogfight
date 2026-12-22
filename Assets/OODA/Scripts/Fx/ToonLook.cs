@@ -34,12 +34,12 @@ namespace Ooda.Fx
         public static readonly Color AmbientSky = Hex("#5288df"), AmbientHorizon = Hex("#7da9ce"), AmbientGround = Hex("#7a7844");
 
         // ---- the air
-        /// <summary>How much of the view the air hides per metre in the valleys (0.000038: luminous azure depth layering without washing out mid-range landmarks).</summary>
-        public const float AirDensity = 0.000038f;
+        /// <summary>How much of the view the air hides per metre in the valleys (0.000055: each ridge a clear step bluer than the one before it, with landmarks at 5 km still crisp).</summary>
+        public const float AirDensity = 0.000055f;
         /// <summary>The height (m) over which the air thins to a third (pools gently in the valleys, stays clear at dogfight altitude).</summary>
-        public const float AirScaleHeight = 2200f;
+        public const float AirScaleHeight = 1800f;
         /// <summary>The most the air ever hides, so the far range stays readable as crisp painted silhouettes.</summary>
-        public const float AirMost = 0.66f;
+        public const float AirMost = 0.80f;
         public const float AirBaseHeight = 0f;
         /// <summary>The scene's distance fog with the air on: from here to there (m).</summary>
         public const float FogStart = 13500f, FogEnd = 44000f;
@@ -180,17 +180,17 @@ namespace Ooda.Fx
             // one, tried in the editor's shots) greys the bright sky, the clouds and the fields and dims the whole picture.
             // Soft warm-ivory Ghibli halation strictly on sunlit cloud crowns, sea glints, tracers, and sunlit rims.
             bloom = p.Add<Bloom>(false);
-            bloom.threshold.Override(0.99f);
-            bloom.intensity.Override(0.36f);
-            bloom.scatter.Override(0.70f);
+            bloom.threshold.Override(0.92f);
+            bloom.intensity.Override(0.46f);
+            bloom.scatter.Override(0.76f);
             bloom.clamp.Override(5.0f);
             bloom.tint.Override(Hex("#fff5e2"));
             bloom.highQualityFiltering.Override(true);
 
             adjust = p.Add<ColorAdjustments>(false);
             adjust.postExposure.Override(0.07f);
-            adjust.contrast.Override(11f);
-            adjust.saturation.Override(11f);
+            adjust.contrast.Override(5f);
+            adjust.saturation.Override(3f);
 
             // warm golden afternoon sun, deep cobalt-indigo painted shadows: Studio Ghibli colour-temperature harmony
             smh = p.Add<ShadowsMidtonesHighlights>(false);
@@ -199,7 +199,7 @@ namespace Ooda.Fx
             smh.highlights.Override(new Vector4(1.045f, 1.01f, 0.95f, 0.015f));
 
             balance = p.Add<WhiteBalance>(false);
-            balance.temperature.Override(4.5f);
+            balance.temperature.Override(6f);
             balance.tint.Override(-1.5f);
 
             // a light cinematic frame round the picture, in deep twilight sapphire rather than black

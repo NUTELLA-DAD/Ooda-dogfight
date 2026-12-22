@@ -510,7 +510,7 @@ Shader "Ooda/ToonWater"
                 if (!isSea && _ToonGhibli > 0.5)
                 {
                     // Luminous storybook Alpine glacier-turquoise for Chalet Lake, rivers, and reservoirs (Images 6, 7, 8)
-                    half3 glacierTurq = lerp(half3(0.12, 0.64, 0.72), half3(0.03, 0.42, 0.58), smoothstep(0.15, 0.85, d01));
+                    half3 glacierTurq = lerp(half3(0.30, 0.70, 0.76), half3(0.09, 0.43, 0.61), smoothstep(0.15, 0.85, d01));
                     volumeCol = lerp(volumeCol, glacierTurq, 0.80 * (1.0 - sunset * 0.65));
                 }
 
@@ -559,7 +559,7 @@ Shader "Ooda/ToonWater"
                     }
 
                     // Physical Beer-Lambert absorption: crystal clear sand -> glowing turquoise shallows -> deep ocean sapphire.
-                    half3 absorbRate = isSea ? half3(0.24, 0.075, 0.038) : half3(0.32, 0.11, 0.058);
+                    half3 absorbRate = isSea ? half3(0.24, 0.075, 0.038) : half3(0.44, 0.22, 0.13);
                     half3 trans = exp(-refrDepth * absorbRate);
                     half3 deepScatter = volumeCol * directLight;
                     waterBody = bedCol * trans + deepScatter * (1.0 - trans);

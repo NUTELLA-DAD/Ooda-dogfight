@@ -68,20 +68,20 @@ namespace Ooda.Fx
             new Palette
             {
                 Label = "Day",
-                SunPitchDeg = 42f, SunYawDeg = -35f, SunLightIntensity = 1.30f, SunLightColor = Hex("#fff8eb"),
-                Zenith = Hex("#1b4c9e"), High = Hex("#3c82cc"), Horizon = Hex("#9ed4f2"), HorizonBand = Hex("#c8e7f8"),
+                SunPitchDeg = 36f, SunYawDeg = -35f, SunLightIntensity = 1.32f, SunLightColor = Hex("#ffefd2"),
+                Zenith = Hex("#2459ad"), High = Hex("#4a94d8"), Horizon = Hex("#b9dff0"), HorizonBand = Hex("#e4f0ec"),
                 Glow = Hex("#ffdfb5"), Ground = Hex("#6bb0d6"), SunDisc = Hex("#fffbe8"), SunRing = Hex("#fff2cf"),
-                HorizonBandStrength = 0.08f,
+                HorizonBandStrength = 0.28f,
                 AmbientSky = Hex("#5288df"), AmbientHorizon = Hex("#7da9ce"), AmbientGround = Hex("#7a7844"),
-                AtmoColor = Hex("#7bb6e4"), AtmoSunColor = Hex("#ffdba8"), AtmoSunPower = 4.2f,
+                AtmoColor = Hex("#8cbfe4"), AtmoSunColor = Hex("#ffdba8"), AtmoSunPower = 4.2f,
                 CloudSun = Hex("#fffef7"), CloudRim = Hex("#fff9ee"), CloudMid = Hex("#d6e4f5"),
                 CloudSkyTop = Hex("#c7e0fc"), CloudSkyBot = Hex("#abc4e3"), CloudStormBot = Hex("#7d94b5"),
                 CloudCirrus = Hex("#e0eaf5"), CloudRain = Hex("#5e6f87"),
-                LowFogColor = Hex("#cce4f5"), LowFogSunColor = Hex("#fff2d6"),
+                LowFogColor = Hex("#b4d6ee"), LowFogSunColor = Hex("#fff2d6"),
                 CloudInside = new Color(0.90f, 0.91f, 0.96f),
-                WaterShallow = Hex("#38e3cf"), WaterMid = Hex("#097896"), WaterDeep = Hex("#042652"),
+                WaterShallow = Hex("#62d6cb"), WaterMid = Hex("#1b84a2"), WaterDeep = Hex("#0d3f70"),
                 WaterSss = Hex("#0cf2c4"), WaterFoam = Hex("#f7fcff"),
-                SunsetFactor = 0.0f, LowFogDensity = 0.62f,
+                SunsetFactor = 0.0f, LowFogDensity = 0.15f,
             },
 
             // 1. Golden — rich late-afternoon honey-gold sunlight, fiery tangerine rims, and cool slate-violet shadows.
@@ -101,7 +101,7 @@ namespace Ooda.Fx
                 CloudInside = new Color(0.88f, 0.78f, 0.75f),
                 WaterShallow = Hex("#45d4be"), WaterMid = Hex("#0e6c88"), WaterDeep = Hex("#062147"),
                 WaterSss = Hex("#2de8b0"), WaterFoam = Hex("#fff0d6"),
-                SunsetFactor = 0.65f, LowFogDensity = 1.25f,
+                SunsetFactor = 0.65f, LowFogDensity = 0.50f,
             },
 
             // 2. Sunset — fiery molten golden-orange rims, electric coral-pink mid-folds, and deep royal-purple shadows.
@@ -121,7 +121,7 @@ namespace Ooda.Fx
                 CloudInside = new Color(0.72f, 0.48f, 0.62f),
                 WaterShallow = Hex("#60a8b8"), WaterMid = Hex("#1f4b78"), WaterDeep = Hex("#0d1942"),
                 WaterSss = Hex("#ff825c"), WaterFoam = Hex("#ffd6c2"),
-                SunsetFactor = 1.0f, LowFogDensity = 1.45f,
+                SunsetFactor = 1.0f, LowFogDensity = 0.60f,
             },
 
             // 3. Twilight — deep velvet indigo-violet dusk with burning rose-magenta & ember rims; storm lightning pops vividly.
@@ -141,7 +141,7 @@ namespace Ooda.Fx
                 CloudInside = new Color(0.40f, 0.30f, 0.50f),
                 WaterShallow = Hex("#3d638a"), WaterMid = Hex("#162d59"), WaterDeep = Hex("#070d29"),
                 WaterSss = Hex("#5f88c2"), WaterFoam = Hex("#c2aed6"),
-                SunsetFactor = 0.98f, LowFogDensity = 1.55f,
+                SunsetFactor = 0.98f, LowFogDensity = 0.70f,
             },
 
             // 4. Dawn — champagne-apricot sunrise tops, delicate flamingo-rose midtones, and dreamy orchid-indigo shadows.
@@ -161,7 +161,7 @@ namespace Ooda.Fx
                 CloudInside = new Color(0.84f, 0.70f, 0.78f),
                 WaterShallow = Hex("#66d1c8"), WaterMid = Hex("#1d7596"), WaterDeep = Hex("#0c2857"),
                 WaterSss = Hex("#5ee8c5"), WaterFoam = Hex("#ffdfe6"),
-                SunsetFactor = 0.92f, LowFogDensity = 1.50f,
+                SunsetFactor = 0.92f, LowFogDensity = 0.80f,
             },
         };
 
