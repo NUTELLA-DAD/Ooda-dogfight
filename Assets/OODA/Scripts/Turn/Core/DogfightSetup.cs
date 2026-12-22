@@ -11,6 +11,9 @@ namespace Ooda.Turn.Core
     /// and the Bf 109, the fox in the Zero, the bear in the Su-27, both in the F-4, which keeps its crew whatever is picked). New ones go on the end.</summary>
     public enum PilotKind { Usual, Tiger, Wolf, Wizard, Skeleton, Bear, Fox, Koi, Lion, Penguin, Spectre }
 
+    /// <summary>The heavy/medium bombers available for Dogfight Bomber Defense.</summary>
+    public enum BomberKind { B17, B25, Lancaster, He111 }
+
     /// <summary>
     /// How a dogfight is set up before it begins, as the setup screen picks it: the aircraft on each side, one entry
     /// per plane (1 to Scenarios.MaxSide each), how the two sides start (or at random), and how far apart, how high
@@ -59,6 +62,32 @@ namespace Ooda.Turn.Core
         /// belong to Arcade unless explicitly switched back on here, while the enemy predictor stays on by default.
         /// </summary>
         public bool straightMissiles = false, straightRocket = false, straightFlares = false, straightPredictor = true;
+        /// <summary>
+        /// Bomber Defense mode in Dogfight: your lead (aircraft 0) is a defensive bomber with really short-range turrets
+        /// that you manually aim each turn, escorted by any friendly wingmen against enemy interceptors.
+        /// </summary>
+        public bool bomberDefense = false;
+        /// <summary>Which bomber your lead flies when bomberDefense is enabled.</summary>
+        public BomberKind bomberKind = BomberKind.B17;
+        /// <summary>Per-side starting height adjustments picked on the 3D Chess Board tab (feet, clamped to -3000..+3000).</summary>
+        public int oursAltOffsetFt = 0, theirsAltOffsetFt = 0;
+
+        /// <summary>Custom 3D Chess Board placement for one aircraft relative to the arena centre (ft) and compass heading (deg clockwise from north).</summary>
+        [Serializable]
+        public struct ChessPlacement
+        {
+            public float xFt;
+            public float yFt;
+            public float altOffsetFt;
+            public float headingDeg;
+        }
+
+        /// <summary>Maximum horizontal offset from the arena centre on the 3D Chess Board, ft (±7,000 ft = 14,000 ft square board).</summary>
+        public const float BoardMaxFt = 7000f;
+        /// <summary>True once the player has dragged/placed any piece freely on the 3D Chess Board.</summary>
+        public bool customBoard = false;
+        /// <summary>Free-placed piece coordinates and compass headings for each side (matching ours/theirs lengths when customBoard is true).</summary>
+        public ChessPlacement[] oursBoard, theirsBoard;
 
         public int Ours => ours.Length;
         public int Theirs => theirs.Length;
@@ -72,9 +101,65 @@ namespace Ooda.Turn.Core
             c.theirsPilots = (PilotKind[])(theirsPilots ?? new PilotKind[0]).Clone();
             c.oursLoadouts = (Loadout[])oursLoadouts?.Clone();
             c.theirsLoadouts = (Loadout[])theirsLoadouts?.Clone();
+            c.oursBoard = (ChessPlacement[])oursBoard?.Clone();
+            c.theirsBoard = (ChessPlacement[])theirsBoard?.Clone();
             c.FitPilots();
             if (c.oursLoadouts != null || c.theirsLoadouts != null) c.FitLoadouts();
+            if (c.customBoard) c.FitBoard();
             return c;
+        }
+
+        /// <summary>Keeps oursBoard and theirsBoard the same lengths as ours and theirs when customBoard is active.</summary>
+        public void FitBoard()
+        {
+            oursBoard = FitBoardSide(oursBoard, ours.Length, true);
+            theirsBoard = FitBoardSide(theirsBoard, theirs.Length, false);
+        }
+
+        static ChessPlacement[] FitBoardSide(ChessPlacement[] side, int count, bool ourSide)
+        {
+            if (side != null && side.Length == count) return side;
+            var res = new ChessPlacement[count];
+            for (int k = 0; k < count; k++)
+            {
+                if (side != null && k < side.Length) res[k] = side[k];
+                else if (k > 0)
+                {
+                    var prev = res[k - 1];
+                    double rad = (90.0 - prev.headingDeg) * Math.PI / 180.0;
+                    double dx = Math.Cos(rad), dy = Math.Sin(rad);
+                    double rx = dy, ry = -dx;
+                    double lat = (k % 2 == 1 ? -450.0 : 450.0);
+                    res[k] = new ChessPlacement
+                    {
+                        xFt = ClampBoard((float)(prev.xFt + rx * lat - dx * 350.0)),
+                        yFt = ClampBoard((float)(prev.yFt + ry * lat - dy * 350.0)),
+                        altOffsetFt = prev.altOffsetFt,
+                        headingDeg = prev.headingDeg,
+                    };
+                }
+                else
+                {
+                    res[k] = new ChessPlacement
+                    {
+                        xFt = ourSide ? -150f : 150f,
+                        yFt = ourSide ? -3200f : 3200f,
+                        altOffsetFt = 0f,
+                        headingDeg = ourSide ? 0f : 180f,
+                    };
+                }
+            }
+            return res;
+        }
+
+        /// <summary>Clamps a horizontal board coordinate (ft) inside the playable 3D Chess Board bounds.</summary>
+        public static float ClampBoard(float ft) => Math.Max(-BoardMaxFt, Math.Min(BoardMaxFt, ft));
+
+        /// <summary>Populates customBoard from the current preset Start geometry so dragging any piece starts seamlessly from where it sat.</summary>
+        public void SeedBoardFromPreset(double axisDeg = 0)
+        {
+            Scenarios.ComputePresetBoard(this, axisDeg, out oursBoard, out theirsBoard);
+            customBoard = true;
         }
 
         /// <summary>A side's aircraft at a new size: planes added fly what the last one flies, planes past it go.</summary>
@@ -248,6 +333,29 @@ namespace Ooda.Turn.Core
                  : Craft.Mustang;
         }
 
+        public static string BomberName(BomberKind b) => b switch
+        {
+            BomberKind.B25 => "B-25J Mitchell",
+            BomberKind.Lancaster => "Avro Lancaster",
+            BomberKind.He111 => "Heinkel He 111",
+            _ => "B-17G Flying Fortress",
+        };
+        public static string BomberShort(BomberKind b) => b switch
+        {
+            BomberKind.B25 => "B-25",
+            BomberKind.Lancaster => "Lancaster",
+            BomberKind.He111 => "He 111",
+            _ => "B-17",
+        };
+        public static AircraftNumbers BomberNumbers(BomberKind b) => b switch
+        {
+            BomberKind.B25 => AircraftNumbers.B25J(),
+            BomberKind.Lancaster => AircraftNumbers.Lancaster(),
+            BomberKind.He111 => AircraftNumbers.He111(),
+            _ => AircraftNumbers.B17G(),
+        };
+        public static CombatNumbers BomberGuns(BomberKind b) => CombatNumbers.BomberDefense(b);
+
         /// <summary>"2 P-51s", "P-51 + Spitfire", "3 F-4s": a side in a few words.</summary>
         public static string Describe(Craft[] side)
         {
@@ -261,10 +369,10 @@ namespace Ooda.Turn.Core
 
         // ---------- over the wire ----------
 
-        // 2 added the pilots, 3 the arena, 4 arcade, 5 the loadouts, 6 the straight dogfight's switches; an older setup (kept
-        // from an older build) still reads, everyone with the usual pilot over a random arena, with arcade on, no loadouts
-        // (everything) and every straight switch on
-        const byte Version = 6;
+        // 2 added the pilots, 3 the arena, 4 arcade, 5 the loadouts, 6 the straight dogfight's switches,
+        // 7 bomberDefense, bomberKind, and 3D Chess Board per-side altitude offsets, 8 custom free-placement 3D Chess Board;
+        // older versions still read cleanly.
+        const byte Version = 8;
 
         public byte[] ToBytes()
         {
@@ -289,6 +397,17 @@ namespace Ooda.Turn.Core
                 }
                 byte straight = (byte)((straightMissiles ? 1 : 0) | (straightRocket ? 2 : 0) | (straightFlares ? 4 : 0) | (straightPredictor ? 8 : 0));
                 w.Write(straight);
+                w.Write(bomberDefense);
+                w.Write((byte)bomberKind);
+                w.Write((short)Math.Max(-3000, Math.Min(3000, oursAltOffsetFt)));
+                w.Write((short)Math.Max(-3000, Math.Min(3000, theirsAltOffsetFt)));
+                w.Write(customBoard);
+                if (customBoard)
+                {
+                    FitBoard();
+                    foreach (var p in oursBoard) { w.Write(ClampBoard(p.xFt)); w.Write(ClampBoard(p.yFt)); w.Write(Math.Max(-3000f, Math.Min(3000f, p.altOffsetFt))); w.Write(p.headingDeg); }
+                    foreach (var p in theirsBoard) { w.Write(ClampBoard(p.xFt)); w.Write(ClampBoard(p.yFt)); w.Write(Math.Max(-3000f, Math.Min(3000f, p.altOffsetFt))); w.Write(p.headingDeg); }
+                }
                 w.Flush();
                 return ms.ToArray();
             }
@@ -332,6 +451,27 @@ namespace Ooda.Turn.Core
                     s.straightFlares = (straight & 4) != 0; s.straightPredictor = (straight & 8) != 0;
                 }
                 else { s.straightMissiles = s.straightRocket = s.straightFlares = s.straightPredictor = true; }
+                if (version >= 7)
+                {
+                    s.bomberDefense = r.ReadBoolean();
+                    byte bk = r.ReadByte();
+                    s.bomberKind = bk <= (byte)BomberKind.He111 ? (BomberKind)bk : BomberKind.B17;
+                    s.oursAltOffsetFt = Math.Max(-3000, Math.Min(3000, (int)r.ReadInt16()));
+                    s.theirsAltOffsetFt = Math.Max(-3000, Math.Min(3000, (int)r.ReadInt16()));
+                }
+                if (version >= 8)
+                {
+                    s.customBoard = r.ReadBoolean();
+                    if (s.customBoard)
+                    {
+                        s.oursBoard = new ChessPlacement[s.ours.Length];
+                        s.theirsBoard = new ChessPlacement[s.theirs.Length];
+                        for (int k = 0; k < s.ours.Length; k++)
+                            s.oursBoard[k] = new ChessPlacement { xFt = ClampBoard(r.ReadSingle()), yFt = ClampBoard(r.ReadSingle()), altOffsetFt = Math.Max(-3000f, Math.Min(3000f, r.ReadSingle())), headingDeg = r.ReadSingle() };
+                        for (int k = 0; k < s.theirs.Length; k++)
+                            s.theirsBoard[k] = new ChessPlacement { xFt = ClampBoard(r.ReadSingle()), yFt = ClampBoard(r.ReadSingle()), altOffsetFt = Math.Max(-3000f, Math.Min(3000f, r.ReadSingle())), headingDeg = r.ReadSingle() };
+                    }
+                }
                 if (s.arena >= Arenas.Count) s.arena = 0;
                 return s;
             }

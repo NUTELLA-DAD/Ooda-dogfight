@@ -169,9 +169,59 @@ namespace Ooda.Turn.Core
             return n;
         }
 
+        /// <summary>True when this fight includes manual-turret defensive bombers (Dogfight Bomber Defense).</summary>
+        public bool HasDefenseBombers
+        {
+            get
+            {
+                for (int i = 0; i < Count; i++) if (combat[i].manualTurret) return true;
+                return false;
+            }
+        }
+
         /// <summary>
-        /// The fight is over when the player is out, or the enemy has no aircraft left, or there are aircraft
-        /// flying routes (the bombers) and none of them is still flying one: all down, or the ones left are through.
+        /// Which side owns the defensive bombers (0 or 1), or -1 if this fight has none.
+        /// If any side has lost all its bombers, returns that defeated side.
+        /// </summary>
+        public int DefenseBomberSide
+        {
+            get
+            {
+                bool has0 = false, alive0 = false, has1 = false, alive1 = false;
+                for (int i = 0; i < Count; i++)
+                {
+                    if (!combat[i].manualTurret) continue;
+                    if (side[i] == 0) { has0 = true; if (!Out(i)) alive0 = true; }
+                    else { has1 = true; if (!Out(i)) alive1 = true; }
+                }
+                if (has0 && !alive0) return 0;
+                if (has1 && !alive1) return 1;
+                return has0 ? 0 : has1 ? 1 : -1;
+            }
+        }
+
+        /// <summary>
+        /// True once a Bomber Defense side has lost every one of its bombers: automatic win for the other team,
+        /// even while escort fighters are still airborne.
+        /// </summary>
+        public bool AllDefenseBombersDown
+        {
+            get
+            {
+                bool has0 = false, alive0 = false, has1 = false, alive1 = false;
+                for (int i = 0; i < Count; i++)
+                {
+                    if (!combat[i].manualTurret) continue;
+                    if (side[i] == 0) { has0 = true; if (!Out(i)) alive0 = true; }
+                    else { has1 = true; if (!Out(i)) alive1 = true; }
+                }
+                return (has0 && !alive0) || (has1 && !alive1);
+            }
+        }
+
+        /// <summary>
+        /// The fight is over when the player is out, or all Bomber Defense bombers on a side are destroyed, or the enemy
+        /// has no aircraft left, or there are aircraft flying routes (the bombers) and none of them is still flying one.
         /// </summary>
         public bool Over => OverWith(Out(0));
 
@@ -179,7 +229,7 @@ namespace Ooda.Turn.Core
         public bool OverWith(bool playerOut)
         {
             {
-                if (playerOut) return true;
+                if (playerOut || AllDefenseBombersDown) return true;
                 bool enemyLeft = false, anyRoute = false, routeFlying = false;
                 for (int i = 0; i < Count; i++)
                 {
@@ -535,10 +585,14 @@ namespace Ooda.Turn.Core
                     strike.Bombardiers(this, plans, time + StepSec);
                 }
 
-                // Guns: a packet each packetSec of trigger while there is ammunition
+                // Guns: a packet each packetSec of trigger while there is ammunition.
+                // Manual-turret bombers (Bomber Defense) fire strictly along the player's aimed gunnerAim up to turretRangeFt (really short range).
                 for (int i = 0; i < n; i++)
                 {
-                    if (Out(i) || ramOn[i] || !plans[i].Fires(t) || ammo[i] <= 0) { fireClock[i] = 0; continue; }   // the blade's heat keeps the guns cold
+                    var cn = combat[i];
+                    bool turret = cn.manualTurret;
+                    bool want = turret ? plans[i].FiresGunner(t) : plans[i].Fires(t);
+                    if (Out(i) || ramOn[i] || !want || ammo[i] <= 0) { fireClock[i] = 0; continue; }   // the blade's heat keeps the guns cold
                     firing[i] = true;
                     cloakUntil[i] = Math.Min(cloakUntil[i], time);   // the muzzle flash shows you
                     ammo[i] = Math.Max(0, ammo[i] - StepSec * clock[i]);   // slowed, the guns fire slower too
@@ -546,8 +600,8 @@ namespace Ooda.Turn.Core
                     while (fireClock[i] <= 0)
                     {
                         double late = -fireClock[i];   // how long ago in this step the packet was due: it has flown that long
-                        fireClock[i] += combat[i].packetSec;
-                        var b = Fire(i, late);
+                        fireClock[i] += cn.packetSec;
+                        var b = turret ? FireTurret(i, plans[i].gunnerAim, late) : Fire(i, late);
                         bullets.Add(b);
                         if (record) StartTrace(res, traceOf, b, k);
                     }
@@ -1203,7 +1257,8 @@ namespace Ooda.Turn.Core
             return new AircraftFrame
             {
                 time = time, pos = m.state.pos, vel = m.state.vel, up = m.state.up,
-                alphaDeg = m.AlphaDeg, g = m.g, throttle = m.throttle, firing = firing, stalled = m.stalled, departed = m.Departed, down = down[i],
+                alphaDeg = m.AlphaDeg, g = m.g, throttle = m.throttle, eng1 = m.eng1, eng2 = m.eng2, eng3 = m.eng3, eng4 = m.eng4,
+                firing = firing, stalled = m.stalled, departed = m.Departed, down = down[i],
                 rocket = m.RocketBurning, brake = m.brakeOut, wep = m.wepOn, ram = ramOn[i] && !down[i], cloaked = Cloaked(i), mirror = Mirrored(i), nose = m.Forward,
                 ramHeat = ramOn[i] && !down[i] ? heat : 0, sonic = ramOn[i] && !down[i] && sonic,
                 greyOut = down[i] ? 0 : m.GreyOut, tugG = m.TugG, rime = m.systems.rime, bailed = m.systems.bailed, bailAt = m.systems.bailAt, bailPos = m.systems.bailPos, bailVel = m.systems.bailVel,
@@ -1376,6 +1431,35 @@ namespace Ooda.Turn.Core
             {
                 owner = i, side = side[i], damage = cn.damage, hitRadiusFt = cn.hitRadiusFt, dragPerSec = cn.dragPerSec, lifeSec = cn.lifeSec,
                 pos = m.state.pos + dir * 12 + vel * late, vel = vel, age = late, fireTime = time + StepSec - late, magnet = cn.magnet,
+            };
+        }
+
+        /// <summary>
+        /// A manual defensive bomber turret packet (Bomber Defense): fires strictly along the player's aimed world direction
+        /// (no auto-aim), capped to CombatNumbers.turretRangeFt so the player must wait until bandits close to short range.
+        /// </summary>
+        Bullet FireTurret(int i, Vec3d aimDir, double late)
+        {
+            var m = planes[i];
+            var cn = combat[i];
+            Vec3d dir = aimDir.Length > 1e-6 ? aimDir.Normalized : -m.Forward;
+            if (dispersion)
+            {
+                double s = cn.spreadMil / 1000;
+                Vec3d sideA = Vec3d.Cross(dir, new Vec3d(0, 0, 1));
+                sideA = sideA.Length < 1e-6 ? new Vec3d(1, 0, 0) : sideA.Normalized;
+                Vec3d upA = Vec3d.Cross(sideA, dir);
+                dir = (dir + sideA * (rng.Gauss() * s) + upA * (rng.Gauss() * s)).Normalized;
+            }
+            Vec3d vel = m.state.vel + dir * cn.muzzleFps;
+            double maxLife = cn.turretRangeFt > 0 ? cn.turretRangeFt / Math.Max(1.0, cn.muzzleFps) : cn.lifeSec;
+            // Choose dorsal (+up) or ventral (-up) turret offset based on whether the player aimed above or below the fuselage
+            double upSign = Vec3d.Dot(dir, m.Up) >= -0.05 ? 4.5 : -4.0;
+            Vec3d muzzle = m.state.pos + m.Up * upSign + dir * (cn.sizeFt + 6);
+            return new Bullet
+            {
+                owner = i, side = side[i], damage = cn.damage, hitRadiusFt = cn.hitRadiusFt, dragPerSec = cn.dragPerSec, lifeSec = maxLife,
+                pos = muzzle + vel * late, vel = vel, age = late, fireTime = time + StepSec - late, magnet = cn.magnet,
             };
         }
 

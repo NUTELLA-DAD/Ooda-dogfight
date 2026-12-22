@@ -107,48 +107,91 @@ half3 PaintGround(half3 base, float3 ws, half grass, half forest, half rock, hal
     float2 p = ws.xz;
     half green = saturate(grass + forest * 0.7);
 
-    // the dabs: two sizes, the big one always, the small one near and middling
+    if (_ToonGhibli > 0.5)
+    {
+        // ---- Storybook illustrated gouache dabs, faceted rock slabs, and vivid wildflowers (Images 1-8) ----
+        float dabBig = PaintDabs(p, 165.0, px);
+        float dabMid = PaintDabs(p + 73.1, 34.0, px) * (1.0 - smoothstep(4.5, 14.0, px));
+        float dabFine = PaintDabs(p + 29.4, 8.0, px) * (1.0 - smoothstep(1.0, 3.6, px));
+        float dabTone = clamp(dabBig * 0.58 + dabMid * 0.48 + dabFine * 0.30, -1.0, 1.0);
+
+        // Sun-drenched lush storybook spring Alpine meadows (Images 2, 3, 6, 7, 8): rich emerald-meadow greens & sunlit sage sweeps
+        if (grass > 0.02)
+        {
+            half3 springBase = half3(base.r * 0.78, base.g * 0.94, base.b * 0.68);
+            base = lerp(base, springBase, grass * 0.58);
+            half3 sunMeadow = base * half3(1.08, 1.12, 0.82);
+            half3 coolMeadow = base * half3(0.62, 0.88, 0.76);
+            base = lerp(base, dabTone > 0.0 ? sunMeadow : coolMeadow, abs(dabTone) * grass * 0.72);
+        }
+        // Deep lush emerald-pine woodland floor under conifer forests
+        if (forest > 0.02)
+        {
+            half3 pineFloor = base * half3(0.60, 0.84, 0.74);
+            base = lerp(base, pineFloor, forest * 0.64);
+            base *= lerp(0.84, 1.10, saturate(0.5 + dabTone * 0.55)) * forest + (1.0 - forest);
+        }
+        // Warm toasted golden-apricot wheatfields & desert sand ripples (never blown-out neon yellow!)
+        if (crops > 0.02)
+        {
+            base = lerp(base, base * half3(0.92, 0.84, 0.66), crops * 0.45);
+            base *= lerp(0.92, 1.06, saturate(0.5 + dabTone * 0.45)) * crops + (1.0 - crops);
+        }
+        // Angular illustrated rock facets & subtle slate crease lines on cliffs (Images 6, 7, 8)
+        if (rock > 0.02)
+        {
+            float2 fc = PaintFacets(float2(ws.x * 0.76 + ws.z * 0.65, ws.y * 1.15), 26.0, px);
+            half3 fWarm = base * half3(1.14, 1.08, 0.98);
+            half3 fCool = base * half3(0.80, 0.85, 0.98);
+            base = lerp(base, fc.x > 0.0 ? fWarm : fCool, abs(fc.x) * rock * 0.55);
+            base = lerp(base, base * half3(0.62, 0.68, 0.84), fc.y * rock * 0.42);
+        }
+        // Crisp illustrated snow-white peaks with clean sky-cerulean drift shadows
+        if (snow > 0.02)
+        {
+            half3 sTint = dabTone > 0.0 ? half3(1.03, 1.02, 0.99) : half3(0.76, 0.88, 1.06);
+            base = lerp(base, base * sTint, abs(dabTone) * snow * 0.65);
+        }
+        // Close-range painted grass blades & vibrant red-poppy / white-daisy / golden-buttercup wildflower bursts
+        if (grass > 0.08 && px < 1.1)
+        {
+            float r1;
+            float t = PaintTufts(p, 1.8, px, r1);
+            half3 blade = r1 < 0.56 ? base * half3(0.66, 0.86, 0.78) : base * half3(1.24, 1.18, 0.74);
+            base = lerp(base, blade, t * grass * 0.58);
+
+            float2 g = p / 2.8;
+            float w = px / 2.8;
+            if (w < 0.14)
+            {
+                float2 h = PaintHash2(floor(g) + 3.0);
+                float d = length(frac(g) - 0.5 - (h - 0.5) * 0.58);
+                float dot0 = (1.0 - smoothstep(0.085 - w, 0.085 + w, d)) * step(0.74, frac(h.x * 5.3 + h.y)) * (1.0 - smoothstep(0.05, 0.14, w));
+                // Red poppies, white daisies & golden buttercups straight out of Images 2, 3, 6 & 7!
+                half3 petal = h.x < 0.36 ? half3(0.96, 0.22, 0.14) : h.x < 0.70 ? half3(1.00, 0.98, 0.90) : half3(1.00, 0.84, 0.16);
+                base = lerp(base, petal, dot0 * grass * 0.92);
+            }
+        }
+        return base;
+    }
+
+    // ---- Legacy -nolook painted gouache dabs & tufts ----
     float big = PaintDabs(p, 150.0, px), small = PaintDabs(p + 91.3, 24.0, px);
     small *= 1.0 - smoothstep(4.0, 12.0, px);
-    // and close to, small clumps a few steps across
     float tiny = PaintDabs(p + 37.9, 5.0, px) * (1.0 - smoothstep(0.8, 2.5, px));
     float tone = clamp(big * 0.75 + small * 0.6 + tiny * 0.45, -1.0, 1.0);
 
-    // Studio Ghibli (Kazuo Oga) meadow palette: calm acidic neon-lime into lush viridian-emerald with warm olive-gold
-    // sunlit highs and deep teal-emerald hollows.
-    half3 meadowCalm = lerp(half3(0.90, 0.95, 0.84), half3(0.76, 0.84, 0.88), _ToonGhibli);
-    base *= lerp(half3(1, 1, 1), meadowCalm, grass);
-    if (_ToonGhibli > 0.5 && grass > 0.02)
-    {
-        // gently cool yellow-lime excess into natural chlorophyll emerald + subtle blue-green richness
-        half lime = saturate((base.g - base.b) * 1.4);
-        half3 viridian = half3(base.r * 0.86, base.g * 0.92, base.b * 1.24 + base.g * 0.09);
-        base = lerp(base, viridian, grass * lime * 0.58);
-    }
-    if (_ToonGhibli > 0.5 && forest > 0.02)
-    {
-        // lush pine-emerald forest floor with deep blue-green depth
-        base = lerp(base, base * half3(0.86, 0.96, 1.12), forest * 0.55);
-    }
-    if (_ToonGhibli > 0.5 && crops > 0.02)
-    {
-        // sunlit golden-honey wheat fields instead of flat khaki
-        base = lerp(base, base * half3(1.08, 1.01, 0.84), crops * 0.55);
-    }
+    base *= lerp(half3(1, 1, 1), half3(0.90, 0.95, 0.84), grass);
 
     half amount = saturate(green + rock * 0.7 + snow * 0.8 + crops * 0.35);
-    half3 lightGrass = lerp(half3(1.13, 1.09, 0.84), half3(1.14, 1.08, 0.82), _ToonGhibli);
-    half3 darkGrass = lerp(half3(0.76, 0.90, 0.88), half3(0.68, 0.85, 0.92), _ToonGhibli);
-    half3 light = lerp(half3(1.06, 1.05, 1.02), lightGrass, green);      // grass warms golden-olive in the sun
-    half3 dark = lerp(half3(0.84, 0.86, 0.94), darkGrass, green);        // and deepens to lush teal-emerald in hollows
-    dark = lerp(dark, half3(0.82, 0.89, 1.02), snow);                    // snow: crisp sky-blue drift shadows
-    light = lerp(light, half3(1.03, 1.02, 0.98), snow);                  // warm sunlit ivory snow crests
+    half3 light = lerp(half3(1.06, 1.05, 1.02), half3(1.13, 1.09, 0.84), green);
+    half3 dark = lerp(half3(0.84, 0.86, 0.94), half3(0.76, 0.90, 0.88), green);
+    dark = lerp(dark, half3(0.82, 0.89, 1.02), snow);
+    light = lerp(light, half3(1.03, 1.02, 0.98), snow);
     base *= lerp(half3(1, 1, 1), tone > 0 ? light : dark, abs(tone) * amount);
 
-    // the tufts on the grass
     if (grass > 0.05)
     {
-        // (two sizes only: bigger ones, tried, read as footprints stamped on the meadow from the air)
         float r1, r2;
         float t = PaintTufts(p, 1.7, px, r1);
         float t2 = PaintTuftsFar(p + 13.7, 6.5, px, r2);
@@ -157,7 +200,6 @@ half3 PaintGround(half3 base, float3 ws, half grass, half forest, half rock, hal
         half3 blade = r < 0.62 ? base * half3(0.66, 0.82, 0.86) : base * half3(1.18, 1.12, 0.80);
         base = lerp(base, blade, cover * 0.7);
 
-        // flowers, close to: a dot in one cell in five where the big dabs are light
         float2 g = p / 3.1;
         float w = px / 3.1;
         if (w < 0.12)
@@ -170,26 +212,11 @@ half3 PaintGround(half3 base, float3 ws, half grass, half forest, half rock, hal
         }
     }
 
-    // the rock: in the Ghibli pass use broad chiseled gouache rock planes (no uniform cobblestone Voronoi mosaic!)
     if (rock > 0.05)
     {
-        if (_ToonGhibli > 0.5)
-        {
-            // stretched painterly cliff planes following height + diagonal fracture lines
-            float2 cliffP = float2(ws.x * 0.75 + ws.z * 0.66, ws.y * 1.45);
-            float broad = PaintDabs(cliffP, 95.0, px);
-            float chisel = PaintDabs(cliffP + float2(ws.y * 0.35, -ws.x * 0.2), 28.0, px) * (1.0 - smoothstep(6.0, 22.0, px));
-            float stroke = clamp(broad * 0.65 + chisel * 0.45, -1.0, 1.0);
-            // refined pearl-limestone light planes vs cool alpine slate-lavender shadow planes
-            half3 rockTint = stroke > 0 ? half3(1.06, 1.04, 1.00) : half3(0.85, 0.89, 0.98);
-            base *= lerp(half3(1, 1, 1), rockTint, abs(stroke) * rock * 0.80);
-        }
-        else
-        {
-            float2 f = PaintFacets(p, 13.0, px);
-            base *= lerp(1.0, 1.0 + f.x * 0.09, rock);
-            base = lerp(base, base * half3(0.55, 0.55, 0.70), f.y * rock * 0.8);
-        }
+        float2 f = PaintFacets(p, 13.0, px);
+        base *= lerp(1.0, 1.0 + f.x * 0.09, rock);
+        base = lerp(base, base * half3(0.55, 0.55, 0.70), f.y * rock * 0.8);
     }
     return base;
 }

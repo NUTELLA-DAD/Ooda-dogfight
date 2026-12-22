@@ -5,14 +5,13 @@ using Ooda.Flight.Core;
 namespace Ooda.Turn.Core
 {
     /// <summary>
-    /// The skyscraper city: a dense grid of towers on the island's north-east coast, past the Alps on the plain of the east
-    /// lands (Eastland.cs), with a wide river down its middle running north to the sea (the start corridor), narrow street canyons, wide avenues and boulevards, a tall downtown
-    /// and a second cluster of towers in midtown. Every tower is a stack of boxes (its setbacks), all standing on the
-    /// ground, so the city is a height field: GroundFt is the roof under a point (or the street), and the turn engine,
-    /// the ghost preview, the rounds, the radar's line of sight and the AI pilots all treat a tower like a mountain.
-    /// The layout comes from a fixed seed, the same on every machine (a game over the network stays in step).
-    /// Pure C#, immutable once made, safe to read from any thread. Metres, x east, z north (Unity's map frame); the
-    /// flight core's GroundFt takes feet, x east, y north.
+    /// The skyscraper city: a dense maritime metropolis built across a curved harbour peninsula on the island's north-east
+    /// bay (Eastland.cs), with a wide river strait running north down its heart to the sea (the start corridor), narrow
+    /// street canyons, wide avenues and boulevards, a towering downtown waterfront and midtown clusters stepping naturally
+    /// down to green coastal parks and curved seawalls instead of a rigid box. Every tower is a stack of boxes (its
+    /// setbacks) standing on the ground, so the city is a height field: GroundFt is the roof under a point (or the street),
+    /// and the turn engine, ghost preview, rounds, radar line of sight and AI pilots all treat a tower like rock.
+    /// Pure C#, deterministic on every machine. Metres, x east, z north; GroundFt takes feet, x east, y north.
     /// </summary>
     public sealed class City
     {
@@ -31,15 +30,44 @@ namespace Ooda.Turn.Core
         /// <summary>A flat patch of the ground: a block's pavement, a park, a plaza.</summary>
         public struct Pad { public float x0, z0, x1, z1; public byte kind; }   // kind 0 pavement, 1 park, 2 plaza
 
-        /// <summary>The middle of the city (and of its arena), metres: on the east lands' north coast, 5.5 km past the Alps' edge.</summary>
-        public const float CentreX = 15500f, CentreZ = 3200f;
-        /// <summary>How far it reaches either side of the middle, east-west and north-south, metres.</summary>
-        public const float HalfX = 3600f, HalfZ = 4400f;
+        /// <summary>The middle of the city (and of its arena), metres: on the north-east harbour peninsula.</summary>
+        public const float CentreX = 16600f, CentreZ = 3400f;
+        /// <summary>Bounding half-extents of the city peninsula east-west and north-south, metres.</summary>
+        public const float HalfX = 3600f, HalfZ = 4200f;
         /// <summary>The ground: the streets stand this high over the sea, metres.</summary>
         public const float StreetM = 4f;
         /// <summary>The river down the middle (north-south), its water this far either side of the centre line, and the
         /// riverside road out to RiverRoadM: no tower stands closer to the centre line than that.</summary>
         public const float RiverHalfM = 200f, RiverRoadM = 270f;
+
+        /// <summary>
+        /// Organic harbour-peninsula boundary of Skyline City: &lt; 0 inside the city's curved waterfront &amp; greenbelt,
+        /// 0 on its edge, positive outside (metres). Keeps the central start corridor (river + downtown) wide and solid
+        /// while sculpting curved harbour bays on the NW/NE and organic tapering neighbourhoods on the south &amp; flanks.
+        /// </summary>
+        public static double BoundaryM(double x, double z)
+        {
+            double mx = x - CentreX, mz = z - CentreZ;
+            // Smooth asymmetric harbour-peninsula outline (zero square corners or protruding tabs!):
+            // broader across downtown & south-east midtown, curving gracefully along the north bay and west harbour cove
+            double rx = HalfX * (0.94 - 0.13 * Eastland.Smooth(1600, 4150, mz) - 0.08 * Eastland.Smooth(-1800, -4150, mz));
+            double rz = HalfZ * (0.97 - 0.10 * Eastland.Smooth(1800, 3550, Math.Abs(mx)));
+            double ang = Math.Atan2(mz / HalfZ, mx / HalfX);
+            double wave = 1.0 + 0.055 * Math.Sin(2 * ang + 0.55) + 0.045 * Math.Sin(3 * ang - 1.15) + 0.028 * Math.Cos(5 * ang + 0.45);
+            double u = mx / (rx * wave), v = mz / (rz * wave);
+            double r = Math.Pow(Math.Pow(Math.Abs(u), 2.35) + Math.Pow(Math.Abs(v), 2.35), 1.0 / 2.35);
+            double f = (r - 1.0) * Math.Sqrt(rx * rz);
+            // Smooth blend with a rounded inner river-corridor pill so all 126 start positions sit solidly inside downtown
+            double rxCore = 1950.0, rzCore = 3780.0;
+            double rc = Math.Sqrt((mx / rxCore) * (mx / rxCore) + (mz / rzCore) * (mz / rzCore));
+            double core = (rc - 1.0) * 2400.0;
+            double k = 650.0, h = Math.Max(k - Math.Abs(f - core), 0.0) / k;
+            return Math.Min(f, core) - h * h * k * 0.25;
+        }
+
+        /// <summary>Whether a point (metres) lies inside Skyline City's organic harbour-peninsula boundary.</summary>
+        public static bool InPeninsula(double x, double z) =>
+            x >= CentreX - HalfX && x < CentreX + HalfX && z >= CentreZ - HalfZ && z < CentreZ + HalfZ && BoundaryM(x, z) <= 0.0;
 
         public readonly Box[] boxes;
         public readonly Pad[] pads;
@@ -95,14 +123,14 @@ namespace Ooda.Turn.Core
 
         static int Clamp(int i, int n) => i < 0 ? 0 : i >= n ? n - 1 : i;
 
-        /// <summary>Whether a point (metres) is over the city's square at all.</summary>
-        public bool Over(double x, double z) => x >= minX && x < maxX && z >= minZ && z < maxZ;
+        /// <summary>Whether a point (metres) is over the city's harbour peninsula at all.</summary>
+        public bool Over(double x, double z) => InPeninsula(x, z);
 
         /// <summary>The top of whatever stands at a point (metres over the sea): a roof, the street, or the river's water
-        /// (0). Off the city's square, NegativeInfinity (the rest of the world decides).</summary>
+        /// (0). Off the city's peninsula, NegativeInfinity (the rest of the world decides).</summary>
         public double HeightM(double x, double z)
         {
-            if (x < minX || x >= maxX || z < minZ || z >= maxZ) return double.NegativeInfinity;
+            if (!InPeninsula(x, z)) return double.NegativeInfinity;
             double h = Math.Abs(x - CentreX) < RiverHalfM ? 0 : StreetM;
             int c = (int)((z - minZ) / CellM) * cellsX + (int)((x - minX) / CellM);
             for (int k = cellStart[c]; k < cellStart[c + 1]; k++)
@@ -126,11 +154,9 @@ namespace Ooda.Turn.Core
         // ---------- the layout ----------
 
         /// <summary>
-        /// Lay the city out from a seed. Across: the river, the riverside roads, then blocks either side out to the edge,
-        /// 140 to 210 m wide, with 50 m streets between and a 95 m avenue every third. Along: the same, with three 120 m
-        /// boulevards crossing the whole city (and the river, on bridges with tall pylons). A block is a park now and then;
-        /// else one to four towers, as tall as their place says: a downtown peak by the river, a midtown cluster to the
-        /// south-east, mid-rise round them and low blocks at the edges. The tall ones step back as they rise.
+        /// Lay the city out from a seed inside the curved harbour-peninsula boundary: river and riverside promenades down
+        /// the centre, dense Manhattan-style blocks stepped inward along the curved bayfront, waterfront green parks on
+        /// the outer rim, and three wide bridge boulevards with suspension pylons crossing the river strait.
         /// </summary>
         public static City Make(uint seed)
         {
@@ -139,33 +165,35 @@ namespace Ooda.Turn.Core
             var pads = new List<Pad>();
             int tower = 0;
 
-            // the rows along z (north-south): blocks between streets, three boulevards at fixed places
-            double[] boulevards = { -1700, 1500, 3300 };
-            var rows = Strips(-HalfZ + 60, HalfZ - 60, boulevards, 120, ref rng);
+            double[] boulevards = { -1710, 1450, 3150 };
+            var rows = Strips(-HalfZ + 70, HalfZ - 70, boulevards, 115, ref rng);
             foreach (int east in new[] { -1, 1 })
             {
-                var cols = Strips(RiverRoadM, HalfX - 60, new double[0], 0, ref rng);
+                var cols = Strips(RiverRoadM, HalfX - 70, new double[0], 0, ref rng);
                 foreach (var (c0, c1) in cols)
                     foreach (var (r0, r1) in rows)
                     {
                         float x0 = CentreX + (float)(east > 0 ? c0 : -c1), x1 = CentreX + (float)(east > 0 ? c1 : -c0);
                         float z0 = CentreZ + (float)r0, z1 = CentreZ + (float)r1;
+                        double d00 = BoundaryM(x0, z0), d10 = BoundaryM(x1, z0), d01 = BoundaryM(x0, z1), d11 = BoundaryM(x1, z1);
+                        double worst = Math.Max(Math.Max(d00, d10), Math.Max(d01, d11));
+                        if (worst > -25.0) continue;
+
                         double mx = (x0 + x1) / 2 - CentreX, mz = (z0 + z1) / 2 - CentreZ;
                         double tall = Tallness(mx, mz);
-                        // parks: more of them out where it is low, and a big central one north of downtown
-                        bool central = Math.Abs(mx) < 900 && mz > 2000 && mz < 3200;
-                        if (central || rng.Next() < 0.05 + 0.08 * (1 - tall))
+                        bool rim = worst > -230.0;
+                        bool central = Math.Abs(mx) < 880 && mz > 1950 && mz < 3020;
+                        if (central || (rim && rng.Next() < 0.28) || rng.Next() < 0.045 + 0.07 * (1 - tall))
                         {
                             pads.Add(new Pad { x0 = x0, z0 = z0, x1 = x1, z1 = z1, kind = 1 });
                             continue;
                         }
                         pads.Add(new Pad { x0 = x0, z0 = z0, x1 = x1, z1 = z1, kind = 0 });
-                        // the lots: split along the longer side into one to three, the short way in two if it is big
-                        const float set = 6f;   // a pavement round the buildings
+                        const float set = 5.5f;
                         float bx0 = x0 + set, bx1 = x1 - set, bz0 = z0 + set, bz1 = z1 - set;
                         bool alongX = bx1 - bx0 >= bz1 - bz0;
-                        int n = tall > 0.6 ? 1 + (int)(rng.Next() * 2) : 1 + (int)(rng.Next() * 3);
-                        int m = (alongX ? bz1 - bz0 : bx1 - bx0) > 150 && rng.Next() < 0.5 ? 2 : 1;
+                        int n = tall > 0.62 ? 1 + (int)(rng.Next() * 2) : 2 + (int)(rng.Next() * 2);
+                        int m = (alongX ? bz1 - bz0 : bx1 - bx0) > 125 && rng.Next() < 0.65 ? 2 : 1;
                         for (int a = 0; a < n; a++)
                             for (int b = 0; b < m; b++)
                             {
@@ -173,11 +201,10 @@ namespace Ooda.Turn.Core
                                 float lx0, lx1, lz0, lz1;
                                 if (alongX) { lx0 = Lerp(bx0, bx1, u0); lx1 = Lerp(bx0, bx1, u1); lz0 = Lerp(bz0, bz1, v0); lz1 = Lerp(bz0, bz1, v1); }
                                 else { lz0 = Lerp(bz0, bz1, u0); lz1 = Lerp(bz0, bz1, u1); lx0 = Lerp(bx0, bx1, v0); lx1 = Lerp(bx0, bx1, v1); }
-                                // a gap between neighbours on the lot (an alley), and now and then a lot left as a plaza
-                                const float gap = 5f;
+                                const float gap = 4.5f;
                                 if (a > 0) { if (alongX) lx0 += gap; else lz0 += gap; }
                                 if (b > 0) { if (alongX) lz0 += gap; else lx0 += gap; }
-                                if (n * m > 1 && rng.Next() < 0.08) continue;
+                                if (n * m > 1 && rng.Next() < 0.06) continue;
                                 Tower(boxes, ref rng, tower++, lx0, lz0, lx1, lz1, tall);
                             }
                     }
@@ -195,40 +222,48 @@ namespace Ooda.Turn.Core
                 }
                 tower++;
             }
-            // the river's embankments and the riverside roads: plain pavement pads (the water between is the sea showing)
+            // the river's embankments and riverside promenades (segmented inside the peninsula boundary)
             foreach (int s in new[] { -1, 1 })
             {
                 float a = CentreX + s * RiverHalfM, b = CentreX + s * RiverRoadM;
-                pads.Add(new Pad { x0 = Math.Min(a, b), x1 = Math.Max(a, b), z0 = CentreZ - HalfZ, z1 = CentreZ + HalfZ, kind = 2 });
+                float x0 = Math.Min(a, b), x1 = Math.Max(a, b);
+                for (float z = CentreZ - HalfZ; z < CentreZ + HalfZ - 1; z += 200f)
+                {
+                    float z1 = Math.Min(CentreZ + HalfZ, z + 200f);
+                    if (InPeninsula(x0, z) && InPeninsula(x1, z) && InPeninsula(x0, z1) && InPeninsula(x1, z1))
+                        pads.Add(new Pad { x0 = x0, x1 = x1, z0 = z, z1 = z1, kind = 2 });
+                }
             }
             return new City(boxes, pads, tower);
         }
 
         /// <summary>
-        /// How tall this part of the city is, 0 (the low edges) to 1 (the downtown peak): downtown by the river a little north
-        /// of the middle, a midtown cluster south-east, mid-rise between, falling off to the edges.
+        /// How tall this part of the city is, 0 (the waterfront parks &amp; low edges) to 1 (the downtown peak):
+        /// grand downtown skyline crowning the central river banks, a midtown cluster south-east, a harbour-view
+        /// west-side skyline, tapering organically down to the curved waterfront.
         /// </summary>
         public static double Tallness(double mx, double mz)
         {
             double Peak(double cx, double cz, double r) { double dx = (mx - cx) / r, dz = (mz - cz) / r; return Math.Exp(-(dx * dx + dz * dz)); }
-            double t = Math.Max(Peak(250, 300, 1500), 0.75 * Peak(2000, -2600, 1000));
-            t = Math.Max(t, 0.45 * Peak(-2300, -2000, 1100));   // an older west side, mid-rise
-            double edge = Math.Max(Math.Abs(mx) / HalfX, Math.Abs(mz) / HalfZ);
-            return Math.Max(0, Math.Min(1, t * (1 - 0.6 * Math.Max(0, edge - 0.7) / 0.3)));
+            double t = Math.Max(Peak(160, 120, 2050), 0.88 * Peak(-480, 1650, 1450));
+            t = Math.Max(t, 0.86 * Peak(680, -1650, 1500));
+            t = Math.Max(t, 0.72 * Peak(-1650, -1100, 1250));
+            double bnd = BoundaryM(CentreX + mx, CentreZ + mz);
+            double taper = Eastland.Smooth(-100, -900, bnd);
+            return Math.Max(0, Math.Min(1, t * (0.45 + 0.55 * taper)));
         }
 
-        /// <summary>Strips from a to b (metres along an axis): blocks 140 to 210 m wide, a 50 m street after each and a 95 m
+        /// <summary>Strips from a to b (metres along an axis): blocks 125 to 180 m wide, a 45 m street after each and an 88 m
         /// avenue after every third; at each of the fixed places a wide street (wideM) is cut instead.</summary>
         static List<(double, double)> Strips(double a, double b, double[] wide, double wideM, ref Lcg rng)
         {
             var list = new List<(double, double)>();
             double at = a;
             int k = 0;
-            while (at < b - 100)
+            while (at < b - 95)
             {
-                double w = 140 + 70 * rng.Next();
+                double w = 125 + 56 * rng.Next();
                 double end = Math.Min(b, at + w);
-                // a fixed wide street inside this block: end it there, and go on past the street
                 double cut = double.NaN;
                 foreach (double c in wide) if (c + wideM / 2 > at && c - wideM / 2 < end + 50) { cut = c; break; }
                 if (!double.IsNaN(cut))
@@ -240,7 +275,7 @@ namespace Ooda.Turn.Core
                 }
                 list.Add((at, end));
                 k++;
-                at = end + (k % 3 == 0 ? 95 : 50);
+                at = end + (k % 3 == 0 ? 88 : 45);
             }
             return list;
         }
@@ -254,16 +289,14 @@ namespace Ooda.Turn.Core
             if (x1 - x0 < 18 || z1 - z0 < 18) return;
             double luck = rng.Next();
             double h = 22 + tall * 380 * (0.45 + 0.75 * luck);
-            if (tall > 0.7 && rng.Next() < 0.12) h *= 1.3;        // a landmark
+            if (tall > 0.7 && rng.Next() < 0.12) h *= 1.3;
             h = Math.Min(h, 560);
             float top = (float)(StreetM + h);
             sbyte style = (sbyte)(h > 170 ? (rng.Next() < 0.5 ? 0 : 1) : h > 80 ? (sbyte)(rng.Next() < 0.35 ? 1 : rng.Next() < 0.5 ? 2 : 4) : (sbyte)(rng.Next() < 0.5 ? 3 : rng.Next() < 0.6 ? 2 : 4));
-            // a lot is not always filled to its edges: the tall ones stand back a little more
             float inset = (float)(rng.Next() * (h > 150 ? 10 : 4));
             x0 += inset; z0 += inset; x1 -= inset; z1 -= inset;
             if (h > 130 && rng.Next() < 0.75)
             {
-                // setbacks: the base to 45-60 %, a tier stepped in to about 85 %, the crown stepped in again
                 float t1 = (float)(StreetM + h * R01(ref rng, 0.45, 0.6)), t2 = (float)(StreetM + h * R01(ref rng, 0.78, 0.88));
                 float w = Math.Min(x1 - x0, z1 - z0);
                 float s1 = w * 0.12f, s2 = w * 0.26f;
@@ -279,7 +312,6 @@ namespace Ooda.Turn.Core
             else
             {
                 boxes.Add(new Box { x0 = x0, z0 = z0, x1 = x1, z1 = z1, baseM = StreetM, topM = top, style = style, tower = id });
-                // a plant room on the roof of a mid-rise
                 if (h > 40 && rng.Next() < 0.5)
                 {
                     float w = Math.Min(x1 - x0, z1 - z0) * 0.3f, cx = (x0 + x1) / 2 + (float)(rng.Next() - 0.5) * w, cz = (z0 + z1) / 2;

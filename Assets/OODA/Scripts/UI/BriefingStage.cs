@@ -18,6 +18,8 @@ namespace Ooda.UI
     {
         /// <summary>The planes to park, by Craft (the dogfight's turn prefabs). A missing one shows the side's usual type.</summary>
         public GameObject[] craftPrefabs;
+        /// <summary>The bomber prefabs by BomberKind (B17, B25, Lancaster, He111) used as rough tabletop miniatures on the 3D Chess Board.</summary>
+        public GameObject[] bomberPrefabs;
 
         public bool Built => root != null;
         public Camera Cam { get; private set; }

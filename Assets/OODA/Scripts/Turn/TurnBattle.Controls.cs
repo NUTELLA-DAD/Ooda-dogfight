@@ -180,8 +180,11 @@ namespace Ooda.Turn
             if (Pressed(Key.Digit1) || Pressed(Key.Numpad1) || (pad != null && dpadFree && pad.dpad.right.wasPressedThisFrame)) ToggleRocket();
             if (Pressed(Key.Digit2) || Pressed(Key.Numpad2) || (pad != null && dpadFree && pad.dpad.left.wasPressedThisFrame)) ToggleBrake();
             if (Pressed(Key.Digit3) || Pressed(Key.Numpad3)) ToggleFlares();
-            if (Pressed(Key.J)) ArmRadarMissile(!plan.radarMissile);
-            if (Pressed(Key.U)) ToggleRadarPage();
+            if (!IsManualBomber(0))
+            {
+                if (Pressed(Key.J)) ArmRadarMissile(!plan.radarMissile);
+                if (Pressed(Key.U)) ToggleRadarPage();
+            }
             SpecialsInput(kb);
             BombsInput(kb);
             if (Pressed(Key.N)) CycleTarget();
@@ -284,6 +287,11 @@ namespace Ooda.Turn
         /// </summary>
         void QuadrantGUI(Rect q)
         {
+            if (IsManualBomber(0))
+            {
+                DrawBomberThrottles();
+                return;
+            }
             float x = q.x, y = q.y, w = q.width;
             guiRects.Add(q);
             // a dark plate behind the label and the slider, so they read where the panel's slope leaves them over the world

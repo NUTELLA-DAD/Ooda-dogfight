@@ -18,6 +18,7 @@ namespace Ooda.EditorTools
     {
         /// <summary>The turn battle's prefab for each dogfight type (Prefabs/name.prefab): a new type's prefab is named after it.</summary>
         static string CraftPrefab(Ooda.Turn.Core.Craft c) => c == Ooda.Turn.Core.Craft.Mustang ? "P51Turn" : c == Ooda.Turn.Core.Craft.Phantom ? "PhantomTurn" : c.ToString();
+        static string BomberPrefab(Ooda.Turn.Core.BomberKind b) => b.ToString();
 
         const string ScenePath = "Assets/OODA/Scenes/Title.unity";
         const string BattlePath = "Assets/OODA/Scenes/TurnBattle.unity";
@@ -41,6 +42,9 @@ namespace Ooda.EditorTools
             var types = (Ooda.Turn.Core.Craft[])System.Enum.GetValues(typeof(Ooda.Turn.Core.Craft));
             ts.craftPrefabs = types.Select(c => AssetDatabase.LoadAssetAtPath<GameObject>("Assets/OODA/Prefabs/" + CraftPrefab(c) + ".prefab")).ToArray();
             foreach (var c in types) if (ts.craftPrefabs[(int)c] == null) Debug.LogWarning($"OODA: no prefab for the {c} on the briefing (run Build Turn Battle).");
+            var bombers = (Ooda.Turn.Core.BomberKind[])System.Enum.GetValues(typeof(Ooda.Turn.Core.BomberKind));
+            ts.bomberPrefabs = bombers.Select(b => AssetDatabase.LoadAssetAtPath<GameObject>("Assets/OODA/Prefabs/" + BomberPrefab(b) + ".prefab")).ToArray();
+            foreach (var b in bombers) if (ts.bomberPrefabs[(int)b] == null) Debug.LogWarning($"OODA: no bomber prefab for the {b} on the briefing (run Build Turn Battle).");
             ts.route = (Vector3[])AlpineWorld.EscortRoute.Clone();
             ts.cam = cam;
             ts.terrain = Object.FindFirstObjectByType<Terrain>();

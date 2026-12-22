@@ -405,6 +405,128 @@ static class Program
                   $"consecutive same-side scores merge cleanly (bandit wave 0: {sMerged.waves[0].ScoreLabel}, friendly flight wave 1: {sMerged.waves[1].ScoreLabel})");
         }
 
+        Console.WriteLine("\n3D Chess Board heights & Bomber Defense manual gunners");
+        {
+            var centre = new Vec3d(0, 0, 0);
+            // 1. DogfightSetup v7 round-trips Bomber Defense + custom 3D Chess Board height offsets
+            var bd = new DogfightSetup
+            {
+                ours = new[] { Craft.Mustang, Craft.Spitfire },
+                theirs = new[] { Craft.Bf109, Craft.Fw190 },
+                randomStart = false, start = Scenarios.Start.Neutral,
+                bomberDefense = true, bomberKind = BomberKind.Lancaster,
+                oursAltOffsetFt = 1500, theirsAltOffsetFt = -1000,
+            };
+            var back = DogfightSetup.FromBytes(bd.ToBytes());
+            Check(back.bomberDefense && back.bomberKind == BomberKind.Lancaster && back.oursAltOffsetFt == 1500 && back.theirsAltOffsetFt == -1000,
+                  "DogfightSetup v7 preserves bomberDefense, bomberKind, and custom per-side altitude offsets");
+
+            // 2. Custom altitude offsets shift each side's starting height accurately
+            var b = Scenarios.Dogfight(bd, centre, 5000, 220, 2500);
+            double dz = b.planes[0].state.pos.z - b.planes[1].state.pos.z;
+            Check(Math.Abs(dz - 2500) < 10 && b.combat[0].manualTurret && b.combat[0].turretRangeFt == CombatNumbers.ShortGunnerRangeFt,
+                  $"3D Chess Board altitudes applied (+1,500 vs -1,000 => delta {dz:F0} ft) and bomber armed with short {b.combat[0].turretRangeFt:F0} ft manual turrets");
+
+            // 3. Zero auto-aim: unarmed manual bomber fires ZERO rounds even with a bandit 700 ft dead astern
+            var closeSetup = new DogfightSetup { ours = new[] { Craft.Mustang }, theirs = new[] { Craft.Bf109 }, randomStart = false, start = Scenarios.Start.Neutral, bomberDefense = true, bomberKind = BomberKind.B17 };
+            Battle MakeRangeTest(double distFt)
+            {
+                var t = Scenarios.Dogfight(closeSetup, centre, 6000, 170, 2000);
+                t.dispersion = false;
+                // Place bandit directly behind bomber at distFt, matching speed so separation stays fixed across the turn
+                var p0 = t.planes[0].state;
+                t.planes[1].state.pos = p0.pos - t.planes[0].Forward * distFt;
+                t.planes[1].state.vel = p0.vel;
+                t.planes[1].state.up = p0.up;
+                t.planes[1].throttle = 0.45;
+                return t;
+            }
+
+            var bSafe = MakeRangeTest(750);
+            var safePlan = TurnPlan.Straight(bSafe.planes[0]);
+            safePlan.gunnerFire = false; safePlan.gunnerAim = -bSafe.planes[0].Forward;
+            var resSafe = bSafe.Resolve(new TurnPlan?[] { safePlan, TurnPlan.Straight(bSafe.planes[1]) }, TurnSec, true);
+            Check(resSafe.traces.All(tr => tr.owner != 0) && resSafe.hits.All(h => h.shooter != 0),
+                  "manual bomber never auto-fires when gunnerFire is false");
+
+            // 4. Aiming manually onto a bandit at 750 ft (inside 1,100 ft short range) scores hits
+            var bNear = MakeRangeTest(750);
+            var nearPlan = TurnPlan.Straight(bNear.planes[0]);
+            nearPlan.gunnerFire = true; nearPlan.gunnerStart = 0; nearPlan.gunnerEnd = TurnSec;
+            nearPlan.gunnerAim = (bNear.planes[1].state.pos - bNear.planes[0].state.pos).Normalized;
+            var resNear = bNear.Resolve(new TurnPlan?[] { nearPlan, TurnPlan.Straight(bNear.planes[1]) }, TurnSec, true);
+            int nearHits = resNear.hits.Count(h => h.shooter == 0 && h.target == 1);
+            Check(nearHits > 0, $"manually aimed short-range turret hits bandit at 750 ft ({nearHits} hits)");
+
+            // 5. Aiming straight at a bandit at 1,650 ft (outside 1,100 ft short range) scores ZERO hits (rounds expire short)
+            var bFar = MakeRangeTest(1650);
+            var farPlan = TurnPlan.Straight(bFar.planes[0]);
+            farPlan.gunnerFire = true; farPlan.gunnerStart = 0; farPlan.gunnerEnd = TurnSec;
+            farPlan.gunnerAim = (bFar.planes[1].state.pos - bFar.planes[0].state.pos).Normalized;
+            var resFar = bFar.Resolve(new TurnPlan?[] { farPlan, TurnPlan.Straight(bFar.planes[1]) }, TurnSec, true);
+            int farHits = resFar.hits.Count(h => h.shooter == 0 && h.target == 1);
+            Check(farHits == 0, $"short-range {CombatNumbers.ShortGunnerRangeFt:F0} ft turret expires before reaching bandit at 1,650 ft ({farHits} hits)");
+
+            // 6. Aiming away from a close bandit (wrong direction) misses completely (proving player must genuinely aim)
+            var bMiss = MakeRangeTest(750);
+            var missPlan = TurnPlan.Straight(bMiss.planes[0]);
+            missPlan.gunnerFire = true; missPlan.gunnerStart = 0; missPlan.gunnerEnd = TurnSec;
+            missPlan.gunnerAim = bMiss.planes[0].Right;   // aimed 90 deg off
+            var resMiss = bMiss.Resolve(new TurnPlan?[] { missPlan, TurnPlan.Straight(bMiss.planes[1]) }, TurnSec, true);
+            int missHits = resMiss.hits.Count(h => h.shooter == 0 && h.target == 1);
+            Check(missHits == 0, $"turret aimed 90 deg off misses close bandit completely ({missHits} hits)");
+
+            // 7. DogfightSetup v8 free-placement 3D Chess Board round-trips and spawns aircraft at exact dropped coordinates & headings
+            var freeBoard = new DogfightSetup
+            {
+                ours = new[] { Craft.Mustang, Craft.Spitfire },
+                theirs = new[] { Craft.Bf109 },
+                bomberDefense = true, bomberKind = BomberKind.B17,
+                customBoard = true,
+                oursBoard = new[]
+                {
+                    new DogfightSetup.ChessPlacement { xFt = -2400f, yFt = -1800f, altOffsetFt = 1200f, headingDeg = 45f },
+                    new DogfightSetup.ChessPlacement { xFt = -1100f, yFt = -2600f, altOffsetFt = 1800f, headingDeg = 30f },
+                },
+                theirsBoard = new[]
+                {
+                    new DogfightSetup.ChessPlacement { xFt = 3100f, yFt = 2200f, altOffsetFt = -900f, headingDeg = 225f },
+                },
+            };
+            var freeBack = DogfightSetup.FromBytes(freeBoard.ToBytes());
+            Check(freeBack.customBoard && freeBack.oursBoard.Length == 2 && Math.Abs(freeBack.oursBoard[0].xFt - (-2400f)) < 1e-3 && Math.Abs(freeBack.theirsBoard[0].headingDeg - 225f) < 1e-3,
+                  "DogfightSetup v8 round-trips customBoard dropped piece positions, heights, and headings");
+            var bFree = Scenarios.Dogfight(freeBack, new Vec3d(1000, -2000, 0), 5000, 220, 2500);
+            Check(Math.Abs(bFree.planes[0].state.pos.x - (1000 - 2400)) < 1 && Math.Abs(bFree.planes[0].state.pos.y - (-2000 - 1800)) < 1
+                  && Math.Abs(bFree.planes[0].state.pos.z - (5000 + 1200)) < 1
+                  && Math.Abs(bFree.planes[1].state.pos.x - (1000 + 3100)) < 1 && Math.Abs(bFree.planes[1].state.pos.z - (5000 - 900)) < 1,
+                  $"custom 3D Chess Board spawns pieces at exact dropped coords (bomber alt {bFree.planes[0].state.pos.z:F0} ft, bandit alt {bFree.planes[1].state.pos.z:F0} ft)");
+
+            // 8. Bomber Defense automatic win: killing all bombers ends the battle immediately even while friendly escorts are still flying
+            var bAutoWin = Scenarios.Dogfight(freeBack, centre, 5000, 220, 2500);
+            Check(bAutoWin.HasDefenseBombers && !bAutoWin.AllDefenseBombersDown && !bAutoWin.OverWith(false),
+                  "Bomber Defense starts active with live bomber and escort");
+            bAutoWin.down[0] = true;   // kill only the B-17 bomber; friendly Spitfire escort (index 2) is still alive!
+            Check(!bAutoWin.Out(2) && bAutoWin.AllDefenseBombersDown && bAutoWin.DefenseBomberSide == 0 && bAutoWin.OverWith(false),
+                  "destroying all bombers immediately ends Bomber Defense (automatic win for attackers) even with friendly escorts alive");
+
+            // 9. Bomber 4-engine independent throttles: asymmetric power yaws the bomber and records per-engine frames
+            var bSym = Scenarios.Dogfight(closeSetup, centre, 6000, 170, 2000);
+            var bAsym = bSym.Clone();
+            var symPlan = TurnPlan.Straight(bSym.planes[0]);
+            symPlan.hasEngines = true; symPlan.eng1 = symPlan.eng2 = symPlan.eng3 = symPlan.eng4 = 0.5;
+            var asymPlan = TurnPlan.Straight(bAsym.planes[0]);
+            asymPlan.hasEngines = true; asymPlan.eng1 = 1.0; asymPlan.eng2 = 1.0; asymPlan.eng3 = 0.0; asymPlan.eng4 = 0.0;
+            var resSym = bSym.Resolve(new TurnPlan?[] { symPlan, TurnPlan.Straight(bSym.planes[1]) }, TurnSec, true);
+            var resAsym = bAsym.Resolve(new TurnPlan?[] { asymPlan, TurnPlan.Straight(bAsym.planes[1]) }, TurnSec, true);
+            // Bomber starts heading North (+y); left engines full + right engines cut should swing velocity right (+x)
+            double dxSym = bSym.planes[0].state.pos.x - centre.x;
+            double dxAsym = bAsym.planes[0].state.pos.x - centre.x;
+            var lastF = resAsym.frames[0][resAsym.FrameCount - 1];
+            Check(dxAsym > dxSym + 25 && lastF.eng1 > 0.95 && lastF.eng4 < 0.05 && Math.Abs(lastF.throttle - 0.5) < 0.08,
+                  $"4-engine asymmetric throttle yaws bomber right (dx {dxAsym - dxSym:+0.0} ft; eng1={lastF.eng1:F2}, eng4={lastF.eng4:F2}, avg={lastF.throttle:F2})");
+        }
+
         Console.WriteLine(fails == 0 ? "\nAll checks pass." : $"\n{fails} check(s) failed.");
         return fails;
     }

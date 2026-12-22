@@ -54,6 +54,11 @@ static class Program
             for (int k = 0; k < 40000; k++)
             {
                 double x = City.CentreX + (rng.Next() * 2 - 1) * City.HalfX, z = City.CentreZ + (rng.Next() * 2 - 1) * City.HalfZ;
+                if (!city.Over(x, z))
+                {
+                    if (!double.IsNegativeInfinity(city.HeightM(x, z))) bad++;
+                    continue;
+                }
                 double brute = Math.Abs(x - City.CentreX) < City.RiverHalfM ? 0 : City.StreetM;
                 foreach (var b in city.boxes) if (b.Contains(x, z)) brute = Math.Max(brute, b.topM);
                 if (Math.Abs(brute - city.HeightM(x, z)) > 1e-6) bad++;

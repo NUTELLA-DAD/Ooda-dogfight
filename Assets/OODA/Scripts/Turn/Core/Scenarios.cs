@@ -64,6 +64,77 @@ namespace Ooda.Turn.Core
         /// All of it is laid out with you heading north, then turned round centre by axisDeg (clockwise from north: an
         /// arena's axis). Order: 0 you, 1 their leader, then your wingmen, then their others.
         /// </summary>
+        /// <summary>
+        /// Computes the preset starting offsets (ft east/north/up of arena centre) and compass headings (deg clockwise from
+        /// north) for both sides of a DogfightSetup. Used both to seed the 3D Chess Board before free dragging and by Dogfight().
+        /// </summary>
+        public static void ComputePresetBoard(DogfightSetup setup, double axisDeg,
+                                              out DogfightSetup.ChessPlacement[] oursOut,
+                                              out DogfightSetup.ChessPlacement[] theirsOut,
+                                              double gapM = 3000)
+        {
+            int ours = Math.Max(1, Math.Min(MaxSide, setup.Ours));
+            int theirs = Math.Max(1, Math.Min(MaxSide, setup.Theirs));
+            double scale = setup.RangeScale;
+            gapM *= scale;
+            var s = setup.randomStart ? Start.HeadOn : setup.start;
+            double half = gapM / 0.3048 / 2;
+            double myHdg = Math.PI / 2, foeHdg = Math.PI / 2;
+            double turn = axisDeg * Math.PI / 180, cos = Math.Cos(turn), sin = Math.Sin(turn);
+            Vec3d Rel(double x, double y, double up) => new Vec3d(x * cos + y * sin, -x * sin + y * cos, up);
+            Vec3d me, foe;
+            switch (s)
+            {
+                case Start.HeadOn: me = Rel(-150, -half, 0); foe = Rel(150, half, 0); foeHdg = -Math.PI / 2; break;
+                case Start.Neutral: me = Rel(-750 * scale, 0, 0); foe = Rel(750 * scale, 0, 0); break;
+                case Start.Offensive: me = Rel(-120, -1500 * scale, 0); foe = Rel(120, 1500 * scale, 100); break;
+                case Start.Defensive: me = Rel(120, 1500 * scale, 100); foe = Rel(-120, -1500 * scale, 0); break;
+                case Start.Crossing: me = Rel(0, -half, 0); foe = Rel(half, 300, 0); foeHdg = Math.PI; break;
+                case Start.Perch: me = Rel(-2500 * scale, -1750 * scale, 1250 * scale); foe = Rel(0, 1750 * scale, -1250 * scale); break;
+                default: me = Rel(0, 1750 * scale, -1250 * scale); foe = Rel(-2500 * scale, -1750 * scale, 1250 * scale); break;
+            }
+            me.z += setup.oursAltOffsetFt;
+            foe.z += setup.theirsAltOffsetFt;
+            myHdg -= turn; foeHdg -= turn;
+            bool echelon = s == Start.Neutral;
+            Vec3d Place(Vec3d lead, double hdg, int k, double away)
+            {
+                Vec3d dir = new Vec3d(Math.Cos(hdg), Math.Sin(hdg), 0), right = new Vec3d(dir.y, -dir.x, 0);
+                var (lat, back, up) = echelon ? (500.0 * k * away, 300.0 * k, 50.0 * k) : FingerFour[k];
+                return lead + right * lat - dir * back + new Vec3d(0, 0, up);
+            }
+            float Compass(double hdgRad)
+            {
+                double deg = (90.0 - hdgRad * 180.0 / Math.PI) % 360.0;
+                if (deg < 0) deg += 360.0;
+                return (float)deg;
+            }
+            oursOut = new DogfightSetup.ChessPlacement[ours];
+            theirsOut = new DogfightSetup.ChessPlacement[theirs];
+            for (int k = 0; k < ours; k++)
+            {
+                Vec3d p = k == 0 ? me : Place(me, myHdg, k, -1);
+                oursOut[k] = new DogfightSetup.ChessPlacement
+                {
+                    xFt = DogfightSetup.ClampBoard((float)p.x),
+                    yFt = DogfightSetup.ClampBoard((float)p.y),
+                    altOffsetFt = (float)Math.Max(-3000, Math.Min(3000, p.z)),
+                    headingDeg = Compass(myHdg),
+                };
+            }
+            for (int k = 0; k < theirs; k++)
+            {
+                Vec3d p = k == 0 ? foe : Place(foe, foeHdg, k, 1);
+                theirsOut[k] = new DogfightSetup.ChessPlacement
+                {
+                    xFt = DogfightSetup.ClampBoard((float)p.x),
+                    yFt = DogfightSetup.ClampBoard((float)p.y),
+                    altOffsetFt = (float)Math.Max(-3000, Math.Min(3000, p.z)),
+                    headingDeg = Compass(foeHdg),
+                };
+            }
+        }
+
         public static Battle Dogfight(DogfightSetup setup, Vec3d centre, double altFt = 5000, double kias = 300, double gapM = 3000, bool applySetup = true,
                                       double axisDeg = 0)
         {
@@ -72,7 +143,6 @@ namespace Ooda.Turn.Core
             double scale = applySetup ? setup.RangeScale : 1;
             if (applySetup) { altFt += setup.HeightOffsetFt; kias = setup.Kias; gapM *= scale; }
             var s = setup.randomStart ? Start.HeadOn : setup.start;
-            double ktas = Atmosphere.IasToTasKt(kias, altFt);
             double half = gapM / 0.3048 / 2;
             Vec3d me, foe;
             double myHdg = Math.PI / 2, foeHdg = Math.PI / 2;
@@ -89,8 +159,14 @@ namespace Ooda.Turn.Core
                 case Start.Perch: me = At(-2500 * scale, -1750 * scale, 1250 * scale); foe = At(0, 1750 * scale, -1250 * scale); break;
                 default: me = At(0, 1750 * scale, -1250 * scale); foe = At(-2500 * scale, -1750 * scale, 1250 * scale); break;
             }
+            if (applySetup)
+            {
+                me.z += setup.oursAltOffsetFt;
+                foe.z += setup.theirsAltOffsetFt;
+            }
             myHdg -= turn; foeHdg -= turn;
-            FlightModel Make(Craft c, Vec3d pos, double hdg) => new FlightModel(DogfightSetup.Numbers(c), PointMass.Make(pos, ktas, hdg)) { throttle = 1 };
+            FlightModel Make(Craft c, Vec3d pos, double hdg, double spdKias) =>
+                new FlightModel(DogfightSetup.Numbers(c), PointMass.Make(pos, Atmosphere.IasToTasKt(spdKias, pos.z), hdg)) { throttle = 1 };
             // the k-th aircraft's place on its leader: lateral (right positive), back, up, ft
             bool echelon = s == Start.Neutral;
             Vec3d Place(Vec3d lead, double hdg, int k, double away)
@@ -100,11 +176,25 @@ namespace Ooda.Turn.Core
                 return lead + right * lat - dir * back + new Vec3d(0, 0, up);
             }
             bool easy = setup.easyAimOurs;
+            bool bomberDef = setup.bomberDefense;
             // each plane's numbers and guns with its loadout on them (Arcade on): no loadouts picked, everything
             (FlightModel, CombatNumbers) Plane(bool ourSide, int k, Vec3d pos, double hdg)
             {
+                if (bomberDef && ourSide && k == 0)
+                {
+                    var bn = DogfightSetup.BomberNumbers(setup.bomberKind);
+                    double bKias = Math.Min(kias, 170);
+                    var bm = new FlightModel(bn, PointMass.Make(pos, Atmosphere.IasToTasKt(bKias, pos.z), hdg))
+                    {
+                        throttle = 0.82, eng1 = 0.82, eng2 = 0.82, eng3 = 0.82, eng4 = 0.82,
+                    };
+                    var bg = DogfightSetup.BomberGuns(setup.bomberKind);
+                    bg.predictor = setup.arcade || setup.straightPredictor;
+                    return (bm, bg);
+                }
                 var c = ourSide ? setup.ours[k] : setup.theirs[k];
-                var m = Make(c, pos, hdg);
+                double spd = bomberDef && ourSide ? Math.Min(kias, 215) : kias;
+                var m = Make(c, pos, hdg, spd);
                 var g = DogfightSetup.Guns(c, ourSide && easy);
                 if (setup.arcade)
                 {
@@ -115,12 +205,28 @@ namespace Ooda.Turn.Core
                 else setup.ApplyStraight(m.numbers, g);
                 return (m, g);
             }
-            var (m0, g0) = Plane(true, 0, me, myHdg);
-            var (m1, g1) = Plane(false, 0, foe, foeHdg);
+            bool useCustom = applySetup && setup.customBoard && setup.oursBoard != null && setup.oursBoard.Length >= ours
+                          && setup.theirsBoard != null && setup.theirsBoard.Length >= theirs;
+            (Vec3d pos, double hdg) SlotFor(bool ourSide, int k)
+            {
+                if (useCustom)
+                {
+                    var p = ourSide ? setup.oursBoard[k] : setup.theirsBoard[k];
+                    double z = altFt + Math.Max(-3000.0, Math.Min(3000.0, p.altOffsetFt));
+                    double h = (90.0 - p.headingDeg) * Math.PI / 180.0;
+                    return (new Vec3d(centre.x + p.xFt, centre.y + p.yFt, z), h);
+                }
+                if (ourSide) return (k == 0 ? me : Place(me, myHdg, k, -1), myHdg);
+                return (k == 0 ? foe : Place(foe, foeHdg, k, 1), foeHdg);
+            }
+            var s0 = SlotFor(true, 0);
+            var s1 = SlotFor(false, 0);
+            var (m0, g0) = Plane(true, 0, s0.pos, s0.hdg);
+            var (m1, g1) = Plane(false, 0, s1.pos, s1.hdg);
             var battle = new Battle(m0, g0, m1, g1);
-            for (int k = 1; k < ours; k++) { var (m, g) = Plane(true, k, Place(me, myHdg, k, -1), myHdg); battle.Add(m, g, 0); }
-            for (int k = 1; k < theirs; k++) { var (m, g) = Plane(false, k, Place(foe, foeHdg, k, 1), foeHdg); battle.Add(m, g, 1); }
-            Formations.Organise(battle, 0, WideUnit, BomberUnit);
+            for (int k = 1; k < ours; k++) { var sk = SlotFor(true, k); var (m, g) = Plane(true, k, sk.pos, sk.hdg); battle.Add(m, g, 0); }
+            for (int k = 1; k < theirs; k++) { var sk = SlotFor(false, k); var (m, g) = Plane(false, k, sk.pos, sk.hdg); battle.Add(m, g, 1); }
+            Formations.Organise(battle, 0, bomberDef ? CloseUnit : WideUnit, BomberUnit);
             return battle;
         }
 

@@ -243,7 +243,7 @@ namespace Ooda.UI
         {
             if (!open) { if (stage.Built) stage.Close(); mission = false; loadout = false; craftPicker = false; return; }
             if (!stage.Built) { stage.Open(cam); sel = 0; }
-            if (stage.TableUp) { stage.Tick(dt); stage.PlaceTableCamera(); return; }   // the mission briefing's map table has the stage
+            if (stage.TableUp) { stage.Tick(dt); if (stage.ChessBoardUp) stage.PlaceChessCamera(); else stage.PlaceTableCamera(); return; }   // the mission briefing's map table or 3D chess board has the stage
             var s = Chosen;
             sel = Mathf.Clamp(sel, 0, Count - 1);
             stage.Sync(s);
@@ -407,15 +407,18 @@ namespace Ooda.UI
                 s.arcade = !s.arcade;
                 EnforceModeRules(s);
             }
-            string arenaLabel = s.randomArena ? "ARENA: RANDOM (N)" : $"ARENA: {Arenas.Get(s.arena).name.ToUpperInvariant()} (N)";
+            string arenaLabel = s.randomArena ? "MAP & 3D CHESS: RANDOM (N)" : $"MAP & 3D CHESS: {Arenas.Get(s.arena).name.ToUpperInvariant()} (N)";
             var mapStyle = new GUIStyle(tag) { fontSize = 14 };
-            if (GUI.Button(new Rect(w / 2 - 140, TopH + 188, 280, 28), arenaLabel, mapStyle))
+            if (GUI.Button(new Rect(w / 2 - 156, TopH + 188, 312, 28), arenaLabel, mapStyle))
             {
                 mission = loadout = craftPicker = false;
                 result = Result.Map;
             }
-            GUI.DrawTexture(new Rect(w / 2 - 168, TopH + 220, 336, 20), shade);
-            GUI.Label(new Rect(w / 2 - 168, TopH + 220, 336, 20), s.arcade ? "ROCKETS · MISSILES · SPECIALS (L)" : $"DOGFIGHT: {s.DescribeStraight()}  (L)", tagSub);
+            GUI.DrawTexture(new Rect(w / 2 - 180, TopH + 220, 360, 20), shade);
+            string subBar = s.bomberDefense
+                ? $"BOMBER DEFENSE: {DogfightSetup.BomberShort(s.bomberKind).ToUpperInvariant()} · 1,100 FT MANUAL GUNNERS"
+                : s.arcade ? "ROCKETS · MISSILES · SPECIALS (L)" : $"DOGFIGHT: {s.DescribeStraight()}  (L)";
+            GUI.Label(new Rect(w / 2 - 180, TopH + 220, 360, 20), subBar, s.bomberDefense ? tagSubOn : tagSub);
 
             // the name plates: a row above the foot bar in the order they stand, lead nearest the middle (under each
             // pilot's feet they crowd together as the wingmen step back)
@@ -428,20 +431,22 @@ namespace Ooda.UI
                     float x = w / 2 + dir * (w * 0.06f + 70 + i * 140);
                     float y = h - BotH - 120;   // clear of the key strip (26 high) that lies along the top of the foot bar
                     bool on = (side == 0 ? i : s.Ours + i) == sel;
-                    string who = side == 0 ? (i == 0 ? "LEAD" : $"WINGMAN {i}") : (i == 0 ? "BANDIT LEAD" : $"BANDIT {i + 1}");
+                    bool isDefBomber = s.bomberDefense && side == 0 && i == 0;
+                    string who = side == 0 ? (isDefBomber ? "BOMBER" : i == 0 ? "LEAD" : s.bomberDefense ? $"ESCORT {i}" : $"WINGMAN {i}") : (i == 0 ? "BANDIT LEAD" : $"BANDIT {i + 1}");
                     var st = side == 0 ? (on ? tagPicked : tag) : (on ? tagRedPicked : tagRed);
                     if (GUI.Button(new Rect(x - 68, y, 136, 30), who, st)) sel = side == 0 ? i : s.Ours + i;
                     var craft = side == 0 ? s.ours[i] : s.theirs[i];
                     var pk = side == 0 ? s.oursPilots[i] : s.theirsPilots[i];
                     var load = s.LoadoutOf(side == 0, i);
-                    bool showLoad = s.arcade && load != null;
+                    bool showLoad = s.arcade && load != null && !isDefBomber;
                     var sub = new Rect(x - 68, y + 32, 136, showLoad ? 58 : 40);
                     GUI.DrawTexture(sub, shade);
-                    GUI.Label(new Rect(sub.x, sub.y + 1, sub.width, 20), PilotName(pk, craft).ToUpperInvariant(), on ? tagSubOn : tagSub);
-                    if (GUI.Button(new Rect(sub.x, sub.y + 19, sub.width, 20), DogfightSetup.Short(craft).ToUpperInvariant(), on ? tagSubOn : tagSub))
+                    GUI.Label(new Rect(sub.x, sub.y + 1, sub.width, 20), isDefBomber ? "MANUAL GUNNERS" : PilotName(pk, craft).ToUpperInvariant(), on || isDefBomber ? tagSubOn : tagSub);
+                    if (GUI.Button(new Rect(sub.x, sub.y + 19, sub.width, 20), isDefBomber ? DogfightSetup.BomberShort(s.bomberKind).ToUpperInvariant() : DogfightSetup.Short(craft).ToUpperInvariant(), on || isDefBomber ? tagSubOn : tagSub))
                     {
                         sel = side == 0 ? i : s.Ours + i;
-                        craftPicker = true; loadout = false; mission = false;
+                        if (isDefBomber) s.bomberKind = (BomberKind)(((int)s.bomberKind + 1) % 4);
+                        else { craftPicker = true; loadout = false; mission = false; }
                     }
                     if (showLoad && GUI.Button(new Rect(sub.x, sub.y + 37, sub.width, 20), load.Value.Describe(), on ? tagSubOn : tagSub))
                     {
@@ -872,11 +877,28 @@ namespace Ooda.UI
             GUI.Label(new Rect(x, y, colW, 50), s.randomStart ? "One of the seven at random, a new one each time you fly again." : Explain(s.start), new GUIStyle(dim) { wordWrap = true, alignment = TextAnchor.UpperLeft });
             y += 58;
             int rg = (int)s.range, hgt = (int)s.height, sp = (int)s.speed;
-            Choice(new Rect(x, y, colW, 42), "RANGE", new[] { "Close", "Medium", "Far" }, ref rg); y += 52;
-            Choice(new Rect(x, y, colW, 42), "HEIGHT", new[] { "Low", "Medium", "High" }, ref hgt); y += 52;
-            Choice(new Rect(x, y, colW, 42), "SPEED", new[] { "220 kt", "300 kt", "380 kt" }, ref sp); y += 52;
+            Choice(new Rect(x, y, colW, 42), "RANGE", new[] { "Close", "Medium", "Far" }, ref rg); y += 50;
+            Choice(new Rect(x, y, colW, 42), "HEIGHT", new[] { "Low", "Medium", "High" }, ref hgt); y += 50;
+            Choice(new Rect(x, y, colW, 42), "SPEED", new[] { "220 kt", "300 kt", "380 kt" }, ref sp); y += 50;
             s.range = (DogfightSetup.Range)rg; s.height = (DogfightSetup.Height)hgt; s.speed = (DogfightSetup.Pace)sp;
-            string arenaText = s.randomArena ? "ARENA: RANDOM  (CHANGE ON MAP TABLE)" : $"ARENA: {Arenas.Get(s.arena).name.ToUpperInvariant()}  (CHANGE ON MAP TABLE)";
+
+            // Bomber Defense mode toggle & bomber type picker (short-range 1,100 ft manual gunners)
+            GUI.Label(new Rect(x, y, 100, 42), "DEFENSE", label);
+            float bDefW = s.bomberDefense ? 176f : colW - 100f;
+            if (GUI.Button(new Rect(x + 100, y, bDefW, 42), s.bomberDefense ? "BOMBER: ON" : "BOMBER DEFENSE: OFF", s.bomberDefense ? smallPicked : small))
+                s.bomberDefense = !s.bomberDefense;
+            if (s.bomberDefense)
+            {
+                float bx = x + 100f + bDefW + 6f;
+                float bkw = (x + colW - bx - 3f * 4f) / 4f;
+                var bNames = new[] { "B-17", "B-25", "Lanc", "He 111" };
+                for (int i = 0; i < 4; i++)
+                    if (GUI.Button(new Rect(bx + i * (bkw + 4f), y, bkw, 42), bNames[i], (int)s.bomberKind == i ? smallPicked : small))
+                        s.bomberKind = (BomberKind)i;
+            }
+            y += 50;
+
+            string arenaText = s.randomArena ? "ARENA & 3D CHESS: RANDOM  (OPEN TABLE)" : $"ARENA & 3D CHESS: {Arenas.Get(s.arena).name.ToUpperInvariant()}  (OPEN TABLE)";
             if (GUI.Button(new Rect(x, y, colW, 42), arenaText, smallPicked))
             {
                 mission = false;

@@ -43,7 +43,7 @@ namespace Ooda.Turn.Core
 
         // ---------- the Harbour Bridge ----------
 
-        public const double BridgeX = -9050, BridgeZ = -2610, BridgeHalfLengthM = 510, BridgeTowerAtM = 330;
+        public const double BridgeX = -8950, BridgeZ = -2600, BridgeHalfLengthM = 510, BridgeTowerAtM = 330;
         public const double BridgeDeckM = 62, BridgeDeckHalfDepthM = 2.5, BridgeDeckHalfWidthM = 11, BridgeTowerTopM = 135;
         /// <summary>The clear height under the deck over the water.</summary>
         public const double BridgeClearM = BridgeDeckM - BridgeDeckHalfDepthM;
@@ -56,7 +56,7 @@ namespace Ooda.Turn.Core
 
         // ---------- the fleet ----------
 
-        public const double FleetX = 3000, FleetZ = -12900, FleetYawDeg = 78;
+        public const double FleetX = 4800, FleetZ = -12600, FleetYawDeg = 78;
 
         public static readonly Box[] Boxes;
         public static readonly Wire[] Wires;
@@ -241,16 +241,16 @@ namespace Ooda.Turn.Core
         {
             var at = new (double x, double z, double y)[]
             {
-                (11400, 600, 520), (11350, 2800, 610), (11400, 5200, 480), (11500, 7300, 560),
-                (19600, -600, 590), (19650, 1900, 470), (19600, 6700, 540),
-                (13400, -1750, 500), (17600, -1750, 630),
-                (13400, 8050, 600), (17600, 8050, 450),
+                (12650,   900, 520), (12550, 2900, 610), (12900, 5050, 490), (13250, -350, 540),
+                (20450,   100, 590), (20550, 2250, 480), (20150, 6250, 550), (19950, 4150, 515),
+                (14450, -1100, 510), (18800, -1050, 630),
+                (14550,  7150, 600), (18650,  7100, 470),
             };
             var made = new List<Balloon>();
             foreach (var p in at)
             {
                 double g = Eastland.Raw(p.x, p.z);
-                if (g < 2) continue;   // (in the sea: no winch to hold it)
+                if (g < 2 || City.InPeninsula(p.x, p.z)) continue;   // (in the sea or inside the city: skip)
                 made.Add(new Balloon { x = p.x, y = p.y, z = p.z, groundM = g });
                 w.Add(new Wire { name = "City balloon cable", ax = p.x, ay = g, az = p.z, bx = p.x, by = p.y - 5, bz = p.z, thickM = 4, solid = true, tether = true });
             }

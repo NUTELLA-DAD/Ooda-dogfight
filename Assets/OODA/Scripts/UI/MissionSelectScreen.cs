@@ -17,13 +17,22 @@ namespace Ooda.UI
     public class MissionSelectScreen
     {
         public enum Result { None, Back, Pick, Launch }
+        public enum Tab { Map = 0, ChessBoard = 1 }
 
         public bool open;
         /// <summary>Picked campaign mission index (0..Campaign.Count-1), or -1 for Random Arena.</summary>
         public int picked;
+        /// <summary>Active tab on the briefing table: 01 Arena Map or 02 3D Chess Board.</summary>
+        public Tab activeTab = Tab.Map;
 
         BriefingStage stage;
         float t;
+        bool draggingBoard;
+        bool draggingPiece;
+        bool hasSelectedPiece;
+        bool selOurs = true;
+        int selIdx = 0;
+        Vector2 dragLast;
 
         // the map texture: the whole island, the Alps on the left, the east lands (the city, the desert) on the right
         const int TexW = 1024, TexH = 640;
@@ -35,11 +44,19 @@ namespace Ooda.UI
         static readonly Vector2 CloudPx = WorldPx(26800f, -11300f);
         static Texture2D map;
 
+        int PreviewArenaIndex => picked >= 0 ? Campaign.Get(picked).arena : 0;
+
         /// <summary>Open on the stage the squadron briefing stands on: the table goes up, the pick starts on the setup's arena (or -1 for random).</summary>
-        public void Open(BriefingStage on)
+        public void Open(BriefingStage on, Tab startTab = Tab.Map)
         {
             stage = on;
             open = true;
+            activeTab = startTab;
+            draggingBoard = false;
+            draggingPiece = false;
+            hasSelectedPiece = true;
+            selOurs = true;
+            selIdx = 0;
             var s = DogfightSetupScreen.Chosen;
             picked = s.randomArena ? -1 : Campaign.OfArena(s.arena);
             if (!s.randomArena && picked < 0) picked = 0;
@@ -47,11 +64,33 @@ namespace Ooda.UI
             var uv = new Vector2[Campaign.Count];
             for (int i = 0; i < uv.Length; i++) uv[i] = MissionUv(i);
             stage.ShowTable(map, uv);
+            if (activeTab == Tab.ChessBoard)
+            {
+                stage.ShowChessBoard(s, PreviewArenaIndex);
+                stage.SetSelectedChessPiece(hasSelectedPiece, selOurs, selIdx);
+            }
+        }
+
+        public void SetTab(Tab tab)
+        {
+            if (activeTab == tab) return;
+            activeTab = tab;
+            draggingBoard = false;
+            draggingPiece = false;
+            if (stage == null || !stage.TableUp) return;
+            if (activeTab == Tab.ChessBoard)
+            {
+                stage.ShowChessBoard(DogfightSetupScreen.Chosen, PreviewArenaIndex);
+                stage.SetSelectedChessPiece(hasSelectedPiece, selOurs, selIdx);
+            }
+            else { stage.HideChessBoard(); stage.PlaceTableCamera(); }
         }
 
         public void Close()
         {
             open = false;
+            draggingBoard = false;
+            draggingPiece = false;
             if (stage != null) stage.HideTable();
         }
 
@@ -72,6 +111,27 @@ namespace Ooda.UI
             picked = idx - 1;
         }
 
+        void ClampSelection(DogfightSetup s)
+        {
+            if (s == null) return;
+            int max = selOurs ? s.Ours : s.Theirs;
+            if (selIdx >= max) selIdx = Mathf.Max(0, max - 1);
+        }
+
+        void AdjustSelectedPiece(DogfightSetup s, float dAltFt, float dHdgDeg)
+        {
+            if (s == null) return;
+            ClampSelection(s);
+            if (!s.customBoard) s.SeedBoardFromPreset(0);
+            s.FitBoard();
+            var arr = selOurs ? s.oursBoard : s.theirsBoard;
+            if (arr == null || selIdx < 0 || selIdx >= arr.Length) return;
+            var p = arr[selIdx];
+            p.altOffsetFt = Mathf.Clamp(p.altOffsetFt + dAltFt, -3000f, 3000f);
+            p.headingDeg = Mathf.Repeat(p.headingDeg + dHdgDeg, 360f);
+            arr[selIdx] = p;
+        }
+
         /// <summary>Keys and the pad, from Update while open.</summary>
         public Result Keys()
         {
@@ -81,32 +141,68 @@ namespace Ooda.UI
             bool Pad(Func<Gamepad, UnityEngine.InputSystem.Controls.ButtonControl> b) => pad != null && b(pad).wasPressedThisFrame;
             if (Kb(k => k.escapeKey) || Kb(k => k.backspaceKey) || Pad(p => p.buttonEast)) return Result.Back;
             if (Kb(k => k.enterKey) || Kb(k => k.numpadEnterKey) || Pad(p => p.buttonSouth) || Pad(p => p.startButton)) return Result.Launch;
-            if (Kb(k => k.upArrowKey) || Kb(k => k.wKey) || Kb(k => k.leftArrowKey) || Kb(k => k.aKey) || Pad(p => p.dpad.up) || Pad(p => p.dpad.left)) Pick(picked - 1);
-            if (Kb(k => k.downArrowKey) || Kb(k => k.sKey) || Kb(k => k.rightArrowKey) || Kb(k => k.dKey) || Pad(p => p.dpad.down) || Pad(p => p.dpad.right)) Pick(picked + 1);
-            if (kb != null)
+            if (Kb(k => k.tabKey) || Pad(p => p.rightShoulder) || Pad(p => p.leftShoulder))
             {
-                if (kb[Key.Digit0].wasPressedThisFrame || kb[Key.Numpad0].wasPressedThisFrame) picked = -1;
-                for (int i = 0; i < Campaign.Count && i < 9; i++)
-                    if (kb[Key.Digit1 + i].wasPressedThisFrame || kb[Key.Numpad1 + i].wasPressedThisFrame) picked = i;
+                SetTab(activeTab == Tab.Map ? Tab.ChessBoard : Tab.Map);
+                return Result.None;
+            }
+            if (activeTab == Tab.Map)
+            {
+                if (Kb(k => k.upArrowKey) || Kb(k => k.wKey) || Kb(k => k.leftArrowKey) || Kb(k => k.aKey) || Pad(p => p.dpad.up) || Pad(p => p.dpad.left)) Pick(picked - 1);
+                if (Kb(k => k.downArrowKey) || Kb(k => k.sKey) || Kb(k => k.rightArrowKey) || Kb(k => k.dKey) || Pad(p => p.dpad.down) || Pad(p => p.dpad.right)) Pick(picked + 1);
+                if (kb != null)
+                {
+                    if (kb[Key.Digit0].wasPressedThisFrame || kb[Key.Numpad0].wasPressedThisFrame) picked = -1;
+                    for (int i = 0; i < Campaign.Count && i < 9; i++)
+                        if (kb[Key.Digit1 + i].wasPressedThisFrame || kb[Key.Numpad1 + i].wasPressedThisFrame) picked = i;
+                }
+            }
+            else
+            {
+                var s = DogfightSetupScreen.Chosen;
+                if (Kb(k => k.bKey)) s.bomberDefense = !s.bomberDefense;
+                if (Kb(k => k.qKey)) AdjustSelectedPiece(s, 0f, -15f);
+                if (Kb(k => k.eKey)) AdjustSelectedPiece(s, 0f, 15f);
+                if (Kb(k => k.rKey)) s.customBoard = false;
+                if (Kb(k => k.upArrowKey) || Kb(k => k.wKey))
+                {
+                    if (s.customBoard && hasSelectedPiece) AdjustSelectedPiece(s, 500f, 0f);
+                    else s.oursAltOffsetFt = Mathf.Clamp(s.oursAltOffsetFt + 500, -3000, 3000);
+                }
+                if (Kb(k => k.downArrowKey) || Kb(k => k.sKey))
+                {
+                    if (s.customBoard && hasSelectedPiece) AdjustSelectedPiece(s, -500f, 0f);
+                    else s.oursAltOffsetFt = Mathf.Clamp(s.oursAltOffsetFt - 500, -3000, 3000);
+                }
+                if (Kb(k => k.aKey) || Kb(k => k.leftArrowKey)) stage?.OrbitChessBoard(-15f, 0f);
+                if (Kb(k => k.dKey) || Kb(k => k.rightArrowKey)) stage?.OrbitChessBoard(15f, 0f);
             }
             return Result.None;
         }
 
-        /// <summary>Every frame while open: the pins and the camera.</summary>
+        /// <summary>Every frame while open: the pins or the 3D chess board miniatures and camera.</summary>
         public void Tick(float dt)
         {
             t += dt;
             if (stage == null) return;
-            stage.TablePins(picked, t);
+            if (activeTab == Tab.ChessBoard)
+            {
+                stage.SyncChessBoard(DogfightSetupScreen.Chosen, PreviewArenaIndex);
+                stage.PlaceChessCamera();
+            }
+            else
+            {
+                stage.TablePins(picked, t);
+            }
         }
 
         // ---------- drawing ----------
 
         static readonly Color Olive = new Color(0.25f, 0.27f, 0.16f), OliveDark = new Color(0.13f, 0.14f, 0.08f), Cream = new Color(0.95f, 0.91f, 0.78f),
                               Ink = new Color(0.17f, 0.18f, 0.10f), Gold = new Color(0.98f, 0.78f, 0.22f), Brick = new Color(0.62f, 0.10f, 0.08f),
-                              Brown = new Color(0.30f, 0.18f, 0.06f);
+                              Brown = new Color(0.30f, 0.18f, 0.06f), BlueTag = new Color(0.36f, 0.76f, 1.00f), RedTag = new Color(1.00f, 0.42f, 0.36f);
 
-        GUIStyle overLine, title, campaign, item, itemOn, panelTitle, panelText, rowLabel, rowValue, back, launch, badge, badgeOn, hint;
+        GUIStyle overLine, title, campaign, item, itemOn, panelTitle, panelText, rowLabel, rowValue, back, launch, badge, badgeOn, hint, tabOff, tabOn, miniBtn, miniBtnOn, smallLabel;
         Texture2D white, shade, panel, disc, discOn;
 
         void Styles()
@@ -126,24 +222,32 @@ namespace Ooda.UI
             var gold = Plate(Gold, new Color(0.45f, 0.30f, 0.05f), new Color(1f, 0.92f, 0.55f));
             var goldHot = Plate(new Color(1f, 0.86f, 0.38f), new Color(0.45f, 0.30f, 0.05f), Color.white);
             panel = Plate(new Color(0.20f, 0.22f, 0.13f, 0.94f), new Color(0.80f, 0.74f, 0.55f), new Color(0.10f, 0.11f, 0.06f));
-            title = Stencil(52, Cream, align: TextAnchor.MiddleLeft);
-            campaign = Stencil(22, Cream, align: TextAnchor.MiddleCenter);
-            item = Stencil(22, Cream, olive, oliveHot, TextAnchor.MiddleLeft);
-            itemOn = Stencil(24, Brown, gold, goldHot, TextAnchor.MiddleLeft);
-            panelTitle = Stencil(28, Cream);
+            title = Stencil(44, Cream, align: TextAnchor.MiddleLeft);
+            campaign = Stencil(20, Cream, align: TextAnchor.MiddleCenter);
+            item = Stencil(21, Cream, olive, oliveHot, TextAnchor.MiddleLeft);
+            itemOn = Stencil(23, Brown, gold, goldHot, TextAnchor.MiddleLeft);
+            tabOff = Stencil(21, Cream, olive, oliveHot, TextAnchor.MiddleCenter);
+            tabOn = Stencil(22, Brown, gold, goldHot, TextAnchor.MiddleCenter);
+            miniBtn = Stencil(15, Cream, olive, oliveHot, TextAnchor.MiddleCenter);
+            miniBtn.padding = new RectOffset(4, 4, 2, 2);
+            miniBtnOn = Stencil(15, Brown, gold, goldHot, TextAnchor.MiddleCenter);
+            miniBtnOn.padding = new RectOffset(4, 4, 2, 2);
+            smallLabel = new GUIStyle(GUI.skin.label) { fontSize = 13, wordWrap = true, alignment = TextAnchor.MiddleLeft };
+            smallLabel.normal.textColor = Cream;
+            panelTitle = Stencil(26, Cream);
             panelText = new GUIStyle(GUI.skin.label) { fontSize = 15, wordWrap = true, alignment = TextAnchor.UpperCenter };
             panelText.normal.textColor = Cream;
             rowLabel = Stencil(17, Cream, olive, null, TextAnchor.MiddleLeft);
             rowValue = Stencil(20, Gold, align: TextAnchor.MiddleRight);
             overLine = Stencil(16, Gold);
-            back = Stencil(28, Cream, olive, oliveHot);
-            launch = Stencil(40, Brown, gold, goldHot);
+            back = Stencil(24, Cream, olive, oliveHot);
+            launch = Stencil(38, Brown, gold, goldHot);
             badge = Stencil(15, Ink);
             badgeOn = Stencil(19, Cream);
             hint = new GUIStyle(GUI.skin.label) { fontSize = 15, alignment = TextAnchor.MiddleCenter };
             hint.normal.textColor = new Color(0.92f, 0.88f, 0.74f);
             shade = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
-            shade.SetPixel(0, 0, new Color(0.06f, 0.05f, 0.03f, 0.6f));
+            shade.SetPixel(0, 0, new Color(0.06f, 0.05f, 0.03f, 0.65f));
             shade.Apply();
             disc = Disc(Cream, Brown);
             discOn = Disc(Brick, Gold);
@@ -159,32 +263,48 @@ namespace Ooda.UI
             GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)) * keep;
             float w = sw / k, h = sh / k;
             var s = DogfightSetupScreen.Chosen;
+
+            // Top wash + Two-Tab Navigation Header (01 ARENA MAP | 02 3D CHESS BOARD)
+            for (int i = 0; i < 12; i++) Fill(new Rect(0, i * 8, w, 8), new Color(0.05f, 0.04f, 0.02f, 0.72f * (1f - i / 13f)));
+            var hdrStyle = activeTab == Tab.Map ? title : new GUIStyle(title) { fontSize = 34 };
+            Shadow(new Rect(28, 12, 340, 52), activeTab == Tab.Map ? "ARENA MAP" : "3D CHESS BOARD", hdrStyle);
+
+            float tabW = 244f, tabGap = 12f, tabsX = w * 0.5f - tabW - tabGap * 0.5f + 26f;
+            if (GUI.Button(new Rect(tabsX, 14, tabW, 46), "01   ARENA MAP", activeTab == Tab.Map ? tabOn : tabOff))
+                SetTab(Tab.Map);
+            if (GUI.Button(new Rect(tabsX + tabW + tabGap, 14, tabW, 46), "02   3D CHESS BOARD", activeTab == Tab.ChessBoard ? tabOn : tabOff))
+                SetTab(Tab.ChessBoard);
+
+            if (activeTab == Tab.Map) DrawMapTab(w, h, k, s, ref result);
+            else DrawChessBoardTab(w, h, k, s, ref result);
+
+            GUI.matrix = keep;
+            return result;
+        }
+
+        void DrawMapTab(float w, float h, float k, DogfightSetup s, ref Result result)
+        {
             bool random = picked < 0;
             var m = random ? default : Campaign.Get(picked);
 
-            // a dark wash down the left behind the heading and the list
-            for (int i = 0; i < 24; i++) Fill(new Rect(i * 16, 0, 16, h), new Color(0.05f, 0.04f, 0.02f, 0.5f * (1f - i / 24f)));
-            // and behind the heading itself, so the parked planes don't show through it
-            for (int i = 0; i < 14; i++) Fill(new Rect(0, i * 8, 560, 8), new Color(0.05f, 0.04f, 0.02f, 0.7f * (1f - i / 16f)));
+            // a dark wash down the left behind the list
+            for (int i = 0; i < 24; i++) Fill(new Rect(i * 16, 68, 16, h - 68), new Color(0.05f, 0.04f, 0.02f, 0.48f * (1f - i / 24f)));
 
-            // the heading
-            Shadow(new Rect(28, 14, 600, 64), "SELECT ARENA", title);
-            Fill(new Rect(36, 86, 50, 3), Cream);
-            Shadow(new Rect(96, 72, 240, 30), Campaign.Name.ToUpperInvariant(), campaign);
-            Fill(new Rect(346, 86, 50, 3), Cream);
+            Fill(new Rect(36, 82, 50, 3), Cream);
+            Shadow(new Rect(96, 68, 240, 28), Campaign.Name.ToUpperInvariant(), campaign);
+            Fill(new Rect(346, 82, 50, 3), Cream);
 
             // the list: 00 Random Arena followed by the nine named arenas
-            float rowStep = 49f, rowH = 42f;
-            if (GUI.Button(new Rect(28 + (random ? 6 : 0), 110, 330, rowH), "00   RANDOM ARENA", random ? itemOn : item)) picked = -1;
+            float rowStep = 47f, rowH = 40f;
+            if (GUI.Button(new Rect(28 + (random ? 6 : 0), 102, 330, rowH), "00   RANDOM ARENA", random ? itemOn : item)) picked = -1;
             for (int i = 0; i < Campaign.Count; i++)
             {
-                var r = new Rect(28 + (i == picked ? 6 : 0), 110 + (i + 1) * rowStep, 330, rowH);
+                var r = new Rect(28 + (i == picked ? 6 : 0), 102 + (i + 1) * rowStep, 330, rowH);
                 if (GUI.Button(r, $"{i + 1:00}   {Campaign.Get(i).title}", i == picked ? itemOn : item)) picked = i;
             }
 
-            // a numbered badge over each pin, where the camera sees it; a click on one picks it. Where pins stand close
-            // (01 and 02), a badge that would sit under the picked one is pushed clear of it, with a line down to its pin.
-            if (stage != null && stage.TableUp)
+            // numbered badges over each map pin
+            if (stage != null && stage.TableUp && !stage.ChessBoardUp)
             {
                 int n = Campaign.Count;
                 var pinAt = new Vector2[n];
@@ -195,14 +315,14 @@ namespace Ooda.UI
                     Vector3 sp = stage.OnScreen(stage.PinTop(i));
                     seen[i] = sp.z > 0;
                     pinAt[i] = new Vector2(sp.x / k, sp.y / k);
-                    badgeAt[i] = pinAt[i] + Vector2.down * (i == picked ? 21 : 15);   // the badge's middle, just over the pin
+                    badgeAt[i] = pinAt[i] + Vector2.down * (i == picked ? 21 : 15);
                 }
                 for (int pass = 0; pass < 3; pass++)
                     for (int i = 0; i < n; i++)
                         for (int j = 0; j < n; j++)
                         {
                             if (i == j || i == picked || !seen[i] || !seen[j]) continue;
-                            if (j != picked && j > i) continue;   // the picked one stays put; of two others the later gives way
+                            if (j != picked && j > i) continue;
                             float need = (i == picked ? 21 : 15) + (j == picked ? 21 : 15) + 12;
                             Vector2 d = badgeAt[i] - badgeAt[j];
                             if (d.magnitude >= need) continue;
@@ -212,7 +332,7 @@ namespace Ooda.UI
                 int startOrder = picked >= 0 ? picked + 1 : 0;
                 for (int order = 0; order < n; order++)
                 {
-                    int i = (startOrder + order) % n;   // the picked one last, on top
+                    int i = (startOrder + order) % n;
                     if (!seen[i]) continue;
                     bool on = i == picked;
                     float r = on ? 21 : 15;
@@ -223,27 +343,374 @@ namespace Ooda.UI
                 }
             }
 
-            // the picked arena summary card
-            var pr = new Rect(w - 300, 160, 284, 256);   // narrow and high, clear of the city and its pin
+            // picked arena summary card
+            var pr = new Rect(w - 300, 136, 284, 288);
             GUI.DrawTexture(pr, panel);
-            Shadow(new Rect(pr.x, pr.y + 12, pr.width, 42), random ? "RANDOM ARENA" : m.title, panelTitle);
-            Fill(new Rect(pr.x + 24, pr.y + 58, pr.width - 48, 2), new Color(0.85f, 0.80f, 0.62f, 0.7f));
-            GUI.Label(new Rect(pr.x + 14, pr.y + 64, pr.width - 28, 46), random ? "Picks a fresh arena at random every time you launch or restart." : m.objective, panelText);
-            Shadow(new Rect(pr.x, pr.y + 112, pr.width, 24), random ? "ALL 9 ARENAS" : "OVER " + Arenas.Get(m.arena).name.ToUpperInvariant(), overLine);
-            float ry = pr.y + 142;
-            Row(new Rect(pr.x + 18, ry, pr.width - 36, 32), "WINGMEN", (s.Ours - 1).ToString()); ry += 37;
-            Row(new Rect(pr.x + 18, ry, pr.width - 36, 32), "BANDITS", s.Theirs.ToString()); ry += 37;
-            Row(new Rect(pr.x + 18, ry, pr.width - 36, 32), "DIFFICULTY", random ? "VARIES" : Campaign.Difficulty(m.difficulty));
+            Shadow(new Rect(pr.x, pr.y + 12, pr.width, 40), random ? "RANDOM ARENA" : m.title, panelTitle);
+            Fill(new Rect(pr.x + 24, pr.y + 56, pr.width - 48, 2), new Color(0.85f, 0.80f, 0.62f, 0.7f));
+            GUI.Label(new Rect(pr.x + 14, pr.y + 62, pr.width - 28, 46), random ? "Picks a fresh arena at random every time you launch or restart." : m.objective, panelText);
+            Shadow(new Rect(pr.x, pr.y + 110, pr.width, 24), random ? "ALL 9 ARENAS" : "OVER " + Arenas.Get(m.arena).name.ToUpperInvariant(), overLine);
+            float ry = pr.y + 138;
+            Row(new Rect(pr.x + 18, ry, pr.width - 36, 30), "MODE", s.bomberDefense ? "BOMBER DEF." : "DOGFIGHT"); ry += 35;
+            Row(new Rect(pr.x + 18, ry, pr.width - 36, 30), "WINGMEN", (s.Ours - 1).ToString()); ry += 35;
+            Row(new Rect(pr.x + 18, ry, pr.width - 36, 30), "BANDITS", s.Theirs.ToString()); ry += 35;
+            Row(new Rect(pr.x + 18, ry, pr.width - 36, 30), "DIFFICULTY", random ? "VARIES" : Campaign.Difficulty(m.difficulty));
 
-            // back, select arena (keep on briefing), and launch now
-            if (GUI.Button(new Rect(28, h - 86, 170, 58), "< BACK", back)) result = Result.Back;
-            if (GUI.Button(new Rect(w - 640, h - 92, 236, 66), "USE ARENA", back)) result = Result.Pick;
-            if (GUI.Button(new Rect(w - 388, h - 98, 360, 78), "LAUNCH FIGHT", launch)) result = Result.Launch;
-            GUI.DrawTexture(new Rect(w / 2 - 260, h - 26, 520, 22), shade);
-            GUI.Label(new Rect(w / 2 - 260, h - 26, 520, 22), "0 random  ·  ↑ ↓ or pin to pick  ·  Enter launch  ·  Esc back", hint);
+            // bottom actions: clean clearance above single-line hint strip
+            if (GUI.Button(new Rect(28, h - 100, 160, 56), "< BACK", back)) result = Result.Back;
+            if (GUI.Button(new Rect(w - 906, h - 104, 266, 60), "3D CHESS BOARD >", back)) SetTab(Tab.ChessBoard);
+            if (GUI.Button(new Rect(w - 624, h - 104, 220, 60), "USE ARENA", back)) result = Result.Pick;
+            if (GUI.Button(new Rect(w - 388, h - 110, 360, 72), "LAUNCH FIGHT", launch)) result = Result.Launch;
+            var oneHint = new GUIStyle(hint) { wordWrap = false, fontSize = 14 };
+            GUI.DrawTexture(new Rect(w / 2 - 380, h - 28, 760, 22), shade);
+            GUI.Label(new Rect(w / 2 - 380, h - 28, 760, 22), "0 random  ·  ↑ ↓ or pin to pick  ·  Tab 3D Chess Board  ·  Enter launch  ·  Esc back", oneHint);
+        }
 
-            GUI.matrix = keep;
-            return result;
+        /// <summary>Interactive 3D Chess Board tab: drop any aircraft miniature anywhere on the 8x8 3D board,
+        /// orbit the camera, pick base &amp; per-side/per-piece heights and headings, or toggle Bomber Defense.</summary>
+        void DrawChessBoardTab(float w, float h, float k, DogfightSetup s, ref Result result)
+        {
+            ClampSelection(s);
+            stage?.SetSelectedChessPiece(hasSelectedPiece, selOurs, selIdx);
+
+            var leftPanel = new Rect(20, 74, 326, h - 190);
+            var rightPanel = new Rect(w - 336, 74, 316, h - 190);
+
+            // Interactive 3D Board mouse handling:
+            //   Left-drag a miniature aircraft -> drop it anywhere on the 8x8 board!
+            //   Left-drag empty board OR Right-drag -> orbit the 3D camera!
+            //   Mouse wheel over the board -> raise / lower the selected aircraft!
+            var e = Event.current;
+            if (e != null)
+            {
+                bool overPanels = leftPanel.Contains(e.mousePosition) || rightPanel.Contains(e.mousePosition) || e.mousePosition.y < 70 || e.mousePosition.y > h - 112;
+                if (e.type == EventType.MouseDown && !overPanels)
+                {
+                    if (e.button == 0 && stage != null && stage.PickChessPiece(e.mousePosition, k, out bool pOurs, out int pIdx))
+                    {
+                        hasSelectedPiece = true;
+                        selOurs = pOurs;
+                        selIdx = pIdx;
+                        draggingPiece = true;
+                        draggingBoard = false;
+                        if (!s.customBoard) s.SeedBoardFromPreset(0);
+                        stage.SetSelectedChessPiece(true, selOurs, selIdx);
+                        stage.DragChessPiece(s, e.mousePosition, k, selOurs, selIdx);
+                        e.Use();
+                    }
+                    else if (e.button == 0 || e.button == 1)
+                    {
+                        draggingBoard = true;
+                        draggingPiece = false;
+                        dragLast = e.mousePosition;
+                        e.Use();
+                    }
+                }
+                else if (e.type == EventType.MouseDrag && draggingPiece)
+                {
+                    stage?.DragChessPiece(s, e.mousePosition, k, selOurs, selIdx);
+                    e.Use();
+                }
+                else if (e.type == EventType.MouseDrag && draggingBoard)
+                {
+                    Vector2 d = e.mousePosition - dragLast;
+                    dragLast = e.mousePosition;
+                    stage?.OrbitChessBoard(d.x * 0.45f, d.y * 0.30f);
+                    e.Use();
+                }
+                else if (e.type == EventType.MouseUp && (draggingPiece || draggingBoard))
+                {
+                    draggingPiece = false;
+                    draggingBoard = false;
+                }
+                else if (e.type == EventType.ScrollWheel && !overPanels && hasSelectedPiece)
+                {
+                    float delta = -Mathf.Sign(e.delta.y) * 250f;
+                    AdjustSelectedPiece(s, delta, 0f);
+                    e.Use();
+                }
+            }
+
+            // Floating 3D altitude callouts right above the Blue & Red miniature aircraft leads on the 3D Chess Board
+            if (stage != null && stage.ChessBoardUp && stage.ChessHasLeads)
+            {
+                DrawLeadCallout(stage.ChessOurLeadScreen(), k, s.bomberDefense ? $"YOUR {DogfightSetup.BomberShort(s.bomberKind).ToUpperInvariant()}" : "YOUR FLIGHT",
+                    $"{stage.ChessOurAltFt:N0} ft", s.bomberDefense ? Gold : BlueTag);
+                DrawLeadCallout(stage.ChessTheirLeadScreen(), k, "BANDITS", $"{stage.ChessTheirAltFt:N0} ft", RedTag);
+                int diff = Mathf.RoundToInt((float)(stage.ChessOurAltFt - stage.ChessTheirAltFt));
+                string deltaTxt = s.customBoard ? "CUSTOM BOARD  ·  DRAG ANY PLANE"
+                                : diff == 0 ? "LEVEL ALTITUDE" : diff > 0 ? $"OUR ADVANTAGE  +{diff:N0} ft" : $"BANDIT HIGH  {diff:N0} ft";
+                var deltaBox = new Rect(w * 0.5f - 175, 74, 350, 30);
+                GUI.DrawTexture(deltaBox, shade);
+                var ds = new GUIStyle(overLine) { fontSize = 14 };
+                ds.normal.textColor = s.customBoard ? Gold : diff > 0 ? BlueTag : diff < 0 ? RedTag : Gold;
+                Shadow(deltaBox, deltaTxt, ds);
+            }
+
+            // ---- Left Panel: Engagement Geometry, Bomber Defense, Range & Speed ----
+            GUI.DrawTexture(leftPanel, panel);
+            float lx = leftPanel.x + 14, lw = leftPanel.width - 28, ly = leftPanel.y + 8;
+            Shadow(new Rect(lx, ly, lw, 30), "ENGAGEMENT SETUP", panelTitle); ly += 34;
+            Fill(new Rect(lx, ly, lw, 2), new Color(0.85f, 0.80f, 0.62f, 0.6f)); ly += 7;
+
+            // Bomber Defense Toggle (featured prominently right in the dogfight selection!)
+            Shadow(new Rect(lx, ly, lw, 19), "BOMBER DEFENSE (B)", overLine); ly += 21;
+            float halfW = (lw - 8) * 0.5f;
+            if (GUI.Button(new Rect(lx, ly, halfW, 30), "FIGHTERS", !s.bomberDefense ? miniBtnOn : miniBtn)) s.bomberDefense = false;
+            if (GUI.Button(new Rect(lx + halfW + 8, ly, halfW, 30), "BOMBER DEF", s.bomberDefense ? miniBtnOn : miniBtn)) s.bomberDefense = true;
+            ly += 35;
+
+            if (s.bomberDefense)
+            {
+                float bw4 = (lw - 12) / 4f;
+                string[] bTags = { "B-17", "B-25", "LANC", "HE 111" };
+                for (int b = 0; b < 4; b++)
+                {
+                    var bk = (BomberKind)b;
+                    if (GUI.Button(new Rect(lx + b * (bw4 + 4), ly, bw4, 26), bTags[b], s.bomberKind == bk ? miniBtnOn : miniBtn))
+                        s.bomberKind = bk;
+                }
+                ly += 30;
+                var noteSt = new GUIStyle(smallLabel) { alignment = TextAnchor.UpperLeft, fontSize = 11 };
+                GUI.Label(new Rect(lx, ly, lw, 42), "4 engine throttles + 1,100 ft manual gunners.\nLose all bombers = automatic win for bandits!", noteSt);
+                ly += 44;
+            }
+            else
+            {
+                var noteSt = new GUIStyle(smallLabel) { alignment = TextAnchor.UpperLeft, fontSize = 11 };
+                GUI.Label(new Rect(lx, ly, lw, 24), "Toggle Bomber Def for 4-throttle bomber + gunners.", noteSt);
+                ly += 26;
+            }
+
+            // 8 Engagement Geometry buttons (2 columns x 4 rows; picking a preset snaps back from custom board)
+            Shadow(new Rect(lx, ly, lw, 19), "START GEOMETRY PRESETS", overLine); ly += 21;
+            string[] geoLabels = { "RANDOM", "HEAD-ON", "SIDE BY SIDE", "ON THEIR SIX", "THEIR SIX", "CROSSING", "HIGH PERCH", "BOUNCED" };
+            for (int i = 0; i < 8; i++)
+            {
+                bool on = !s.customBoard && (i == 0 ? s.randomStart : !s.randomStart && (int)s.start == i - 1);
+                float gx = lx + (i % 2) * (halfW + 8), gy = ly + (i / 2) * 30;
+                if (GUI.Button(new Rect(gx, gy, halfW, 26), geoLabels[i], on ? miniBtnOn : miniBtn))
+                {
+                    s.customBoard = false;
+                    if (i == 0) s.randomStart = true;
+                    else { s.randomStart = false; s.start = (Scenarios.Start)(i - 1); }
+                }
+            }
+            ly += 4 * 30 + 6;
+
+            // Range & Speed selectors
+            Shadow(new Rect(lx, ly, lw, 19), "STARTING RANGE", overLine); ly += 21;
+            float bw3 = (lw - 12) / 3f;
+            string[] ranges = { "CLOSE", "MEDIUM", "FAR" };
+            for (int i = 0; i < 3; i++)
+                if (GUI.Button(new Rect(lx + i * (bw3 + 6), ly, bw3, 26), ranges[i], !s.customBoard && (int)s.range == i ? miniBtnOn : miniBtn))
+                {
+                    s.customBoard = false;
+                    s.range = (DogfightSetup.Range)i;
+                }
+            ly += 32;
+
+            Shadow(new Rect(lx, ly, lw, 19), "AIRSPEED", overLine); ly += 21;
+            string[] speeds = { "220 KT", "300 KT", "380 KT" };
+            for (int i = 0; i < 3; i++)
+                if (GUI.Button(new Rect(lx + i * (bw3 + 6), ly, bw3, 26), speeds[i], (int)s.speed == i ? miniBtnOn : miniBtn))
+                    s.speed = (DogfightSetup.Pace)i;
+
+            // ---- Right Panel: Interactive 3D Board & Height Controls ----
+            GUI.DrawTexture(rightPanel, panel);
+            float rx = rightPanel.x + 14, rw = rightPanel.width - 28, ry = rightPanel.y + 8;
+            Shadow(new Rect(rx, ry, rw, 28), "3D BOARD & HEIGHTS", panelTitle); ry += 32;
+            Fill(new Rect(rx, ry, rw, 2), new Color(0.85f, 0.80f, 0.62f, 0.6f)); ry += 6;
+
+            Shadow(new Rect(rx, ry, rw, 18), "BASE ALTITUDE DECK", overLine); ry += 20;
+            float rbw3 = (rw - 12) / 3f;
+            string[] heights = { "LOW", "MEDIUM", "HIGH" };
+            for (int i = 0; i < 3; i++)
+                if (GUI.Button(new Rect(rx + i * (rbw3 + 6), ry, rbw3, 26), heights[i], (int)s.height == i ? miniBtnOn : miniBtn))
+                    s.height = (DogfightSetup.Height)i;
+            ry += 32;
+
+            // Side-wide altitude bars (in customBoard mode, shifting a side bar shifts all pieces on that side together)
+            int prevOurs = s.oursAltOffsetFt;
+            DrawAltStepper(new Rect(rx, ry, rw, 74), s.bomberDefense ? "YOUR BOMBER / SIDE" : "YOUR FLIGHT ALT", ref s.oursAltOffsetFt, BlueTag); ry += 79;
+            if (s.customBoard && s.oursAltOffsetFt != prevOurs)
+            {
+                s.FitBoard();
+                float dAlt = s.oursAltOffsetFt - prevOurs;
+                for (int i = 0; i < s.oursBoard.Length; i++) { var p = s.oursBoard[i]; p.altOffsetFt = Mathf.Clamp(p.altOffsetFt + dAlt, -3000f, 3000f); s.oursBoard[i] = p; }
+            }
+
+            int prevTheirs = s.theirsAltOffsetFt;
+            DrawAltStepper(new Rect(rx, ry, rw, 74), "BANDITS ALTITUDE", ref s.theirsAltOffsetFt, RedTag); ry += 80;
+            if (s.customBoard && s.theirsAltOffsetFt != prevTheirs)
+            {
+                s.FitBoard();
+                float dAlt = s.theirsAltOffsetFt - prevTheirs;
+                for (int i = 0; i < s.theirsBoard.Length; i++) { var p = s.theirsBoard[i]; p.altOffsetFt = Mathf.Clamp(p.altOffsetFt + dAlt, -3000f, 3000f); s.theirsBoard[i] = p; }
+            }
+
+            // Selected Piece fine-control card (drag ANY plane on the board, or step alt/heading/face-foe here!)
+            DrawSelectedPieceCard(new Rect(rx, ry, rw, 118), s); ry += 124;
+
+            // Quick tactical presets + Reset Board / Reset Camera
+            float rhalf = (rw - 8) * 0.5f;
+            if (GUI.Button(new Rect(rx, ry, rhalf, 26), "LEVEL (0 / 0)", miniBtn))
+            {
+                s.oursAltOffsetFt = 0; s.theirsAltOffsetFt = 0;
+                if (s.customBoard)
+                {
+                    s.FitBoard();
+                    for (int i = 0; i < s.oursBoard.Length; i++) { var p = s.oursBoard[i]; p.altOffsetFt = 0; s.oursBoard[i] = p; }
+                    for (int i = 0; i < s.theirsBoard.Length; i++) { var p = s.theirsBoard[i]; p.altOffsetFt = 0; s.theirsBoard[i] = p; }
+                }
+            }
+            if (GUI.Button(new Rect(rx + rhalf + 8, ry, rhalf, 26), "OURS +2,000", miniBtn))
+            {
+                s.oursAltOffsetFt = 1500; s.theirsAltOffsetFt = -500;
+                if (s.customBoard)
+                {
+                    s.FitBoard();
+                    for (int i = 0; i < s.oursBoard.Length; i++) { var p = s.oursBoard[i]; p.altOffsetFt = 1500; s.oursBoard[i] = p; }
+                    for (int i = 0; i < s.theirsBoard.Length; i++) { var p = s.theirsBoard[i]; p.altOffsetFt = -500; s.theirsBoard[i] = p; }
+                }
+            }
+            ry += 30;
+            if (GUI.Button(new Rect(rx, ry, rhalf, 26), "RESET BOARD (R)", s.customBoard ? miniBtnOn : miniBtn)) s.customBoard = false;
+            if (GUI.Button(new Rect(rx + rhalf + 8, ry, rhalf, 26), "RESET CAMERA", miniBtn)) stage?.ResetChessOrbit();
+            ry += 30;
+
+            var arenaName = picked < 0 ? "RANDOM ARENA" : Arenas.Get(Campaign.Get(picked).arena).name.ToUpperInvariant();
+            var footSt = new GUIStyle(smallLabel) { alignment = TextAnchor.UpperLeft, fontSize = 11 };
+            GUI.Label(new Rect(rx, ry, rw, 30), $"Arena: {arenaName}\nLeft-drag any plane to drop anywhere.", footSt);
+
+            // Bottom action bar (clean separation above hint strip)
+            if (GUI.Button(new Rect(28, h - 100, 210, 56), "< ARENA MAP", back)) SetTab(Tab.Map);
+            if (GUI.Button(new Rect(w - 636, h - 104, 232, 60), "USE SETUP", back)) result = Result.Pick;
+            if (GUI.Button(new Rect(w - 388, h - 110, 360, 72), "LAUNCH FIGHT", launch)) result = Result.Launch;
+            var oneHint = new GUIStyle(hint) { wordWrap = false, fontSize = 14 };
+            GUI.DrawTexture(new Rect(w / 2 - 440, h - 28, 880, 22), shade);
+            GUI.Label(new Rect(w / 2 - 440, h - 28, 880, 22), "Drag any plane to drop  ·  Right-drag orbit  ·  Q/E rotate  ·  Scroll alt  ·  R reset  ·  B Bomber Def", oneHint);
+        }
+
+        void DrawSelectedPieceCard(Rect r, DogfightSetup s)
+        {
+            Color accent = selOurs ? (s.bomberDefense && selIdx == 0 ? Gold : BlueTag) : RedTag;
+            Fill(r, new Color(0.11f, 0.12f, 0.08f, 0.88f));
+            Fill(new Rect(r.x, r.y, r.width, 3), accent);
+
+            string pLabel = selOurs
+                ? (s.bomberDefense && selIdx == 0 ? $"YOUR {DogfightSetup.BomberShort(s.bomberKind).ToUpperInvariant()}" : $"OUR {DogfightSetup.Short(s.ours[selIdx]).ToUpperInvariant()} #{selIdx + 1}")
+                : $"BANDIT {DogfightSetup.Short(s.theirs[selIdx]).ToUpperInvariant()} #{selIdx + 1}";
+            float hdg = 0f;
+            float altFt = selOurs ? s.oursAltOffsetFt : s.theirsAltOffsetFt;
+            if (stage != null && stage.TryGetChessPiece(selOurs, selIdx, out var pi))
+            {
+                pLabel = pi.label;
+                hdg = pi.headingDeg;
+                altFt = (float)pi.altFt;
+            }
+            var lbl = new GUIStyle(overLine) { fontSize = 13, alignment = TextAnchor.MiddleLeft };
+            lbl.normal.textColor = accent;
+            GUI.Label(new Rect(r.x + 8, r.y + 5, r.width - 90, 20), pLabel, lbl);
+            var hdgSt = new GUIStyle(rowValue) { fontSize = 14 };
+            Shadow(new Rect(r.x + 8, r.y + 5, r.width - 16, 20), $"HDG {Mathf.RoundToInt(hdg):000}°", hdgSt);
+
+            var sub = new GUIStyle(smallLabel) { fontSize = 11, alignment = TextAnchor.MiddleLeft };
+            string posLine = s.customBoard && (selOurs ? s.oursBoard : s.theirsBoard) != null
+                ? $"X {(selOurs ? s.oursBoard[selIdx].xFt : s.theirsBoard[selIdx].xFt):+0;-0;0} · Y {(selOurs ? s.oursBoard[selIdx].yFt : s.theirsBoard[selIdx].yFt):+0;-0;0} ft · {altFt:N0} ft"
+                : $"ALT {altFt:N0} ft  (click & drag plane on board)";
+            GUI.Label(new Rect(r.x + 8, r.y + 25, r.width - 16, 18), posLine, sub);
+
+            float bw = (r.width - 28) / 3f;
+            float row1 = r.y + 48, row2 = r.y + 80;
+            if (GUI.Button(new Rect(r.x + 8, row1, bw, 26), "ALT -500", miniBtn)) AdjustSelectedPiece(s, -500f, 0f);
+            if (GUI.Button(new Rect(r.x + 14 + bw, row1, bw, 26), "ALT +500", miniBtn)) AdjustSelectedPiece(s, 500f, 0f);
+            if (GUI.Button(new Rect(r.x + 20 + bw * 2, row1, bw, 26), "FACE FOE", miniBtn)) FaceNearestEnemy(s);
+
+            if (GUI.Button(new Rect(r.x + 8, row2, bw, 26), "TURN -30°", miniBtn)) AdjustSelectedPiece(s, 0f, -30f);
+            if (GUI.Button(new Rect(r.x + 14 + bw, row2, bw, 26), "TURN +30°", miniBtn)) AdjustSelectedPiece(s, 0f, 30f);
+            if (GUI.Button(new Rect(r.x + 20 + bw * 2, row2, bw, 26), "NEXT", miniBtn))
+            {
+                int total = s.Ours + s.Theirs;
+                int cur = (selOurs ? selIdx : s.Ours + selIdx);
+                int next = (cur + 1) % Math.Max(1, total);
+                selOurs = next < s.Ours;
+                selIdx = selOurs ? next : next - s.Ours;
+                hasSelectedPiece = true;
+            }
+        }
+
+        void FaceNearestEnemy(DogfightSetup s)
+        {
+            if (s == null) return;
+            if (!s.customBoard) s.SeedBoardFromPreset(0);
+            s.FitBoard();
+            var mine = selOurs ? s.oursBoard : s.theirsBoard;
+            var foes = selOurs ? s.theirsBoard : s.oursBoard;
+            if (mine == null || foes == null || selIdx >= mine.Length || foes.Length == 0) return;
+            var p = mine[selIdx];
+            float bestD = float.MaxValue;
+            var target = foes[0];
+            for (int i = 0; i < foes.Length; i++)
+            {
+                float d = (foes[i].xFt - p.xFt) * (foes[i].xFt - p.xFt) + (foes[i].yFt - p.yFt) * (foes[i].yFt - p.yFt);
+                if (d < bestD) { bestD = d; target = foes[i]; }
+            }
+            float dx = target.xFt - p.xFt, dy = target.yFt - p.yFt;
+            if (dx * dx + dy * dy > 1f)
+            {
+                p.headingDeg = Mathf.Repeat(Mathf.Atan2(dx, dy) * Mathf.Rad2Deg, 360f);
+                mine[selIdx] = p;
+            }
+        }
+
+        void DrawLeadCallout(Vector3 screenPt, float k, string who, string altText, Color col)
+        {
+            if (screenPt.z <= 0f) return;
+            float sx = screenPt.x / k, sy = screenPt.y / k - 36f;
+            var box = new Rect(sx - 76, sy - 24, 152, 46);
+            Fill(box, new Color(0.08f, 0.09f, 0.06f, 0.88f));
+            Fill(new Rect(box.x, box.y, box.width, 3), col);
+            var st = new GUIStyle(overLine) { fontSize = 13, alignment = TextAnchor.MiddleCenter };
+            st.normal.textColor = col;
+            GUI.Label(new Rect(box.x, box.y + 4, box.width, 18), who, st);
+            var val = new GUIStyle(overLine) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
+            val.normal.textColor = Cream;
+            GUI.Label(new Rect(box.x, box.y + 23, box.width, 20), altText, val);
+        }
+
+        void DrawAltStepper(Rect r, string labelText, ref int offsetFt, Color accent)
+        {
+            Fill(r, new Color(0.11f, 0.12f, 0.08f, 0.85f));
+            Fill(new Rect(r.x, r.y, r.width, 3), accent);
+            var lbl = new GUIStyle(overLine) { fontSize = 13, alignment = TextAnchor.MiddleLeft };
+            lbl.normal.textColor = accent;
+            GUI.Label(new Rect(r.x + 8, r.y + 4, r.width - 96, 20), labelText, lbl);
+            var valSt = new GUIStyle(rowValue) { fontSize = 15 };
+            string sign = offsetFt > 0 ? "+" : "";
+            Shadow(new Rect(r.x + 8, r.y + 4, r.width - 16, 20), $"{sign}{offsetFt:N0} ft", valSt);
+
+            // Interactive clickable height bar (-3000 to +3000 ft)
+            float barY = r.y + 26, barH = 14, barX = r.x + 8, barW = r.width - 16;
+            Fill(new Rect(barX, barY, barW, barH), new Color(0.05f, 0.06f, 0.04f, 0.95f));
+            float norm = Mathf.InverseLerp(-3000f, 3000f, offsetFt);
+            Fill(new Rect(barX + barW * 0.5f - 1, barY, 2, barH), new Color(0.85f, 0.80f, 0.62f, 0.55f));
+            float fillX = norm >= 0.5f ? barX + barW * 0.5f : barX + barW * norm;
+            float fillW = Mathf.Abs(norm - 0.5f) * barW;
+            if (fillW > 1f) Fill(new Rect(fillX, barY + 2, fillW, barH - 4), accent);
+            Fill(new Rect(barX + norm * (barW - 8), barY - 2, 8, barH + 4), Gold);
+            if (Event.current != null && (Event.current.type == EventType.MouseDown || Event.current.type == EventType.MouseDrag) &&
+                Event.current.button == 0 && new Rect(barX, barY - 4, barW, barH + 8).Contains(Event.current.mousePosition))
+            {
+                float u = Mathf.Clamp01((Event.current.mousePosition.x - barX) / barW);
+                offsetFt = Mathf.RoundToInt(Mathf.Lerp(-3000f, 3000f, u) / 500f) * 500;
+                Event.current.Use();
+            }
+
+            float btnY = r.y + 45, bw = (r.width - 28) / 3f;
+            if (GUI.Button(new Rect(r.x + 8, btnY, bw, 24), "-500", miniBtn)) offsetFt = Mathf.Clamp(offsetFt - 500, -3000, 3000);
+            if (GUI.Button(new Rect(r.x + 14 + bw, btnY, bw, 24), "LEVEL", offsetFt == 0 ? miniBtnOn : miniBtn)) offsetFt = 0;
+            if (GUI.Button(new Rect(r.x + 20 + bw * 2, btnY, bw, 24), "+500", miniBtn)) offsetFt = Mathf.Clamp(offsetFt + 500, -3000, 3000);
         }
 
         void Row(Rect r, string label, string value)
@@ -565,6 +1032,17 @@ namespace Ooda.UI
                 yield return new WaitForSecondsRealtime(1.2f);
                 yield return DogfightSetupScreen.Grab(System.IO.Path.Combine(folder, $"mission_{i + 1:00}.bmp"));
             }
+            // Also capture the 02 3D CHESS BOARD tab with Bomber Defense + staggered heights
+            var s = DogfightSetupScreen.Chosen;
+            s.bomberDefense = true;
+            s.bomberKind = BomberKind.B17;
+            s.oursAltOffsetFt = 1500;
+            s.theirsAltOffsetFt = -1000;
+            s.start = Scenarios.Start.Crossing;
+            SetTab(Tab.ChessBoard);
+            yield return new WaitForSecondsRealtime(1.0f);
+            yield return DogfightSetupScreen.Grab(System.IO.Path.Combine(folder, "mission_chessboard.bmp"));
+            SetTab(Tab.Map);
         }
     }
 }

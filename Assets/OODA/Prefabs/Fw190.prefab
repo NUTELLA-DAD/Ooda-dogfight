@@ -195,6 +195,8 @@ MonoBehaviour:
   idleRpm: 400
   maxRpm: 1480
   reverse: 0
+  engineIndex: -1
+  engineIndex2: -1
 --- !u!114 &5571741190834197969
 MonoBehaviour:
   m_ObjectHideFlags: 0

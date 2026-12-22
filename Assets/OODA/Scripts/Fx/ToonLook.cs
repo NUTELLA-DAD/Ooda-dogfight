@@ -34,15 +34,15 @@ namespace Ooda.Fx
         public static readonly Color AmbientSky = Hex("#5288df"), AmbientHorizon = Hex("#7da9ce"), AmbientGround = Hex("#7a7844");
 
         // ---- the air
-        /// <summary>How much of the view the air hides per metre in the valleys (0.000056: layered azure valley mist at 5-10 km, crisp up high).</summary>
-        public const float AirDensity = 0.000056f;
+        /// <summary>How much of the view the air hides per metre in the valleys (0.000038: luminous azure depth layering without washing out mid-range landmarks).</summary>
+        public const float AirDensity = 0.000038f;
         /// <summary>The height (m) over which the air thins to a third (pools gently in the valleys, stays clear at dogfight altitude).</summary>
         public const float AirScaleHeight = 2200f;
-        /// <summary>The most the air ever hides, so the far range stays readable as soft painted silhouettes.</summary>
-        public const float AirMost = 0.76f;
+        /// <summary>The most the air ever hides, so the far range stays readable as crisp painted silhouettes.</summary>
+        public const float AirMost = 0.66f;
         public const float AirBaseHeight = 0f;
         /// <summary>The scene's distance fog with the air on: from here to there (m).</summary>
-        public const float FogStart = 9500f, FogEnd = 36000f;
+        public const float FogStart = 13500f, FogEnd = 44000f;
 
         static Quality quality = Quality.High;
         static bool loaded;
@@ -106,6 +106,9 @@ namespace Ooda.Fx
             var data = cam.GetUniversalAdditionalCameraData();
             data.renderPostProcessing = true;
             data.dithering = true;
+            data.requiresDepthOption = CameraOverrideOption.On;
+            data.requiresColorOption = CameraOverrideOption.On;
+            Shader.SetGlobalFloat("_WaterOpaqueOn", 1f);
         }
 
         /// <summary>The look on the scene that is open now (safe to call again; also clears it when the look is off).</summary>
@@ -122,14 +125,16 @@ namespace Ooda.Fx
             }
             Shader.SetGlobalFloat("_ToonGhibli", 1f);
 
-            // the light from the sky
+            // the light from the sky & atmospheric aerial perspective (driven by active SkyTime preset)
+            var pal = SkyTime.Active;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = AmbientSky;
-            RenderSettings.ambientEquatorColor = AmbientHorizon;
-            RenderSettings.ambientGroundColor = AmbientGround;
+            RenderSettings.ambientSkyColor = pal.AmbientSky;
+            RenderSettings.ambientEquatorColor = pal.AmbientHorizon;
+            RenderSettings.ambientGroundColor = pal.AmbientGround;
 
-            // the air: luminous painterly cerulean-periwinkle mist in valleys, warming to sunlit apricot-gold toward the sun
-            Vector3 toSun = new Vector3(0.4f, 0.6f, 0.3f).normalized;
+            Vector3 toSun = -(Quaternion.Euler(pal.SunPitchDeg, pal.SunYawDeg, 0f) * Vector3.forward);
+            if (toSun.sqrMagnitude < 0.001f) toSun = new Vector3(0.4f, 0.6f, 0.3f).normalized;
+            toSun.Normalize();
             var sun = RenderSettings.sun;
             if (sun == null)
                 foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
@@ -137,8 +142,8 @@ namespace Ooda.Fx
             if (sun != null) toSun = -sun.transform.forward;
             Shader.SetGlobalVector("_ToonAtmoSunDir", toSun);
             Shader.SetGlobalVector("_ToonAtmoParams", new Vector4(AirDensity, 1f / AirScaleHeight, AirMost, AirBaseHeight));
-            Shader.SetGlobalColor("_ToonAtmoColor", Color.Lerp(ToonSky.Horizon, ToonSky.High, 0.34f));
-            var warm = Color.Lerp(ToonSky.Horizon, ToonSky.Glow, 0.62f); warm.a = 4.2f;   // (a: how tight the sunlit glow is)
+            Shader.SetGlobalColor("_ToonAtmoColor", pal.AtmoColor);
+            var warm = pal.AtmoSunColor; warm.a = pal.AtmoSunPower;   // (a: how tight the sunlit glow is)
             Shader.SetGlobalColor("_ToonAtmoSunColor", warm);
             if (RenderSettings.fog && RenderSettings.fogMode == FogMode.Linear && RenderSettings.fogEndDistance < FogEnd)
             {
@@ -148,6 +153,8 @@ namespace Ooda.Fx
 
             // (the ground's painted dabs and tufts, Fx/ToonPaint.hlsl: -nopaint leaves the ground flat, for comparing)
             Shader.SetGlobalFloat("_ToonPaintOff", System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nopaint") >= 0 ? 1f : 0f);
+            SeaSurface.Apply(SceneManager.GetActiveScene());
+            TerrainLook.Apply();
             EnsureVolume();
             ApplyQuality();
             Cameras();
@@ -181,15 +188,15 @@ namespace Ooda.Fx
             bloom.highQualityFiltering.Override(true);
 
             adjust = p.Add<ColorAdjustments>(false);
-            adjust.postExposure.Override(0.02f);
-            adjust.contrast.Override(10f);
-            adjust.saturation.Override(3.5f);
+            adjust.postExposure.Override(0.07f);
+            adjust.contrast.Override(11f);
+            adjust.saturation.Override(11f);
 
             // warm golden afternoon sun, deep cobalt-indigo painted shadows: Studio Ghibli colour-temperature harmony
             smh = p.Add<ShadowsMidtonesHighlights>(false);
-            smh.shadows.Override(new Vector4(0.92f, 0.96f, 1.11f, -0.02f));
-            smh.midtones.Override(new Vector4(1.01f, 1.00f, 0.985f, 0f));
-            smh.highlights.Override(new Vector4(1.035f, 1.005f, 0.955f, 0.01f));
+            smh.shadows.Override(new Vector4(0.90f, 0.96f, 1.14f, -0.01f));
+            smh.midtones.Override(new Vector4(1.015f, 1.005f, 0.985f, 0f));
+            smh.highlights.Override(new Vector4(1.045f, 1.01f, 0.95f, 0.015f));
 
             balance = p.Add<WhiteBalance>(false);
             balance.temperature.Override(4.5f);
@@ -249,7 +256,10 @@ namespace Ooda.Fx
                 var aa = quality == Quality.Low ? AntialiasingMode.FastApproximateAntialiasing : AntialiasingMode.None;
                 if (data.antialiasing != aa) data.antialiasing = aa;
                 data.dithering = true;   // (no banding in the sky's long gradient)
+                data.requiresDepthOption = CameraOverrideOption.On;
+                data.requiresColorOption = quality == Quality.Low ? CameraOverrideOption.Off : CameraOverrideOption.On;
             }
+            Shader.SetGlobalFloat("_WaterOpaqueOn", quality == Quality.Low ? 0f : 1f);
         }
 
         /// <summary>Rides with the volume: finds cameras made after the scene loaded, and steps the quality on F9.</summary>

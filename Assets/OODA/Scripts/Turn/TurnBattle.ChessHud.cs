@@ -308,8 +308,14 @@ namespace Ooda.Turn
             var line = Kept(label, "chessLine", gs => { gs.wordWrap = false; gs.fontSize = 15; gs.clipping = TextClipping.Clip; });
             var subLine = Kept(small, "chessSubLine", gs => { gs.wordWrap = false; gs.fontSize = 13; gs.clipping = TextClipping.Clip; });
 
-            string shortCraft = DogfightSetup.Short(DogfightSetup.Of(battle.planes[0].numbers));
-            string craftTitle = flight.Count > 1 ? $"{FlightName(0).Split('(')[0].Trim()} · {shortCraft}" : DogfightSetup.Name(DogfightSetup.Of(battle.planes[0].numbers));
+            string craftTitle;
+            if (IsManualBomber(0))
+                craftTitle = $"{battle.planes[0].numbers.name} · GUNNER";
+            else
+            {
+                string shortCraft = DogfightSetup.Short(DogfightSetup.Of(battle.planes[0].numbers));
+                craftTitle = flight.Count > 1 ? $"{FlightName(0).Split('(')[0].Trim()} · {shortCraft}" : DogfightSetup.Name(DogfightSetup.Of(battle.planes[0].numbers));
+            }
             GUI.Label(new Rect(20, y, cardW - 110f, 24), craftTitle.ToUpperInvariant(), chessCardTitle);
             var turnStyle = Derive(chessCardTitle, "turn"); turnStyle.alignment = TextAnchor.MiddleRight; turnStyle.fontSize = 16; turnStyle.wordWrap = false; turnStyle.normal.textColor = ChessCream;
             GUI.Label(new Rect(cardW - 96f, y, 96f, 24), $"TURN {battle.turn + (phase == Phase.Planning ? 1 : 0)}", turnStyle);
@@ -342,7 +348,9 @@ namespace Ooda.Turn
             }
 
             // Show missiles/flares only when this aircraft actually carries them (clean Ammo bar in pure Tactical mode)
-            string ordText = $"Ammo {battle.ammo[0]:F1} s";
+            string ordText = IsManualBomber(0)
+                ? $"Turret Ammo {battle.ammo[0]:F1} s  ·  MAX {GunnerRangeFt:N0} FT"
+                : $"Ammo {battle.ammo[0]:F1} s";
             if (battle.combat[0].missiles > 0) ordText += $"  ·  MSL {battle.missiles[0]}";
             if (battle.combat[0].radarMissiles > 0) ordText += $"  ·  RDR {battle.radarMissiles[0]}";
             if (battle.combat[0].flares > 0) ordText += $"  ·  FLR {battle.flares[0]}";
@@ -442,8 +450,17 @@ namespace Ooda.Turn
                 if (GUI.Button(flyRect, flyText, chessFlyBtn)) Commit();
                 GUI.enabled = was;
 
-                // Contextual 1-click LOCK BURST pill right beside FLY TURN whenever a firing solution exists
-                if (canCommit && hitWindows != null && hitWindows.Count > 0 && plan.burstEnd <= plan.burstStart)
+                // Contextual trigger pill beside FLY TURN: manual bombers fire strictly along their aimed turret line
+                if (canCommit && IsManualBomber(0))
+                {
+                    if (GunnerOnTarget && !plan.gunnerFire && battle.ammo[0] > 0)
+                    {
+                        Rect fireRect = new Rect(flyRect.x - 214f - 10f, flyY + 4f, 214f, 40f);
+                        guiRects.Add(fireRect);
+                        if (GUI.Button(fireRect, "FIRE GUNNERS (F)", chessLockBtn)) ToggleGunnerFire();
+                    }
+                }
+                else if (canCommit && hitWindows != null && hitWindows.Count > 0 && plan.burstEnd <= plan.burstStart)
                 {
                     Rect lockRect = new Rect(flyRect.x - 210f - 10f, flyY + 4f, 210f, 40f);
                     guiRects.Add(lockRect);

@@ -29,6 +29,7 @@ namespace Ooda.Turn
         /// <summary>The whole MFD in r: the bezel, its buttons, the glass with the funnel and the trigger bar.</summary>
         void GunMfd(Rect r)
         {
+            if (IsManualBomber(0)) { DrawGunnerMfd(r); return; }
             if (mfdText == null)
             {
                 mfdText = new GUIStyle(GUI.skin.label) { fontSize = 12, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip, padding = new RectOffset(0, 0, 0, 0) };

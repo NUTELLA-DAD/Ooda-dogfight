@@ -29,6 +29,8 @@ namespace Ooda.UI
         public GameObject fighterPrefab, bomberPrefab;
         [Tooltip("The dogfight's turn prefabs by Craft (P-51, Spitfire, Bf 109, F-4, ...), parked on the squadron briefing's apron.")]
         public GameObject[] craftPrefabs;
+        [Tooltip("The bomber prefabs by BomberKind (B17, B25, Lancaster, He111) for the 3D Chess Board miniatures.")]
+        public GameObject[] bomberPrefabs;
         [Tooltip("The route the formation flies (metres, x east, y height, z north): the escort route up the valley.")]
         public Vector3[] route;
         public Camera cam;
@@ -69,6 +71,7 @@ namespace Ooda.UI
             if (!tutorialFromArgs && System.Array.IndexOf(args, "-tutorial") >= 0) { tutorialFromArgs = true; ChosenMission = (int)TurnBattle.Mission.Dogfight; SceneManager.LoadScene(battleScene); return; }   // -tutorial N: straight into lesson N (TurnBattle.TutorialSetUp reads N), once
             if (cam == null) cam = Camera.main;
             setup.stage.craftPrefabs = craftPrefabs != null && craftPrefabs.Length > 0 ? craftPrefabs : new[] { fighterPrefab };
+            setup.stage.bomberPrefabs = bomberPrefabs != null && bomberPrefabs.Length > 0 ? bomberPrefabs : new[] { bomberPrefab };
             if (terrain == null) terrain = Terrain.activeTerrain;
             cam.farClipPlane = 30000f;
             BuildPath();
@@ -468,7 +471,10 @@ namespace Ooda.UI
             string modeTag = dog.arcade ? "Arcade" : "Tactical";
             string arenaTag = dog.randomArena ? "Random Arena" : Arenas.Get(dog.arena).name;
             float heroY = sh - 248;
-            Shadowed(new Rect(0, heroY - 34, sw, 28), $"{dog.Ours} v {dog.Theirs}: {DogfightSetup.Describe(dog.ours)} vs {DogfightSetup.Describe(dog.theirs)}  ·  {modeTag}  ·  {arenaTag}", note);
+            string matchDesc = dog.bomberDefense
+                ? $"Bomber Defense ({DogfightSetup.BomberShort(dog.bomberKind)}{(dog.Ours > 1 ? $" + {dog.Ours - 1} escort" : "")}) vs {DogfightSetup.Describe(dog.theirs)}"
+                : $"{dog.Ours} v {dog.Theirs}: {DogfightSetup.Describe(dog.ours)} vs {DogfightSetup.Describe(dog.theirs)}";
+            Shadowed(new Rect(0, heroY - 34, sw, 28), $"{matchDesc}  ·  {modeTag}  ·  {arenaTag}", note);
             float playW = 310, quickW = 240, heroGap = 18;
             float heroX = (sw - (playW + quickW + heroGap)) / 2;
             if (GUI.Button(new Rect(heroX, heroY, playW, 64), "PLAY DOGFIGHT", picked)) { pick = 2; Play(); }

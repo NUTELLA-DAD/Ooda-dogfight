@@ -1,0 +1,402 @@
+// GPU compute kernels that generate the 3D noise and macro weather volumes for realistic volumetric clouds:
+//   - GenShape  (128^3): tileable 3D Perlin-Worley + 3-octave inverted Worley FBM for billowing cloud structure.
+//   - GenDetail  (32^3): tileable high-frequency 3D inverted Worley FBM for crisp wispy cauliflower erosion.
+//   - BakeField (256x64x256): smooth 3D macro density + cloud archetype + storminess + local height fraction
+//                             baked from the scene's cloud banks (Island or Cloud Sea) plus optional rolling deck.
+#pragma kernel GenShape
+#pragma kernel GenDetail
+#pragma kernel BakeField
+
+RWTexture3D<float4> _ShapeOut;
+RWTexture3D<float4> _DetailOut;
+RWTexture3D<float4> _FieldOut;
+
+// Analytical 3D cloud bank primitive uploaded from C# (CloudVolume.cs).
+// posR:   xyz = bank centre on condensation base (world m), w = horizontal scale radius R (m)
+// shape:  x = height H (m), y = kind (0 cumulus, 1 congestus tower, 2 anvil storm, 3 valley stratus), z = seed (0..1), w = aspect/width scale
+// wind:   xyz = unit wind direction, w = density/coverage boost
+struct CloudForm
+{
+    float4 posR;
+    float4 shape;
+    float4 wind;
+};
+
+StructuredBuffer<CloudForm> _Forms;
+int _FormCount;
+float4 _BoxMin;       // xyz = volume world min (m)
+float4 _BoxSize;      // xyz = volume world extent (m)
+float4 _DeckParams;   // x = hasDeck (0/1), y = deckBaseM, z = deckTopM, w = seaRadiusM
+float4 _SeaCentre;    // xz = Cloud Sea centre (m), y = seed
+
+// ---------- tileable 3D hashing & noise ----------
+
+float3 Hash33(float3 p)
+{
+    p = float3(dot(p, float3(127.1, 311.7, 74.7)),
+               dot(p, float3(269.5, 183.3, 246.1)),
+               dot(p, float3(113.5, 271.9, 124.6)));
+    return frac(sin(p) * 43758.5453123);
+}
+
+float3 WrapCell(float3 c, float period)
+{
+    return c - period * floor(c / period);
+}
+
+// Tileable 3D gradient Perlin noise in [0, 1] with exact period wrapping.
+float Perlin3D(float3 uvw, float period)
+{
+    float3 p = uvw * period;
+    float3 i = floor(p);
+    float3 f = p - i;
+    float3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+
+    float n000 = dot(normalize(Hash33(WrapCell(i + float3(0, 0, 0), period)) * 2.0 - 1.0), f - float3(0, 0, 0));
+    float n100 = dot(normalize(Hash33(WrapCell(i + float3(1, 0, 0), period)) * 2.0 - 1.0), f - float3(1, 0, 0));
+    float n010 = dot(normalize(Hash33(WrapCell(i + float3(0, 1, 0), period)) * 2.0 - 1.0), f - float3(0, 1, 0));
+    float n110 = dot(normalize(Hash33(WrapCell(i + float3(1, 1, 0), period)) * 2.0 - 1.0), f - float3(1, 1, 0));
+    float n001 = dot(normalize(Hash33(WrapCell(i + float3(0, 0, 1), period)) * 2.0 - 1.0), f - float3(0, 0, 1));
+    float n101 = dot(normalize(Hash33(WrapCell(i + float3(1, 0, 1), period)) * 2.0 - 1.0), f - float3(1, 0, 1));
+    float n011 = dot(normalize(Hash33(WrapCell(i + float3(0, 1, 1), period)) * 2.0 - 1.0), f - float3(0, 1, 1));
+    float n111 = dot(normalize(Hash33(WrapCell(i + float3(1, 1, 1), period)) * 2.0 - 1.0), f - float3(1, 1, 1));
+
+    float nx00 = lerp(n000, n100, u.x);
+    float nx10 = lerp(n010, n110, u.x);
+    float nx01 = lerp(n001, n101, u.x);
+    float nx11 = lerp(n011, n111, u.x);
+    float nxy0 = lerp(nx00, nx10, u.y);
+    float nxy1 = lerp(nx01, nx11, u.y);
+    return saturate(lerp(nxy0, nxy1, u.z) * 0.72 + 0.5);
+}
+
+// Tileable 3D inverted Worley (cellular billow dome) noise in [0, 1]: 1 at rounded cloud centers, 0 at crevices.
+float Worley3D(float3 uvw, float period)
+{
+    float3 p = uvw * period;
+    float3 i = floor(p);
+    float3 f = p - i;
+    float minD2 = 1e6;
+    [unroll]
+    for (int z = -1; z <= 1; z++)
+    {
+        [unroll]
+        for (int y = -1; y <= 1; y++)
+        {
+            [unroll]
+            for (int x = -1; x <= 1; x++)
+            {
+                float3 o = float3(x, y, z);
+                float3 cell = WrapCell(i + o, period);
+                float3 r = o + Hash33(cell) - f;
+                minD2 = min(minD2, dot(r, r));
+            }
+        }
+    }
+    return saturate(1.0 - sqrt(minD2));
+}
+
+float Remap(float v, float lo, float hi, float newLo, float newHi)
+{
+    return newLo + saturate((v - lo) / max(hi - lo, 1e-5)) * (newHi - newLo);
+}
+
+[numthreads(8, 8, 8)]
+void GenShape(uint3 id : SV_DispatchThreadID)
+{
+    float3 uvw = (float3(id) + 0.5) / 128.0;
+    float pFbm = Perlin3D(uvw, 4.0) * 0.54
+               + Perlin3D(uvw, 8.0) * 0.28
+               + Perlin3D(uvw, 16.0) * 0.13
+               + Perlin3D(uvw, 32.0) * 0.05;
+    float w0 = Worley3D(uvw, 4.0);
+    float w1 = Worley3D(uvw, 8.0);
+    float w2 = Worley3D(uvw, 16.0);
+    float wFbm = w0 * 0.625 + w1 * 0.25 + w2 * 0.125;
+    // Schneider Nubis Perlin-Worley combination: puffy billowy domes with wispy organic falloff.
+    float pw = Remap(pFbm, 0.0, 1.0, wFbm * 0.72, 1.0);
+    _ShapeOut[id] = float4(pw, w0, w1, w2);
+}
+
+[numthreads(8, 8, 8)]
+void GenDetail(uint3 id : SV_DispatchThreadID)
+{
+    float3 uvw = (float3(id) + 0.5) / 32.0;
+    float w0 = Worley3D(uvw, 4.0);
+    float w1 = Worley3D(uvw, 8.0);
+    float w2 = Worley3D(uvw, 16.0);
+    _DetailOut[id] = float4(w0, w1, w2, 1.0);
+}
+
+// ---------- Skyscape-compatible 2D noise for exact Cloud Sea deck alignment ----------
+
+uint SkyHashU(uint x)
+{
+    x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16;
+    return x;
+}
+
+float SkyR01(int a, int b)
+{
+    uint h = SkyHashU((uint)a * 73856093U ^ SkyHashU((uint)b * 19349663U + 0x9e3779b9U));
+    return (float)(h & 0xffffffU) / 16777216.0;
+}
+
+float SkyNoise2D(int seed, float x, float z, float m)
+{
+    float fx = x / m, fz = z / m;
+    int i = (int)floor(fx), j = (int)floor(fz);
+    float u = fx - i, v = fz - j;
+    u = u * u * (3.0 - 2.0 * u);
+    v = v * v * (3.0 - 2.0 * v);
+    float n00 = SkyR01(seed + i * 7919, j * 104729 + 31);
+    float n10 = SkyR01(seed + (i + 1) * 7919, j * 104729 + 31);
+    float n01 = SkyR01(seed + i * 7919, (j + 1) * 104729 + 31);
+    float n11 = SkyR01(seed + (i + 1) * 7919, (j + 1) * 104729 + 31);
+    float n0 = lerp(n00, n10, u);
+    float n1 = lerp(n01, n11, u);
+    return lerp(n0, n1, v);
+}
+
+float SmoothMax(float a, float b, float k)
+{
+    float h = saturate(0.5 + 0.5 * (b - a) / max(k, 1e-4));
+    return lerp(a, b, h) + k * h * (1.0 - h);
+}
+
+float FormHash(float s, float n)
+{
+    return frac(sin(s * 127.1 + n * 311.7) * 43758.5453);
+}
+
+// Smooth continuous volumetric ellipsoid density in [0, 1] with generous outer gradient so 3D noise carves wispy edges.
+float Ellipsoid(float3 p, float3 c, float3 rad)
+{
+    float3 q = (p - c) / max(rad, 1e-3);
+    float d = length(q);
+    return pow(saturate(1.0 - d), 0.72);
+}
+
+// Evaluates one analytical 3D cloud formation (cumulus, congestus cathedral, true cumulonimbus anvil, or valley mist).
+// Returns (density, fiberType, storminess, localHeight).
+float4 EvalForm(CloudForm f, float3 wp)
+{
+    float3 baseC = f.posR.xyz;
+    float R = f.posR.w;
+    float H = f.shape.x;
+    int kind = (int)round(f.shape.y);
+    float seed = f.shape.z;
+    float widthScale = max(f.shape.w, 0.5);
+    float boost = max(f.wind.w, 0.5);
+
+    // Quick bounding reject before doing detailed 3D field math.
+    float maxHoriz = (kind == 2 ? R * 7.2 : R * 2.9 * widthScale);
+    float3 dp = wp - baseC;
+    if (dp.y < -R * 0.35 || dp.y > H * 1.18) return 0;
+    if (abs(dp.x) > maxHoriz || abs(dp.z) > maxHoriz) return 0;
+
+    float2 windXZ = normalize(f.wind.xz + float2(1e-5, 0));
+    float2 crossXZ = float2(-windXZ.y, windXZ.x);
+    float along = dot(dp.xz, windXZ);
+    float crossD = dot(dp.xz, crossXZ);
+    float h = saturate(dp.y / max(H, 1.0));
+
+    if (kind == 2)
+    {
+        // ---- TRUE CUMULONIMBUS INCUS (SUPERCELL ANVIL THUNDERHEAD) ----
+        // 1. Broad flat-bottomed dark rain-shelf / wall-cloud base (h = 0.00..0.28).
+        float baseEnv = smoothstep(-0.02, 0.08, h) * (1.0 - smoothstep(0.16, 0.34, h));
+        float baseRad = R * 2.05;
+        float dBase = pow(saturate(1.0 - length(dp.xz) / baseRad), 0.65) * baseEnv * 0.94;
+
+        // 2. Massive wind-leaning convective updraft column flaring smoothly like a chalice into the anvil throat.
+        float lean = h * h * R * 0.95;
+        float2 trunkCenter = windXZ * lean;
+        float trunkDist = length(dp.xz - trunkCenter);
+        float waist = lerp(1.38, 1.10, smoothstep(0.05, 0.42, h));
+        float chalice = smoothstep(0.46, 0.78, h) * 1.42;
+        float trunkRad = R * (waist + chalice);
+        float trunkEnv = smoothstep(-0.01, 0.08, h) * (1.0 - smoothstep(0.76, 0.92, h));
+        float dTrunk = pow(saturate(1.0 - trunkDist / trunkRad), 0.64) * trunkEnv * 0.95;
+
+        // Boiling flanking cumulus feeder turrets rising along the windward & side flanks of the supercell.
+        float dFeeder = 0.0;
+        [unroll]
+        for (int m = 0; m < 4; m++)
+        {
+            float s = seed * 9.1 + m * 3.3;
+            float ang = seed * 6.283 + m * 1.57 + (FormHash(s, 1.0) - 0.5) * 0.5;
+            float fh = lerp(0.20, 0.58, m / 3.0);
+            float3 fc = float3(cos(ang) * R * lerp(1.22, 0.90, fh) + windXZ.x * lean * 0.5,
+                               H * fh,
+                               sin(ang) * R * lerp(1.22, 0.90, fh) + windXZ.y * lean * 0.5);
+            dFeeder = SmoothMax(dFeeder, Ellipsoid(dp, fc, float3(R * 1.02, H * 0.25, R * 1.02)) * 0.88, 0.14);
+        }
+        dTrunk = SmoothMax(dTrunk, dFeeder, 0.16);
+
+        // 3. Vast flat-topped wind-sheared anvil canopy (incus): spreads -1.75R upwind to +5.75R downwind!
+        float u = (along - R * 0.95) / R;
+        float anvilSpan = smoothstep(-1.85, -0.55, u) * (1.0 - smoothstep(2.40, 5.80, u));
+        float halfW = (u < 0.35)
+            ? lerp(1.42, 2.70, smoothstep(-1.7, 0.35, u))
+            : lerp(2.70, 0.85, smoothstep(0.35, 5.6, u));
+        float crossMask = pow(saturate(1.0 - abs(crossD) / (halfW * R)), 0.70);
+        // Concave tapered anvil underside rising from h=0.67 at throat to h=0.88 at feathery downwind tip; flat ceiling at h=0.95!
+        float thin = smoothstep(0.25, 5.3, u);
+        float anvilBottom = lerp(0.67, 0.88, thin);
+        float anvilTop = lerp(0.955, 0.930, thin * 0.42);
+        float anvilVert = smoothstep(anvilBottom - 0.055, anvilBottom + 0.075, h)
+                        * (1.0 - smoothstep(anvilTop - 0.040, anvilTop + 0.032, h));
+        float dAnvil = anvilSpan * crossMask * anvilVert * lerp(0.94, 0.46, thin);
+
+        // 4. Compact overshooting convective dome bulging gently above the flat tropopause ceiling right over the throat.
+        float3 domeC = float3(windXZ.x * R * 0.95, H * 0.935, windXZ.y * R * 0.95);
+        float dDome = Ellipsoid(dp, domeC, float3(R * 0.95, H * 0.11, R * 0.95)) * 0.90;
+
+        float dCore = SmoothMax(dBase, dTrunk, 0.14);
+        float dAll = SmoothMax(dCore, SmoothMax(dAnvil, dDome, 0.12), 0.16);
+        if (dAll <= 0.002) return 0;
+
+        // Glaciated wind-sheared ice fibers strictly on the high outer spreading anvil wing (keeps updraft & neck pure cauliflower!).
+        float outerWing = smoothstep(1.05, 2.25, length(dp.xz - trunkCenter) / R);
+        float fiber = saturate(smoothstep(0.76, 0.89, h) * max(outerWing, smoothstep(0.65, 2.4, u)) * (1.0 - dDome * 0.82));
+        // Brooding moisture/storm weight underneath, transitioning smoothly to radiant snowy-white on the anvil ceiling!
+        float storm = lerp(1.0, 0.06, smoothstep(0.46, 0.80, h));
+        return float4(saturate(dAll * boost), fiber, storm, h);
+    }
+
+    if (kind == 3)
+    {
+        // ---- ALPINE VALLEY STRATUS / SOFT MIST RIBBON ----
+        float envY = smoothstep(0.0, 0.30, h) * (1.0 - smoothstep(0.55, 1.0, h));
+        float d = 0.0;
+        [unroll]
+        for (int m = 0; m < 3; m++)
+        {
+            float s = seed + m * 0.31;
+            float ox = (FormHash(s, 1.0) - 0.5) * R * 1.25 * widthScale;
+            float oz = (FormHash(s, 2.0) - 0.5) * R * 1.25 * widthScale;
+            float3 c = float3(ox, H * (0.44 + (FormHash(s, 3.0) - 0.5) * 0.18), oz);
+            d = SmoothMax(d, Ellipsoid(dp, c, float3(R * 1.35 * widthScale, H * 0.54, R * 1.15 * widthScale)), 0.18);
+        }
+        return float4(saturate(d * envY * 0.44 * boost), 0.52, 0.0, h);
+    }
+
+    if (kind == 1)
+    {
+        // ---- MONUMENTAL TOWERING CUMULUS CONGESTUS CATHEDRAL ----
+        // Broad sweeping pyramidal foothills tapering asymmetrically through stepped billowing shoulders into soaring crowns.
+        float flatCut = smoothstep(-0.01, 0.12, h);
+        float lean = h * h * R * 0.48;
+        float pyrRad = R * lerp(1.68, 0.58, pow(h, 0.78)) * widthScale;
+        float distMain = length(dp.xz - windXZ * lean);
+        float dMain = pow(saturate(1.0 - distMain / pyrRad), 0.68) * flatCut * (1.0 - smoothstep(0.80, 1.02, h));
+
+        // 5 staggered asymmetrical flanking ridges & towering heads so no two towers read as vertical cylinders.
+        float dSub = 0.0;
+        [unroll]
+        for (int m = 0; m < 5; m++)
+        {
+            float s = seed * 11.3 + m * 3.7;
+            float ang = seed * 6.283 + m * 1.256 + (FormHash(s, 1.0) - 0.5) * 0.65;
+            float tierH = lerp(0.22, 0.78, m / 4.0);
+            float radFrac = lerp(1.12, 0.42, tierH);
+            float3 tc = float3(cos(ang) * R * radFrac * widthScale + windXZ.x * lean * 0.65,
+                               H * tierH,
+                               sin(ang) * R * radFrac * widthScale + windXZ.y * lean * 0.65);
+            float rH = R * lerp(1.02, 0.56, tierH) * widthScale;
+            float rV = H * lerp(0.30, 0.24, tierH);
+            dSub = SmoothMax(dSub, Ellipsoid(dp, tc, float3(rH, rV, rH)), 0.18);
+        }
+        float dAll = SmoothMax(dMain, dSub * flatCut, 0.18);
+        return float4(saturate(dAll * 0.90 * boost), 0.04, 0.06, h);
+    }
+
+    // ---- KIND 0: FAIR-WEATHER CUMULUS (HUMILIS / MEDIOCRIS) ----
+    // Natural flat condensation base with 5 irregular merged 3D billowing cumulus lobes (never uniform oval pills).
+    float flatBase = smoothstep(-0.01, 0.16, h);
+    float dCum = 0.0;
+    [unroll]
+    for (int m = 0; m < 5; m++)
+    {
+        float s = seed * 7.1 + m * 2.3;
+        float ang = seed * 6.283 + m * 1.256 + (FormHash(s, 1.0) - 0.5) * 0.85;
+        float offR = (m == 0) ? 0.0 : R * lerp(0.36, 0.88, FormHash(s, 2.0)) * widthScale;
+        float domeY = (m == 0) ? H * 0.48 : H * lerp(0.24, 0.66, FormHash(s, 3.0));
+        float domeR = R * ((m == 0) ? 1.15 : lerp(0.56, 0.92, FormHash(s, 4.0))) * widthScale;
+        float domeV = H * ((m == 0) ? 0.58 : lerp(0.36, 0.54, FormHash(s, 5.0)));
+        float3 c = float3(cos(ang) * offR, domeY, sin(ang) * offR);
+        dCum = SmoothMax(dCum, Ellipsoid(dp, c, float3(domeR, domeV, domeR)), 0.18);
+    }
+    return float4(saturate(dCum * flatBase * 0.88 * boost), 0.0, 0.0, h);
+}
+
+[numthreads(8, 4, 8)]
+void BakeField(uint3 id : SV_DispatchThreadID)
+{
+    uint w, hDim, dDim;
+    _FieldOut.GetDimensions(w, hDim, dDim);
+    if (id.x >= w || id.y >= hDim || id.z >= dDim) return;
+
+    float3 uvw = (float3(id) + 0.5) / float3(w, hDim, dDim);
+    float3 wp = _BoxMin.xyz + uvw * _BoxSize.xyz;
+
+    float bestD = 0.0;
+    float bestFiber = 0.0;
+    float bestStorm = 0.0;
+    float bestH = 0.5;
+
+    // 1. Optional rolling Cloud Sea floor deck (exact Skyscape.cs holes + undulating stratocumulus billows).
+    if (_DeckParams.x > 0.5)
+    {
+        float deckBase = _DeckParams.y;
+        float deckTop = _DeckParams.z;
+        float seaR = _DeckParams.w;
+        if (wp.y >= deckBase - 120.0 && wp.y <= deckTop + 220.0)
+        {
+            float2 rel = wp.xz - _SeaCentre.xz;
+            float dist = length(rel);
+            if (dist < seaR + 800.0)
+            {
+                int seed = (int)round(_SeaCentre.y);
+                float hole = SkyNoise2D(seed + 5, wp.x, wp.z, 2600.0) * 0.75
+                           + SkyNoise2D(seed + 6, wp.x, wp.z, 900.0) * 0.25;
+                float edgeCut = 0.34 + 0.22 * smoothstep(seaR * 0.72, seaR, dist);
+                float cov = smoothstep(edgeCut - 0.08, edgeCut + 0.18, hole);
+                if (cov > 0.005)
+                {
+                    float swell = SkyNoise2D(seed + 7, wp.x, wp.z, 1800.0);
+                    float billow = SkyNoise2D(seed + 13, wp.x, wp.z, 680.0);
+                    float localTop = lerp(deckBase + 340.0, deckTop + 140.0, swell * 0.55 + billow * 0.45);
+                    float dh = saturate((wp.y - deckBase) / max(localTop - deckBase, 1.0));
+                    float vProf = smoothstep(-0.02, 0.16, dh) * pow(saturate(1.0 - dh), 0.55);
+                    float dd = cov * vProf * lerp(0.58, 0.90, billow);
+                    if (dd > bestD)
+                    {
+                        bestD = dd;
+                        bestFiber = 0.0;
+                        bestStorm = 0.0;
+                        bestH = dh;
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Analytical 3D cloud banks (cumulus, towering congestus cathedrals, true anvil storms, valley stratus).
+    for (int i = 0; i < _FormCount; i++)
+    {
+        float4 r = EvalForm(_Forms[i], wp);
+        if (r.x > 0.002)
+        {
+            float merged = SmoothMax(bestD, r.x, 0.12);
+            float take = smoothstep(bestD - 0.08, bestD + 0.08, r.x);
+            bestFiber = lerp(bestFiber, r.y, take);
+            bestStorm = max(bestStorm, r.z * saturate(r.x * 2.5));
+            bestH = lerp(bestH, r.w, take);
+            bestD = merged;
+        }
+    }
+
+    _FieldOut[id] = float4(saturate(bestD), saturate(bestFiber), saturate(bestStorm), saturate(bestH));
+}

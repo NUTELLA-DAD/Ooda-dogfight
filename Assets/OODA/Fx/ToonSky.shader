@@ -7,6 +7,8 @@ Shader "Ooda/ToonSky"
         _Zenith ("Overhead", Color) = (0.106, 0.31, 0.85, 1)
         _High ("Upper sky", Color) = (0.18, 0.56, 0.95, 1)
         _Horizon ("Horizon", Color) = (0.62, 0.91, 1, 1)
+        _HorizonBand ("Sunset/Dawn horizon belt", Color) = (0.78, 0.91, 0.97, 1)
+        _HorizonBandAmt ("Sunset/Dawn horizon belt strength", Range(0, 1)) = 0.08
         _Glow ("Horizon glow under the sun", Color) = (1, 0.84, 0.65, 1)
         _Ground ("Below the horizon", Color) = (0.45, 0.72, 0.86, 1)
         _Sun ("Sun", Color) = (1, 0.98, 0.9, 1)
@@ -26,7 +28,8 @@ Shader "Ooda/ToonSky"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                half4 _Zenith, _High, _Horizon, _Glow, _Ground, _Sun, _SunRing;
+                half4 _Zenith, _High, _Horizon, _HorizonBand, _Glow, _Ground, _Sun, _SunRing;
+                float _HorizonBandAmt;
                 float _SunSize;
             CBUFFER_END
             // Painted sky proportions. Heights are the vertical part of a unit view
@@ -102,44 +105,25 @@ Shader "Ooda/ToonSky"
                 c = lerp(c, _Zenith.rgb, smoothstep(0.06, 0.92, upness));
                 // (below the horizon it stays the horizon's colour, which is the fog's: the fogged sea out at the far clip
                 // meets it with no seam)
-                // the warm sunlit air along the horizon on the sun's side: lifted cleanly toward golden cream instead of
-                // desaturating through grey where orange meets deep blue
+                // Vibrant sunset/dawn horizon colour belt (fiery coral-orange & magenta near the horizon, zero impact at noon).
                 float2 dx = d.xz / max(length(d.xz), 1e-4), sx = sun.xz / max(length(sun.xz), 1e-4);
                 float toward = saturate(dot(dx, sx) * 0.5 + 0.5);
-                float glow = toward * toward * toward * smoothstep(0.0, 0.10, h) * (1 - smoothstep(0.10, 0.42, h));
+                float bandMask = exp(-upness * 8.5) * smoothstep(-0.04, 0.025, h) * lerp(0.38, 1.0, toward * toward);
+                c = lerp(c, _HorizonBand.rgb, saturate(bandMask * _HorizonBandAmt));
+
+                // Warm sunlit air along the horizon on the sun's side: lifted cleanly toward golden cream or fiery tangerine.
+                float glow = toward * toward * toward * smoothstep(-0.02, 0.09, h) * (1 - smoothstep(0.09, 0.46, h));
                 half3 warmSky = max(c, _Glow.rgb * lerp(0.92, 1.05, _ToonGhibli));
-                c = lerp(c, lerp(_Glow.rgb, warmSky, 0.65 * _ToonGhibli), glow * lerp(0.75, 0.62, _ToonGhibli));
+                c = lerp(c, lerp(_Glow.rgb, warmSky, 0.65 * _ToonGhibli), glow * lerp(0.75, 0.68, _ToonGhibli));
 
-                // delicate painted high-altitude cirrus wisps brushed organically across the upper dome
-                if (_ToonGhibli > 0.5 && h > 0.08)
-                {
-                    float2 skyUV = d.xz / (h + 0.30);
-                    float2 wUV = float2(skyUV.x * 0.80 + skyUV.y * 0.60, -skyUV.x * 0.60 + skyUV.y * 0.80);
-                    // domain-warped clusters so wisps drift naturally in feathery patches rather than straight lines
-                    float2 warp = float2(SkyNoise2(wUV * 1.15 + 2.3), SkyNoise2(wUV * 1.15 + 9.7)) - 0.5;
-                    float2 pUV = wUV + warp * 1.35;
-                    float patchMask = smoothstep(0.46, 0.76, SkyNoise2(pUV * 0.72 + 4.1));
-                    float wisp = SkyNoise2(float2(pUV.x * 1.1, pUV.y * 3.1 + warp.x * 1.6)) * 0.65
-                               + SkyNoise2(float2(pUV.x * 2.7, pUV.y * 6.4 - warp.y * 1.4)) * 0.35;
-                    float veil = smoothstep(0.58, 0.84, wisp) * patchMask;
-                    veil *= smoothstep(0.08, 0.28, h) * (1.0 - smoothstep(0.52, 0.88, h));
-                    half3 cirrusCol = lerp(half3(0.95, 0.98, 1.0), half3(1.0, 0.97, 0.90), pow(toward, 2.0));
-                    c = lerp(c, cirrusCol, veil * 0.17);
-                }
-
-                // the far cloud line, pale in the distance's air with warm sunlit crowns
-                float2 fc = FarClouds(d);
-                half3 farCol = lerp(half3(0.74, 0.80, 1.0), half3(1.0, 0.99, 0.97), fc.y);
-                farCol = lerp(farCol, _Glow.rgb, glow * 0.5 + toward * toward * 0.12);   // (warm on the sun's side)
-                farCol = lerp(farCol, _Horizon.rgb, lerp(0.45, 1.0, 1 - smoothstep(0.0, 0.009, h)));
-                c = lerp(c, farCol, fc.x);
-                // Two continuous falloffs leave a bright core without concentric rings.
+                // Clean atmospheric sky dome: realistic 3D volumetric clouds and high-altitude filamentous cirrus
+                // render over this sky gradient via VolumetricClouds.shader without cartoon horizon cutouts.
                 float ang = acos(clamp(dot(d, sun), -1.0, 1.0));
                 float r = ang / max(_SunSize, 1e-4);
-                float halo = 0.30 * exp2(-r * r / (HaloWidth * HaloWidth))
-                           + 0.58 * exp2(-r * r / (CoreWidth * CoreWidth));
-                c = lerp(c, _SunRing.rgb, halo * smoothstep(0.0, 0.05, h));
-                c = lerp(c, _Sun.rgb, Inside(ang, _SunSize));
+                float halo = 0.34 * exp2(-r * r / (HaloWidth * HaloWidth))
+                           + 0.62 * exp2(-r * r / (CoreWidth * CoreWidth));
+                c = lerp(c, _SunRing.rgb, halo * smoothstep(-0.02, 0.04, h));
+                c = lerp(c, _Sun.rgb, Inside(ang, _SunSize) * smoothstep(-0.015, 0.01, h));
                 return half4(c, 1);
             }
             ENDHLSL

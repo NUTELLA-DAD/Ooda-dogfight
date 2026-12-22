@@ -90,10 +90,18 @@ namespace Ooda.Turn.Core
         public double overpull;    // 0..1: the arrow past the ring; the stick goes that far beyond the stall line toward full aft
         /// <summary>The turn's timeline instead of the arrow: points that each change some settings from their time on (see Mark, StateAt).</summary>
         public Mark[] marks;
+        /// <summary>Manual bomber defensive gunners (Bomber Defense mode): fire along gunnerAim (unit world direction) between gunnerStart and gunnerEnd seconds into the turn.</summary>
+        public bool gunnerFire;
+        public Vec3d gunnerAim;
+        public double gunnerStart, gunnerEnd;
+        /// <summary>Independent 4-engine bomber throttles (0..1, outer-left to outer-right). When hasEngines is true, their average drives thrust and their imbalance yaws the bomber.</summary>
+        public bool hasEngines;
+        public double eng1, eng2, eng3, eng4;
 
         public bool HasMarks => marks != null && marks.Length > 0;
 
         public bool Fires(double t) => burstEnd > burstStart && t >= burstStart && t < burstEnd;
+        public bool FiresGunner(double t) => gunnerFire && gunnerEnd > gunnerStart && t >= gunnerStart && t < gunnerEnd && gunnerAim.Length > 0.1;
 
         public static TurnPlan Straight(FlightModel m) => new TurnPlan { aim = m.Forward, throttle = 1 };
         public static TurnPlan Holding() => new TurnPlan { hold = true };
@@ -104,16 +112,35 @@ namespace Ooda.Turn.Core
         public FlightControls ControlsFor(FlightModel m, double t)
         {
             if (hold) return AutoPilot.Hold(m);
+            double effThrottle = hasEngines ? 0.25 * (eng1 + eng2 + eng3 + eng4) : throttle;
+            Vec3d effAim = aim;
+            if (hasEngines && !HasMarks && !m.Departed)
+            {
+                double asymCmd = (eng1 * 1.0 + eng2 * 0.55) - (eng3 * 0.55 + eng4 * 1.0);
+                if (Math.Abs(asymCmd) > 0.02)
+                {
+                    // Differential engine power pulls the path toward the slower wing (cutting right engines swings right)
+                    double yawRad = asymCmd * 10.0 * Math.PI / 180.0;
+                    Vec3d r = Vec3d.Cross(aim, m.Up);
+                    if (r.Length > 1e-6) effAim = (aim * Math.Cos(yawRad) + r.Normalized * Math.Sin(yawRad)).Normalized;
+                }
+            }
             FlightControls c;
-            if (!HasMarks) c = AutoPilot.Controls(m, aim, throttle, wep, overpull);
+            if (!HasMarks) c = AutoPilot.Controls(m, effAim, effThrottle, wep, overpull);
             else
             {
                 var s = StateAt(t);
-                c = s.bankDeg == null ? AutoPilot.HoldBankAndPull(m, s.g, s.throttle, s.wep)
-                                      : AutoPilot.BankAndPull(m, s.bankDeg.Value, s.g, s.throttle, s.wep);
+                c = s.bankDeg == null ? AutoPilot.HoldBankAndPull(m, s.g, hasEngines ? effThrottle : s.throttle, s.wep)
+                                      : AutoPilot.BankAndPull(m, s.bankDeg.Value, s.g, hasEngines ? effThrottle : s.throttle, s.wep);
                 if (!m.Departed) c.yaw = s.rudder;
             }
             if (!HasMarks && rudder != 0 && !m.Departed) c.yaw = Math.Max(-1, Math.Min(1, rudder));   // the pedals, with the arrow
+            if (hasEngines)
+            {
+                c.hasEngines = true;
+                c.eng1 = eng1; c.eng2 = eng2; c.eng3 = eng3; c.eng4 = eng4;
+                c.throttle = effThrottle;
+            }
             c.rocket = rocket && t < 0.1;   // lit at the start of the turn, or not this turn
             c.brake = brake;
             return c;

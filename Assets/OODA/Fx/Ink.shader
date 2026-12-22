@@ -55,26 +55,26 @@ Shader "Ooda/Ink"
                 float eye = LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams);
                 if (eye > _InkFar) return 0;
                 float c = 1.0 / eye;
-                float2 px = _InkWidth * (_ScaledScreenParams.y / 1080.0) / _ScaledScreenParams.xy;
+                // Storybook toon mode uses crisp delicate twilight-cobalt contour ink on ridges, cliffs, viaducts & castles
+                float width = _ToonGhibli > 0.5 ? _InkWidth * 0.82 : _InkWidth;
+                float jumpThresh = _ToonGhibli > 0.5 ? _InkJump * 1.18 : _InkJump;
+                float2 px = width * (_ScaledScreenParams.y / 1080.0) / _ScaledScreenParams.xy;
                 float j = max(max(Jump(uv, float2(px.x, 0), c), Jump(uv, float2(0, px.y), c)),
                               max(Jump(uv, px * 0.7071, c), Jump(uv, float2(px.x, -px.y) * 0.7071, c)));
-                half ink = saturate((j - _InkJump) / _InkJump);
-                ink *= smoothstep(_InkNear, _InkNearFull, eye) * (1 - smoothstep(_InkFar * 0.4, _InkFar, eye));
+                half ink = saturate((j - jumpThresh) / jumpThresh);
+                ink *= smoothstep(_InkNear, _InkNearFull, eye) * (1 - smoothstep(_InkFar * 0.36, _InkFar * 0.92, eye));
                 if (ink <= 0.002) return 0;
                 half fog = ComputeFogIntensity(ComputeFogFactorZ0ToFar(eye));
-                // the line sits in the same air as the hill it is drawn on: it pales with the haze instead of staying black
+                // the line sits in the same air as the hill it is drawn on: twilight-cobalt in storybook mode, paling cleanly into haze
                 float raw = SampleSceneDepth(uv);
             #if !UNITY_REVERSED_Z
                 raw = lerp(UNITY_NEAR_CLIP_VALUE, 1, raw);
             #endif
                 float3 ws = ComputeWorldSpacePosition(uv, raw, UNITY_MATRIX_I_VP);
-                half3 inkTint = lerp(_InkColor.rgb, half3(0.24, 0.34, 0.52), _ToonGhibli);
+                half3 inkTint = _ToonGhibli > 0.5 ? half3(0.08, 0.14, 0.28) : _InkColor.rgb;
+                half inkAlpha = _ToonGhibli > 0.5 ? 0.56 : _InkColor.a;
                 half3 col = lerp(unity_FogColor.rgb, ToonAtmosphere(inkTint, ws, 1), fog);
-                // Studio Ghibli painted backgrounds avoid thick black comic lines on mountains; keep only a delicate
-                // atmospheric ridge-edge contour that melts quickly into valley mist while planes retain crisp ink.
-                half ghibliAlpha = lerp(1.0, 0.28, _ToonGhibli);
-                half farFade = lerp(1.0, 1.0 - smoothstep(2200.0, 9000.0, eye), _ToonGhibli);
-                return half4(col, ink * _InkColor.a * ghibliAlpha * farFade * (1 - 0.72 * ToonAtmoAmount(ws)));
+                return half4(col, ink * inkAlpha * (1 - 0.78 * ToonAtmoAmount(ws)));
             }
             ENDHLSL
         }

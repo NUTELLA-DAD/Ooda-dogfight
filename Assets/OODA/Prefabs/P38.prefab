@@ -68,6 +68,8 @@ MonoBehaviour:
   idleRpm: 400
   maxRpm: 1500
   reverse: 0
+  engineIndex: -1
+  engineIndex2: -1
 --- !u!114 &3221078825759089989
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -85,6 +87,8 @@ MonoBehaviour:
   idleRpm: 400
   maxRpm: 1500
   reverse: 1
+  engineIndex: -1
+  engineIndex2: -1
 --- !u!114 &9116880173022841970
 MonoBehaviour:
   m_ObjectHideFlags: 0

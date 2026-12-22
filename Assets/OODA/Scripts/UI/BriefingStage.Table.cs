@@ -142,6 +142,7 @@ namespace Ooda.UI
         /// <summary>Take the table down and send everyone back to their planes.</summary>
         public void HideTable()
         {
+            HideChessBoard();
             foreach (var s in gathered) if (s != null) s.Disperse();
             gathered.Clear();
             foreach (var g in stoodDown) if (g != null) g.SetActive(true);

@@ -51,11 +51,11 @@ namespace Ooda.Turn.Core
             new Arena { name = "Cloud Sea", blurb = "Out over the open sea in a sky of towering cloud. Weave between the towers, punch through them, or dive into the deck below.",
                         x = Skyscape.CentreX, z = Skyscape.CentreZ, altFt = Skyscape.StartAltFt, axisDeg = Skyscape.AxisDeg, halfLengthM = 3000, halfWidthM = 900 },
             new Arena { name = "Pyramid Valley", blurb = "Up the river through the desert, pyramids on the plateaus either side and obelisks down the banks.",
-                        x = City.CentreX, z = -4700, altFt = 2000, axisDeg = 0, halfLengthM = 2900, halfWidthM = 900 },
-            new Arena { name = "Red Canyon", blurb = "A slot canyon through red mesas, from the desert out to the sea. Fly the rim, or drop into the slot and hope it bends your way.",
-                        x = 21500, z = -3350, altFt = 2500, axisDeg = 118, halfLengthM = 2600, halfWidthM = 900 },
-            new Arena { name = "Volcano Isle", blurb = "Out past the north-west coast, with the cone between you and them. Go round it, or over the crater.",
-                        x = Island.VolcanoX, z = Island.VolcanoZ, altFt = 3600, axisDeg = 20, halfLengthM = 3000, halfWidthM = 900 },
+                        x = City.CentreX, z = -4350, altFt = 1850, axisDeg = 0, halfLengthM = 2900, halfWidthM = 900 },
+            new Arena { name = "Red Canyon", blurb = "A deep 450 m slot canyon through towering Navajo mesas, from the desert out to the sea. Fly the rim, or drop into the slot and hope it bends your way.",
+                        x = 22450, z = -3200, altFt = 3150, axisDeg = 118, halfLengthM = 2600, halfWidthM = 900 },
+            new Arena { name = "Volcano Isle", blurb = "Out past the north-west coast, with the towering 840 m volcanic cone between you and them. Go round it, or over the smoking crater.",
+                        x = Island.VolcanoX, z = Island.VolcanoZ, altFt = 4450, axisDeg = 20, halfLengthM = 3000, halfWidthM = 900 },
         };
 
         /// <summary>The city's arena's number in All.</summary>

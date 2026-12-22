@@ -42,7 +42,8 @@ namespace Ooda.UI
                     float x = City.CentreX - City.HalfX + (i - 0.5f) * MPerPx, z = City.CentreZ - City.HalfZ + (j - 0.5f) * MPerPx;
                     double top = c.HeightM(x, z);
                     Color col;
-                    if (Mathf.Abs(x - City.CentreX) < City.RiverHalfM && top < City.StreetM + 1) col = river;
+                    if (double.IsNegativeInfinity(top)) col = clear;
+                    else if (Mathf.Abs(x - City.CentreX) < City.RiverHalfM && top < City.StreetM + 1) col = river;
                     else if (top > City.StreetM + 0.5)
                     {
                         float k = Mathf.Clamp01((float)top / 420f);

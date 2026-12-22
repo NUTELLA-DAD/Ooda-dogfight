@@ -189,6 +189,8 @@ namespace Ooda.Turn
             untouched = plan;
             markT = 0;
             burstPreset = 0;
+            if (IsManualBomber(0)) { if (plan.gunnerAim.Length < 0.1) InitGunnerPlan(); else EnsureGunnerTip(); }
+            else HideGunnerTip();
             dirty = true;
             FocusNearest();
             StartReading();
@@ -270,6 +272,8 @@ namespace Ooda.Turn
 
         static bool SamePlan(TurnPlan a, TurnPlan b) =>
             (a.aim - b.aim).Length < 1e-9 && System.Math.Abs(a.throttle - b.throttle) < 1e-6 && a.wep == b.wep && a.rocket == b.rocket && a.brake == b.brake
+            && a.hasEngines == b.hasEngines && System.Math.Abs(a.eng1 - b.eng1) < 1e-6 && System.Math.Abs(a.eng2 - b.eng2) < 1e-6 && System.Math.Abs(a.eng3 - b.eng3) < 1e-6 && System.Math.Abs(a.eng4 - b.eng4) < 1e-6
+            && a.gunnerFire == b.gunnerFire && (a.gunnerAim - b.gunnerAim).Length < 1e-6
             && a.mine == b.mine && a.mineAt == b.mineAt && a.well == b.well && a.wellAt == b.wellAt && a.slow == b.slow && a.slowAt == b.slowAt && a.blink == b.blink && a.blinkAt == b.blinkAt && a.grapple == b.grapple && a.grappleAt == b.grappleAt && a.snow == b.snow && a.snowAt == b.snowAt && a.lane == b.lane && a.laneBack == b.laneBack && a.laneAt == b.laneAt && a.flip == b.flip && a.portal == b.portal && a.portalAt == b.portalAt && (a.portalExit - b.portalExit).Length < 1e-9 && (a.portalExitFace - b.portalExitFace).Length < 1e-9 && (a.portalEntry - b.portalEntry).Length < 1e-9 && (a.portalEntryFace - b.portalEntryFace).Length < 1e-9 && a.ram == b.ram && a.cloak == b.cloak && a.jam == b.jam && a.mirror == b.mirror && a.rudder == b.rudder
             && a.burstStart == b.burstStart && a.burstEnd == b.burstEnd && a.missile == b.missile && a.hold == b.hold && a.marks == b.marks;
 

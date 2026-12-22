@@ -12,6 +12,9 @@ namespace Ooda.Flight.Core
         public bool wep;        // war emergency power
         public bool rocket;     // light the rocket (if it is ready; it then burns for its time whatever the stick says)
         public bool brake;      // the speed brake out
+        /// <summary>When true (multi-engine bombers), eng1..eng4 spool independently (left-to-right) and differential power yaws the aircraft.</summary>
+        public bool hasEngines;
+        public double eng1, eng2, eng3, eng4;
     }
 
     /// <summary>Controlled flight, a departure that is still building, or a developed spin.</summary>
@@ -44,12 +47,19 @@ namespace Ooda.Flight.Core
         public double rollRateDps;      // signed, right positive
         public double sideG;
         public double throttle = 1;     // the engine's, eased toward the lever
+        /// <summary>Independent engine throttles (0..1, left to right: outer-L, inner-L, inner-R, outer-R). Mirror throttle on single-lever craft.</summary>
+        public double eng1 = 1, eng2 = 1, eng3 = 1, eng4 = 1;
         public bool stalled;            // the stick asks for more than the wing gives
         public double excess;           // (thrust - drag) / weight
         public double rocketBurnSec;    // seconds of rocket burn left
         public double rocketCoolSec;    // seconds until the rocket can be lit again (counts from lighting it)
         public bool brakeOut;           // the speed brake was out last step
         public bool wepOn;              // war emergency power (a jet's afterburner) was in last step
+
+        /// <summary>Spooled throttle of engine idx (0..3, left to right).</summary>
+        public double EngineThrottle(int idx) => idx == 0 ? eng1 : idx == 1 ? eng2 : idx == 2 ? eng3 : idx == 3 ? eng4 : throttle;
+        /// <summary>Asymmetric thrust yaw lever (+ yaws nose right when left engines push harder than right engines).</summary>
+        public double AsymYaw => (eng1 * 1.0 + eng2 * 0.55) - (eng3 * 0.55 + eng4 * 1.0);
         /// <summary>
         /// G-LOC: held past GlocOnsetG the pilot builds up G stress (G-seconds over the onset); at GlocLimit he blacks out
         /// for GlocSec, the stick and pedals slack (it unloads to 1 G and flies on as it was banked). Under GlocRecoverG
@@ -291,13 +301,34 @@ namespace Ooda.Flight.Core
                 }
             }
 
-            // Rudder: a side force that grows with dynamic pressure (none in a spin: the rudder is fighting the rotation)
-            double q = Math.Min(1, (kias / n.rudderFullKias) * (kias / n.rudderFullKias));
-            sideG = Departed ? 0 : ped * n.rudderSideG * q;
+            // Engine(s): spool independently when 4-engine controls are active, otherwise mirror single throttle lever
+            double lever;
+            if (c.hasEngines)
+            {
+                double t1 = Math.Max(0, Math.Min(1, c.eng1));
+                double t2 = Math.Max(0, Math.Min(1, c.eng2));
+                double t3 = Math.Max(0, Math.Min(1, c.eng3));
+                double t4 = Math.Max(0, Math.Min(1, c.eng4));
+                double step = dt * 0.8;
+                eng1 += Math.Max(-step, Math.Min(step, t1 - eng1));
+                eng2 += Math.Max(-step, Math.Min(step, t2 - eng2));
+                eng3 += Math.Max(-step, Math.Min(step, t3 - eng3));
+                eng4 += Math.Max(-step, Math.Min(step, t4 - eng4));
+                lever = 0.25 * (t1 + t2 + t3 + t4);
+                throttle = 0.25 * (eng1 + eng2 + eng3 + eng4);
+            }
+            else
+            {
+                lever = Math.Max(0, Math.Min(1, c.throttle));
+                throttle += Math.Max(-dt * 0.8, Math.Min(dt * 0.8, lever - throttle));
+                eng1 = eng2 = eng3 = eng4 = throttle;
+            }
 
-            // Engine: the throttle spools toward the lever
-            double lever = Math.Max(0, Math.Min(1, c.throttle));
-            throttle += Math.Max(-dt * 0.8, Math.Min(dt * 0.8, lever - throttle));
+            // Rudder + asymmetric engine thrust: side force grows with dynamic pressure; differential multi-engine thrust adds direct yaw swing
+            double q = Math.Min(1, (kias / n.rudderFullKias) * (kias / n.rudderFullKias));
+            double asymSideG = c.hasEngines && !Departed ? AsymYaw * 0.18 : 0;
+            sideG = Departed ? 0 : ped * n.rudderSideG * q + asymSideG;
+
             wepOn = c.wep && lever > 0.95 && !systems.WepOut;
             double power = Math.Min(throttle, systems.PowerCap) * (wepOn ? n.wepFactor : 1);
             double side = Math.Abs(sideG);
@@ -353,8 +384,28 @@ namespace Ooda.Flight.Core
             double ped = Math.Max(-1, Math.Min(1, c.yaw));
 
             // Engine, rocket, brake: as in normal flight
-            double lever = Math.Max(0, Math.Min(1, c.throttle));
-            throttle += Math.Max(-dt * 0.8, Math.Min(dt * 0.8, lever - throttle));
+            double lever;
+            if (c.hasEngines)
+            {
+                double t1 = Math.Max(0, Math.Min(1, c.eng1));
+                double t2 = Math.Max(0, Math.Min(1, c.eng2));
+                double t3 = Math.Max(0, Math.Min(1, c.eng3));
+                double t4 = Math.Max(0, Math.Min(1, c.eng4));
+                double step = dt * 0.8;
+                eng1 += Math.Max(-step, Math.Min(step, t1 - eng1));
+                eng2 += Math.Max(-step, Math.Min(step, t2 - eng2));
+                eng3 += Math.Max(-step, Math.Min(step, t3 - eng3));
+                eng4 += Math.Max(-step, Math.Min(step, t4 - eng4));
+                lever = 0.25 * (t1 + t2 + t3 + t4);
+                throttle = 0.25 * (eng1 + eng2 + eng3 + eng4);
+                ped = Math.Max(-1.35, Math.Min(1.35, ped + AsymYaw * 0.5));
+            }
+            else
+            {
+                lever = Math.Max(0, Math.Min(1, c.throttle));
+                throttle += Math.Max(-dt * 0.8, Math.Min(dt * 0.8, lever - throttle));
+                eng1 = eng2 = eng3 = eng4 = throttle;
+            }
             wepOn = c.wep && lever > 0.95 && !systems.WepOut;
             double power = Math.Min(throttle, systems.PowerCap) * (wepOn ? n.wepFactor : 1);
             rocketCoolSec = Math.Max(0, rocketCoolSec - dt);

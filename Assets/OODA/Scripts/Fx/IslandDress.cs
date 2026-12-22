@@ -72,10 +72,11 @@ namespace Ooda.Fx
 
             HarbourWaterfront(land);
             VolcanoAndStacks(land);
+            StorybookLandmarks(land);
             Reservoir();
             IslandSights.Ensure(transform, land);
             Carrier();
-            Debug.Log($"OODA: the island's dressing made in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms: {Island.Roads.Length} roads, {Island.Runways.Length} airfields, 3 towns, harbour marina, volcano groves & sea stacks, the reservoir{(CarrierAt != null ? ", the carrier" : "")}.");
+            Debug.Log($"OODA: the island's dressing made in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms: {Island.Roads.Length} roads, {Island.Runways.Length} airfields, 3 towns, harbour marina, volcano groves & sea stacks, storybook waterfalls/islet/buttes, the reservoir{(CarrierAt != null ? ", the carrier" : "")}.");
         }
 
         GameObject Add(string name, EastlandScape.Part part, Material mat, bool shadows)

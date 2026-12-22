@@ -139,23 +139,23 @@ namespace Ooda.EditorTools
         static Arena HighPass => Arenas.All[1];
 
         /// <summary>
-        /// The redesigned interconnected valley, canyon, amphitheatre, and coastal-fjord network:
-        /// every arena flows organically into 2-4 sweeping maneuvering corridors (figure-8 + rim loop) with variable
-        /// widths, smooth curved spines, and SmoothMin junctions so areas blend naturally into one another.
+        /// Organic dendritic Alpine valley &amp; glacial fjord network: eliminates orthogonal waffle-grid cross-cuts so the
+        /// high peaks unite into dramatic sweeping SW-to-NE mountain cordilleras, while every arena, fjord, escort pass,
+        /// and railway climb still connects naturally through sinuous U-shaped valleys and gorges.
         /// </summary>
         static Valley[] MakeValleys()
         {
             var list = new List<Valley>();
 
             var maze = PeakMaze;
-            float ml = (float)maze.halfLengthM * 0.92f;
+            float ml = (float)maze.halfLengthM * 0.90f;
             Vector2 mazeDir = ArenaDir(maze), mazeRight = V(mazeDir.y, -mazeDir.x);
             Vector2 sw = ArenaAt(maze, -ml), mazeMid = ArenaAt(maze, 0), mazeNE = ArenaAt(maze, ml);
-            Vector2 mazeEast = mazeMid + mazeRight * 1250f;
+            Vector2 mazeEast = mazeMid + mazeRight * 1200f;
             Vector2 mouth = MainLine[9] + V(650, 80);
 
-            // 1. Peak Maze Tri-Canyon Network (sweeping fighter-wide S-canyons with sculpted rims, carved before the bowl):
-            // (a) Adler Gorge (West S-Canyon): sweeps from Main Pass into Peak Maze south of Adlerhorst Castle (1836, 5312)
+            // 1. Peak Maze Glacial Cirque & connecting gorges:
+            // (a) Adler Gorge (West S-Canyon): dramatic slot gorge from Main Pass into Peak Maze south of Adlerhorst Castle
             list.Add(new Valley
             {
                 name = "west S-canyon",
@@ -164,27 +164,27 @@ namespace Ooda.EditorTools
                 halfFloor = 115f, halfFloors = new[] { 150f, 105f, 115f, 180f },
                 wall = 340f, gorge = true, minWall = 560f, blendK = 36f, bumps = 8f,
             });
-            // (b) East Portal Fjord: sweeps in a gentle S-curve out to the eastern bluffs toward Eastland & Skyline City
+            // (b) East Foothill Glen: sweeps gracefully SE out of Peak Maze into the rolling Eastlands foothills & Highland Reservoir
             list.Add(new Valley
             {
-                name = "east portal fjord",
-                pts = new[] { mazeEast, V(6550, 4950), V(7750, 4150), V(9450, 3250) },
-                floor = new[] { 1090f, 820f, 460f, 40f },
-                halfFloor = 180f, halfFloors = new[] { 210f, 140f, 175f, 360f },
-                wall = 640f, tiered = true, guard = 380f, blendK = 105f, bumps = 14f,
+                name = "east foothill glen",
+                pts = new[] { mazeEast, V(6500, 4550), V(7900, 3200), V(9450, 2100) },
+                floor = new[] { 1090f, 760f, 380f, 75f },
+                halfFloor = 190f, halfFloors = new[] { 200f, 165f, 230f, 440f },
+                wall = 680f, tiered = true, guard = 380f, blendK = 120f, bumps = 18f,
             });
-            // (c) Dragon's Staircase (South-East Terraced Gorge): links Peak Maze down through the Eastern Terraced Amphitheatre into Farmland!
+            // (c) Sunlit Eastern Valley: organic curving valley draining SE from Peak Maze's flank down into the pastoral farmland
             list.Add(new Valley
             {
                 name = "eastern terraced basin",
-                pts = new[] { ArenaAt(maze, -ml * 0.55f) + mazeRight * 550f, V(4550, 2650), V(5150, 950), V(4700, -1100), V(3850, -3250) },
-                floor = new[] { 1060f, 820f, 540f, 300f, 125f },
-                halfFloor = 380f, halfFloors = new[] { 240f, 340f, 520f, 560f, 480f },
-                wall = 920f, walls = new[] { 650f, 820f, 1050f, 1050f, 950f },
-                tiered = true, guard = 520f, blendK = 120f, bumps = 28f,
+                pts = new[] { ArenaAt(maze, -ml * 0.50f) + mazeRight * 520f, V(4850, 2400), V(5600, 650), V(5200, -1400), V(4050, -3450) },
+                floor = new[] { 1060f, 780f, 480f, 240f, 110f },
+                halfFloor = 330f, halfFloors = new[] { 220f, 300f, 420f, 480f, 460f },
+                wall = 960f, walls = new[] { 680f, 860f, 1020f, 1020f, 950f },
+                tiered = true, guard = 480f, blendK = 135f, bumps = 26f,
             });
 
-            // 2. Peak Maze Glacial Amphitheatre: scalloped organic cirque (variable width, terraced alpine walls, zero sharp rectangle!)
+            // 2. Peak Maze Glacial Amphitheatre: scalloped high-alpine cirque crowned by snowy spires
             list.Add(new Valley
             {
                 name = "Peak Maze amphitheatre",
@@ -197,13 +197,13 @@ namespace Ooda.EditorTools
                     mazeNE + mazeRight * 140f,
                 },
                 floor = new[] { 1075f, 1095f, 1100f, 1085f, 1055f },
-                halfFloor = 780f, halfFloors = new[] { 560f, 820f, 900f, 820f, 560f },
-                wall = 1220f, tiered = true, guard = 980f, blendK = 125f, bumps = 55f,
+                halfFloor = 740f, halfFloors = new[] { 540f, 780f, 860f, 780f, 540f },
+                wall = 1220f, tiered = true, guard = 940f, blendK = 135f, bumps = 50f,
             });
 
-            // 3. High Pass Two-Tier Glacial Valley + Western Cascade Loop + North-West Glacier Fjord:
+            // 3. High Pass Glacial Valley + NW Glacier Fjord + Western Harbour Fjord Approach:
             var pass = HighPass;
-            float pl = (float)pass.halfLengthM * 0.95f;
+            float pl = (float)pass.halfLengthM * 0.94f;
             Vector2 pDir = ArenaDir(pass), pRight = V(pDir.y, -pDir.x);
             list.Add(new Valley
             {
@@ -217,73 +217,63 @@ namespace Ooda.EditorTools
                     ArenaAt(pass, pl) - pRight * 140f,
                 },
                 floor = new[] { 690f, 790f, 865f, 835f, 795f },
-                halfFloor = 500f, halfFloors = new[] { 410f, 540f, 560f, 520f, 410f },
-                wall = 1180f, tiered = true, guard = 800f, blendK = 120f, bumps = 42f,
+                halfFloor = 460f, halfFloors = new[] { 390f, 500f, 520f, 490f, 390f },
+                wall = 1180f, tiered = true, guard = 760f, blendK = 130f, bumps = 40f,
             });
 
-            // (a) North-West Glacier Fjord: sweeps in a graceful S-bend from High Pass out to the NW mountain bay toward Volcano Isle!
+            // (a) North-West Glacier Fjord: sweeps in a graceful S-bend from High Pass out to the NW mountain bay facing Volcano Isle
             list.Add(new Valley
             {
                 name = "NW glacier fjord",
                 pts = new[] { ArenaAt(pass, pl * 0.62f), V(-5750, 5820), V(-7250, 5320), V(-8950, 5420) },
                 floor = new[] { 820f, 540f, 220f, 15f },
-                halfFloor = 280f, halfFloors = new[] { 320f, 215f, 265f, 440f },
-                wall = 780f, tiered = true, guard = 380f, blendK = 105f, bumps = 18f,
+                halfFloor = 260f, halfFloors = new[] { 300f, 200f, 250f, 420f },
+                wall = 780f, tiered = true, guard = 360f, blendK = 110f, bumps = 18f,
             });
 
-            // (b) Crown Divide Sky-Saddle: soaring curved alpine col linking High Pass across the northern spine to Main Pass
-            // (arcs south of the railway tunnel at (-1750, 7250) and north of North Divide Horn so both keep their dramatic silhouette!)
+            // (b) Crown Divide High Saddle: sinuous alpine pass curving south of the rail tunnel to link High Pass & Main Pass
             list.Add(new Valley
             {
                 name = "Crown Divide saddle",
                 pts = new[] { ArenaAt(pass, pl * 0.58f), V(-2480, 5780), V(-1120, 5120), V(280, 5020) },
                 floor = new[] { 845f, 1185f, 1080f, 720f },
-                halfFloor = 230f, halfFloors = new[] { 300f, 190f, 205f, 290f },
-                wall = 860f, tiered = true, guard = 400f, blendK = 115f, bumps = 26f,
+                halfFloor = 210f, halfFloors = new[] { 270f, 175f, 190f, 270f },
+                wall = 860f, tiered = true, guard = 380f, blendK = 120f, bumps = 26f,
             });
 
-            // (c) Western Cascade Gorge ("Harbour-to-Pass Fjord"): sweeps from Western Harbour Bay through the wide Emerald Steppe up into High Pass!
+            // (c) Western Cascade Valley: winds organically from Harbour Bay up past the Emerald Steppe into High Pass
             list.Add(new Valley
             {
                 name = "western cascade gorge",
-                pts = new[] { V(-8250, -2500), V(-6700, -1700), V(-5900, -350), V(-5550, 750), ArenaAt(pass, -pl * 0.85f) },
-                floor = new[] { 30f, 175f, 360f, 540f, 710f },
-                halfFloor = 380f, halfFloors = new[] { 460f, 560f, 620f, 360f, 390f },
-                wall = 900f, walls = new[] { 700f, 950f, 1020f, 800f, 850f },
-                tiered = true, guard = 460f, blendK = 120f, bumps = 24f,
+                pts = new[] { V(-8250, -2500), V(-6750, -1850), V(-5800, -500), V(-5550, 750), ArenaAt(pass, -pl * 0.85f) },
+                floor = new[] { 30f, 165f, 340f, 540f, 710f },
+                halfFloor = 360f, halfFloors = new[] { 440f, 520f, 560f, 340f, 380f },
+                wall = 920f, walls = new[] { 720f, 960f, 1020f, 820f, 860f },
+                tiered = true, guard = 440f, blendK = 130f, bumps = 24f,
             });
 
-            // 4. Chalet Lake Grand Crossroads (4-way central hub flowing West to Harbour, East to Terraced Basin, North to Main Pass, South to Farmland):
-            // (a) West Saddle Col: Chalet Lake <-> Emerald Steppe & Western Harbour
+            // (d) Harbour-to-Farmland Coastal Glen: curving SW foothill valley linking Harbour Bay around to the southern plain
+            // (replaces the old straight E-W horizontal waffle cuts so the central Alps form a grand continuous mountain spine!)
             list.Add(new Valley
             {
-                name = "west saddle col",
-                pts = new[] { V(-300, -2050), V(-2200, -2250), V(-4350, -2150), V(-6350, -1750) },
-                floor = new[] { 185f, 440f, 390f, 185f },
-                halfFloor = 310f, halfFloors = new[] { 360f, 260f, 310f, 460f },
-                wall = 880f, tiered = true, guard = 420f, blendK = 115f, bumps = 22f,
-            });
-            // (b) East Saddle Col: Chalet Lake <-> Eastern Terraced Basin & Dragon's Staircase
-            list.Add(new Valley
-            {
-                name = "east saddle col",
-                pts = new[] { V(300, -1550), V(2050, -1450), V(3650, -1300), V(4700, -1100) },
-                floor = new[] { 185f, 445f, 410f, 300f },
-                halfFloor = 320f, halfFloors = new[] { 360f, 270f, 320f, 480f },
-                wall = 900f, tiered = true, guard = 420f, blendK = 115f, bumps = 22f,
+                name = "harbour coastal glen",
+                pts = new[] { V(-6850, -2550), V(-5450, -3450), V(-3400, -4050), V(-1200, -3650), V(-200, -2850) },
+                floor = new[] { 45f, 145f, 210f, 185f, 170f },
+                halfFloor = 310f, halfFloors = new[] { 380f, 320f, 360f, 340f, 360f },
+                wall = 880f, tiered = true, guard = 400f, blendK = 135f, bumps = 22f,
             });
 
-            // 5. Railway valleys (kept intact so rail grades, viaducts and tunnels stay rock-solid)
+            // 5. Railway valleys: tight scenic ledges so the railway hugs cliffs & tunnels rather than slicing wide trenches
             Valley RailValley(string name, int from, int to, Vector2? start = null, Vector2? end = null)
             {
                 var pts = Rail.Skip(from).Take(to - from + 1).Select(p => V(p.x, p.z)).ToList();
                 var fl = Rail.Skip(from).Take(to - from + 1).Select(p => p.y - BedDepth - 1f).ToList();
                 if (start != null) { pts[0] = start.Value; }
                 if (end != null) { pts[pts.Count - 1] = end.Value; }
-                return new Valley { name = name, pts = pts.ToArray(), floor = fl.ToArray(), halfFloor = 120, wall = 680, guard = 350, blendK = 75f, bumps = 3 };
+                return new Valley { name = name, pts = pts.ToArray(), floor = fl.ToArray(), halfFloor = 65, wall = 340, guard = 240, blendK = 65f, bumps = 3 };
             }
-            list.Add(RailValley("east rail valley", 0, 2, start: V(SidingJoin.x, SidingJoin.z), end: V(6250, -1850)));
-            list.Add(RailValley("east rail valley north", 3, 5, start: V(5250, -380)));
+            list.Add(RailValley("east rail valley", 0, 2, start: V(SidingJoin.x, SidingJoin.z), end: V(5300, -1850)));
+            list.Add(RailValley("east rail valley north", 3, 5, start: V(4650, -450)));
             list.Add(RailValley("west rail valley", 7, 9));
 
             // 6. Core River Plain, Chalet Lake Basin, and Twisting Main Pass (Escort Route corridor — preserved with richer organic flow)
@@ -399,8 +389,8 @@ namespace Ooda.EditorTools
 
         static readonly Vector3[] Rail =
         {
-            new Vector3(4600, 92, -5400), new Vector3(5800, 150, -4300), new Vector3(6400, 270, -2600), new Vector3(5700, 380, -900),
-            new Vector3(4000, 430, 300), new Vector3(2000, 380, 500), new Vector3(0, 340, 300), new Vector3(-2000, 400, 500),
+            new Vector3(4600, 92, -5400), new Vector3(5350, 155, -4300), new Vector3(5300, 265, -2600), new Vector3(4850, 375, -950),
+            new Vector3(3800, 425, 300), new Vector3(2000, 380, 500), new Vector3(0, 340, 300), new Vector3(-2000, 400, 500),
             new Vector3(-3800, 470, 600), new Vector3(-5000, 560, 1100),
             new Vector3(-5458, 700, 1568), new Vector3(-4500, 870, 4200), new Vector3(-3542, 830, 6831), new Vector3(-2400, 840, 7300),
             new Vector3(-900, 820, 7150), new Vector3(250, 790, 6600),
@@ -430,7 +420,7 @@ namespace Ooda.EditorTools
 
         /// <summary>Where the railway always goes through the rock in a tunnel (a circle round each, m): a spur on the east climb,
         /// and the ridge between the High Pass and the head of the main valley. Elsewhere deep rock makes a tunnel too.</summary>
-        static readonly (Vector2 c, float r)[] RailTunnels = { (V(5900, -1100), 650f), (V(-1750, 7250), 650f) };
+        static readonly (Vector2 c, float r)[] RailTunnels = { (V(5050, -1100), 600f), (V(-1750, 7250), 650f) };
 
         static bool InRailTunnel(Vector3 p) => RailTunnels.Any(t => Vector2.Distance(V(p.x, p.z), t.c) < t.r);
 
@@ -692,7 +682,7 @@ namespace Ooda.EditorTools
         public static readonly Vector2 RunwayStart = V(2600, -5700), RunwayEnd = V(2600, -4500);   // 1.2 km, take-off to the north
         const float TownFloor = 90f;
         /// <summary>Where to look for each radar site: the highest ground within RadarSearch of each that is no higher than RadarMaxY.</summary>
-        static readonly Vector2[] RadarNear = { V(-5600, -3600), V(6900, -1400), V(-1700, 2700) };
+        static readonly Vector2[] RadarNear = { V(-5600, -3600), V(5200, 1200), V(-1700, 2700) };
         const float RadarSearch = 1800f, RadarMaxY = 2600f, RadarMinY = 300f;
 
         static float TownR(float x, float z)
@@ -788,7 +778,20 @@ namespace Ooda.EditorTools
             float swell = Mathf.PerlinNoise(x / 3200f + 71.3f, z / 3200f + 2.9f);
             float farm = 28f + 195f * swell * swell + 55f * Mathf.PerlinNoise(x / 920f + 5.5f, z / 920f + 61.2f) + 320f * Mathf.Pow(r, 2.5f);
             float s = SouthOf(x, z), n = NorthOf(x, z);
-            return Mathf.Lerp(Mathf.Lerp(mid, farm, s), north, n);
+            float raw = Mathf.Lerp(Mathf.Lerp(mid, farm, s), north, n);
+
+            // Organic eastern mountain-to-foothill descent: curves diagonally so eastern peaks step down naturally
+            // into rolling conifer foothills well before the Eastland blend band (eliminates the old straight vertical wall at x = 10 km!)
+            float eastLine = x + 1650f * (Mathf.PerlinNoise(x / 4200f + 7.2f, z / 4200f + 19.4f) - 0.5f)
+                               + 650f * (Mathf.PerlinNoise(x / 1800f + 23.1f, z / 1800f + 5.8f) - 0.5f)
+                               - 0.22f * (z - 2500f);   // mountain range reaches further east in the snowy NE, recedes sooner in the SE
+            float eastFoothill = Step(4900f, 8750f, eastLine);
+            if (eastFoothill > 0f)
+            {
+                float foothillTarget = 88f + 245f * Mathf.Pow(r, 1.35f) + 75f * swell;
+                raw = Mathf.Lerp(raw, Mathf.Min(raw, foothillTarget), eastFoothill);
+            }
+            return raw;
         }
 
         static Vector2 Catmull2(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float t)
@@ -1045,6 +1048,8 @@ namespace Ooda.EditorTools
                     float x = X(i), z = X(j);
                     float e = (float)Island.MainSea(Island.MainCoastM(x, z));
                     h[j, i] = Mathf.Lerp(h[j, i], Base + 20f, e);
+                    float off = (float)Island.OffshoreM(x, z);
+                    if (off > h[j, i]) h[j, i] = off;
                     float edge = Step(EastFrom, EastTo, Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)));
                     if (edge > 0) h[j, i] = Mathf.Lerp(h[j, i], (float)Eastland.Raw(x, z), edge);
                     h[j, i] = (float)Island.WithPads(x, z, h[j, i]);

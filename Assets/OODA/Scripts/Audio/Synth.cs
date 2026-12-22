@@ -184,6 +184,32 @@ namespace Ooda.Audio
             return Finish(x, 0.9, 0.2);
         }
 
+        /// <summary>Distant or overhead thunderstorm thunder: a sharp crack opening into a deep rolling mountain echo.</summary>
+        public static float[] Thunder(uint seed = 1)
+        {
+            int n = (int)(Rate * 3.4);
+            var rng = new Noise(seed + 137);
+            var lp1 = new LowPass(); var lp2 = new LowPass(); var crackLp = new LowPass();
+            var x = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                double t = i / (double)Rate;
+                double w = rng.Next();
+                // Initial branched lightning crackle (first 0.35 s)
+                double crackEnv = Math.Min(1, t / 0.012) * Math.Exp(-t / 0.14) * (0.65 + 0.35 * Math.Sin(Tau * 29 * t));
+                double crack = crackLp.Step(w, 1800) * crackEnv * 1.4;
+                // Undulating rolling mountain rumble (peaking around 0.25 s, echoing at 0.95 s and 1.75 s)
+                double roll = Math.Min(1, t / 0.08) * Math.Exp(-t / 1.35)
+                            * (0.62 + 0.32 * Math.Exp(-Math.Pow((t - 0.85) / 0.32, 2))
+                                    + 0.24 * Math.Exp(-Math.Pow((t - 1.68) / 0.45, 2)));
+                double cut = 55 + 240 * Math.Exp(-t / 0.75);
+                double body = lp2.Step(lp1.Step(w, cut), cut) * roll * 11.0;
+                double sub = Math.Sin(Tau * (32 * t + 6 * Math.Sin(Tau * 1.7 * t))) * roll * 0.45;
+                x[i] = Math.Tanh(body + crack + sub);
+            }
+            return Finish(x, 0.92, 0.45);
+        }
+
         /// <summary>A missile leaving the rail: a rush of noise that rises and thins out.</summary>
         public static float[] MissileLaunch()
         {

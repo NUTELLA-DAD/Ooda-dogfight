@@ -348,6 +348,13 @@ namespace Ooda.Turn
                 else { ours++; if (battle.Out(i)) oursDown++; }
             }
             string tally = $" {foesDown} of their {foes} down, {oursDown} of your {ours} lost.";
+            if (battle.HasDefenseBombers && battle.AllDefenseBombersDown)
+            {
+                int bSide = battle.DefenseBomberSide;
+                if (bSide == SideOf0)
+                    return (net.setup.versus ? $"All your bombers destroyed! {Friend} takes automatic victory." : "All bombers destroyed. Mission failed — bandits prevail!") + tally;
+                return (net.setup.versus ? $"All of {Friend}'s bombers destroyed! Automatic victory — you win!" : $"All enemy bombers destroyed! You and {Friend} win!") + tally;
+            }
             if (foesDown == foes && oursDown == ours) return "Everyone went down. A draw." + tally;
             if (foesDown == foes) return (net.setup.versus ? $"You beat {Friend}!" : $"The sky is clear. You and {Friend} win!") + tally;
             return (net.setup.versus ? $"{Friend} wins: your side is down." : "Your whole flight is down.") + tally;

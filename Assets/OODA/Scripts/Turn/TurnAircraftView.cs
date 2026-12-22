@@ -69,6 +69,7 @@ namespace Ooda.Turn
         public void ShowLive(FlightModel m, double now = double.NaN)
         {
             Model.state = m.state; Model.g = m.g; Model.throttle = m.throttle; Model.rollRateDps = 0;
+            Model.eng1 = m.eng1; Model.eng2 = m.eng2; Model.eng3 = m.eng3; Model.eng4 = m.eng4;
             Wep = false;
             GreyOut = (float)m.GreyOut;
             rocketFrom = double.NaN;
@@ -92,6 +93,10 @@ namespace Ooda.Turn
             Model.state = new PointMass.State { pos = pos, vel = vel, up = up };
             Model.g = a.g + (b.g - a.g) * u;
             Model.throttle = b.throttle;
+            Model.eng1 = a.eng1 + (b.eng1 - a.eng1) * u;
+            Model.eng2 = a.eng2 + (b.eng2 - a.eng2) * u;
+            Model.eng3 = a.eng3 + (b.eng3 - a.eng3) * u;
+            Model.eng4 = a.eng4 + (b.eng4 - a.eng4) * u;
             Wep = b.wep;
             GreyOut = (float)(a.greyOut + (b.greyOut - a.greyOut) * u);
             double t = a.time + (b.time - a.time) * u;

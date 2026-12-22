@@ -6,38 +6,29 @@ using Ooda.Flight.Core;
 namespace Ooda.Turn.Core
 {
     /// <summary>
-    /// The lands round the Alps. The island's outline is Island's (one landmass with bays, a ring of islets round it,
-    /// Volcano Isle and the named islands); the Alps' terrain is the middle of its west half, and this is all the ground
-    /// outside that square: the strips of coast and the islets to its north, south and west, and the east lands.
+    /// The lands round the Alps. The island's outline is Island's (a crescent peninsula archipelago with deep fjords,
+    /// the Grand Emerald Gulf, Volcano Isle and asymmetric offshore island arcs); the Alps' terrain is the middle of
+    /// its west half, and this is all the ground outside that square: the strips of coast and offshore islands to its
+    /// north, south and west, and the rain-shadow east lands.
     ///
-    /// The east lands: the island goes on east past the Alps instead of dropping into the sea, out to a coast about 16 km
-    /// further on. Wooded foothills come down from the Alps to a reservoir behind a dam, its river running north to the sea;
-    /// Red Canyon cuts through sandstone mesas from the desert out to the east coast; the towns and the airfields stand on
-    /// Island's pads. Skyline City (City.cs) stands on its north coast, its river running north through it to the sea; south
-    /// of the city the river winds up a green valley of fields to an oasis lake near the south coast, between desert
-    /// plateaus. On the west bank, on the plateau over the valley, stand three great pyramids in a line (and three little
-    /// ones), on the east bank a step pyramid at the end of an avenue of obelisks and two more pyramids further south;
-    /// obelisks line the river's banks, and out in the dune sea east of the city a lone pair of pyramids and a ring of
-    /// obelisks. The pyramids and the obelisks are part of the ground, like the city's towers: GroundFt is the stone over a
-    /// point, so the turn engine, the ghost path, the rounds, the radar and the AI pilots treat them like rock.
+    /// The east lands flow organically from the Alps: rolling conifer foothills step down into a highland emerald
+    /// reservoir behind a concrete dam whose river winds north to a rocky cove; south of the foothills the coastal ridge
+    /// of Crossroads overlooks the turquoise Grand Emerald Gulf; further east Skyline City rises across a curved maritime
+    /// harbour peninsula with its river running north to the sea. South of the city the river winds up an emerald irrigated
+    /// valley of palm groves and fields to an oasis lake framed by desert plateaus: on the west sandstone bluff overlooking
+    /// both the valley and the Grand Emerald Gulf stand the Great Pyramids and their Queens, on the east bank a step
+    /// pyramid at the head of an obelisk avenue and two further pyramids, and out in the sweeping golden dune sea a lone
+    /// pair of pyramids, an obelisk ring, and the deep 450 m crimson Navajo mesas of Red Canyon slicing out to the east coast.
     ///
-    /// The ground is a pure function (Raw), the same on every machine; it is sampled once into a grid (CellM metres) that
-    /// both the drawing (Fx/EastlandScape) and the lookups read, so what you see is what you hit. The Alps' terrain eases
-    /// into Raw over its last 1.6 km on every side (AlpineLayout), so the two meet at its edges without a step. Pure C#, immutable once
-    /// made, safe to read from any thread. Metres, x east, z north; the flight core's GroundFt takes feet, x east, y north.
+    /// Pure C#, deterministic on every machine. Metres, x east, z north; GroundFt takes feet, x east, y north.
     /// </summary>
     public sealed class Eastland
     {
-        /// <summary>The Alps' east edge, where the east lands begin; the grid runs from GridX0 (west of the Alps, for the
-        /// islets there) to X1 and from Z0 to Z1, with the Alps' own square (AlpsHalf either way from the middle) left to them.</summary>
         public const float X0 = 10000f, X1 = 32000f, Z0 = -14000f, Z1 = 14000f;
         public const float GridX0 = -16000f, AlpsHalf = 10000f;
-        /// <summary>The ground grid's spacing, metres, and its samples east to west and north to south.</summary>
         public const float CellM = 25f;
         public const int NX = (int)((X1 - GridX0) / CellM) + 1, NZ = (int)((Z1 - Z0) / CellM) + 1;
-        /// <summary>The sea floor off the coast (as the Alps': its Base + 20).</summary>
         public const float SeaFloorM = (float)Island.SeaFloorM;
-        /// <summary>The river's and the oasis lake's bed; the water is the sea's level (0), so the sea shows in them.</summary>
         public const float RiverBedM = -8f;
 
         /// <summary>A pyramid, square to the compass: its middle, its half side and its top (m), and the ground it stands on.
@@ -48,7 +39,6 @@ namespace Ooda.Turn.Core
             public float x, z, half, rise, baseM;
             public int steps;
             public float TopM => baseM + rise;
-            /// <summary>The stone's top at a point (m), or NegativeInfinity off it.</summary>
             public double At(double px, double pz)
             {
                 double d = Math.Max(Math.Abs(px - x), Math.Abs(pz - z));
@@ -90,42 +80,47 @@ namespace Ooda.Turn.Core
             public double At(double px, double pz) => Math.Abs(px - x) < hx && Math.Abs(pz - z) < hz ? topM : double.NegativeInfinity;
         }
 
-        // ---------- the plan ----------
+        // ---------- the river & desert biomes ----------
 
-        /// <summary>The river's line: straight north through the city, winding either side of it to the south.</summary>
+        /// <summary>The river's line: straight north through Skyline City's start corridor, then meandering gracefully south
+        /// through the emerald palm valley to the Oasis Lake.</summary>
         public static double RiverX(double z)
         {
             double south = City.CentreZ - City.HalfZ;
             if (z >= south) return City.CentreX;
-            return City.CentreX + 280 * Math.Sin((south - z) / 1100) * Smooth(south, south - 1200, z);
+            double s = south - z;
+            double meander = 320 * Math.Sin(s / 1080) + 115 * Math.Sin(s / 520 + 0.6);
+            return City.CentreX + meander * Smooth(south, south - 1150, z);
         }
 
-        /// <summary>The river's half width: the city's 200 m, narrowing to 110 m up the valley.</summary>
+        /// <summary>The river's half width: the city's 200 m, narrowing to 110 m up the oasis valley.</summary>
         public static double RiverHalf(double z)
         {
             double south = City.CentreZ - City.HalfZ;
             return 110 + 90 * Smooth(south - 1000, south, z);
         }
 
-        /// <summary>The oasis lake the river rises in, near the south coast: its middle and half axes.</summary>
-        public const float LakeZ = -7350f, LakeRx = 650f, LakeRz = 420f;
+        /// <summary>The oasis lake the river rises in, near the south peninsula coast: its middle and half axes.</summary>
+        public const float LakeZ = -6750f, LakeRx = 680f, LakeRz = 440f;
         public static double LakeX => RiverX(LakeZ);
 
-        /// <summary>How much of the desert a point is in, 0 (green: the plain by the Alps, round the city) to 1: south of the
-        /// city and east of it, past a green strip along the Alps.</summary>
+        /// <summary>How much of the desert a point is in, 0 (lush Alpine foothills &amp; coastal meadow) to 1 (sun-baked golden
+        /// Sahara desert &amp; red-rock peninsula): sweeping organically south &amp; east in the rain shadow of the Alps.</summary>
         public static double DesertWeight(double x, double z)
         {
-            double south = Smooth(City.CentreZ - City.HalfZ + 400, City.CentreZ - City.HalfZ - 1200, z);
-            // east of the city too, but only its south half: the north-east corner (the airport's) stays green
-            double east = Smooth(City.CentreX + City.HalfX + 700, City.CentreX + City.HalfX + 1900, x) * Smooth(4200, 1800, z + 900 * (Noise(x / 1900 + 6.6, z / 1900 + 1.4) - 0.5));
-            // the farmland gives way to scrub and the scrub to sand over 3 km, the line wandering
-            return Math.Max(south, east) * Smooth(10700, 13600, x + 1100 * (Noise(x / 2400 + 3.7, z / 2400 + 8.2) - 0.5));
+            double south = Smooth(City.CentreZ - City.HalfZ + 500, City.CentreZ - City.HalfZ - 1100, z);
+            // East of Skyline City too, while the NE headland around City Airport stays lush coastal meadow
+            double east = Smooth(City.CentreX + City.HalfX + 550, City.CentreX + City.HalfX + 1850, x)
+                        * Smooth(4100, 1700, z + 950 * (Noise(x / 1900 + 6.6, z / 1900 + 1.4) - 0.5));
+            // Organic rain-shadow front curving SE past Crossroads and across the Grand Emerald Gulf
+            double front = Smooth(12400, 15200, x + 1250 * (Noise(x / 2300 + 3.7, z / 2300 + 8.2) - 0.5));
+            return Math.Max(south, east) * front;
         }
 
-        /// <summary>How much of the river's green valley a point is in, 0 to 1 (its fields, its flat floor).</summary>
+        /// <summary>How much of the oasis river's lush green valley a point is in, 0 to 1 (its fields, palms &amp; flat floor).</summary>
         public static double ValleyWeight(double x, double z)
         {
-            return (1 - Smooth(950, 1150, Math.Abs(x - RiverX(z)))) * Smooth(LakeZ - LakeRz - 700, LakeZ - LakeRz, z);
+            return (1 - Smooth(900, 1180, Math.Abs(x - RiverX(z)))) * Smooth(LakeZ - LakeRz - 680, LakeZ - LakeRz, z);
         }
 
         public static readonly Pyramid[] Pyramids = MakePyramids();
@@ -136,16 +131,16 @@ namespace Ooda.Turn.Core
             new Block { name = "Dam", x = ReservoirX, z = DamZ, hx = DamHalfLengthM, hz = DamHalfThickM, topM = DamTopM },
         };
 
-        /// <summary>The sea stacks off the west coast (a field of them north of the harbour bay, the tallest 120 m), and the
-        /// lighthouse at the east end of the lagoon's sand spit.</summary>
+        /// <summary>Dramatic Porco Rosso sea stacks off the west coast &amp; Red Canyon mouth, plus the lighthouse at the
+        /// eastern tip of the lagoon sand spit guarding the entrance to the Grand Emerald Gulf.</summary>
         static Rock[] MakeRocks()
         {
-            // x, z, half width, top over the sea
             var plan = new (double x, double z, double half, double top)[]
             {
-                (-12300, 900, 55, 95), (-12850, 250, 40, 70), (-11900, -250, 60, 120), (-12550, -900, 38, 60),
-                (-13150, 1500, 30, 48), (-11650, 1600, 42, 82), (-12200, 2300, 50, 105), (-13400, -300, 26, 40),
-                (-11300, 600, 34, 66),
+                (-12300,   900, 62, 165), (-12850,   250, 46, 122), (-11900,  -250, 68, 195), (-12550,  -900, 44, 108),
+                (-13150,  1500, 36,  86), (-11650,  1600, 48, 140), (-12200,  2300, 58, 178), (-13400,  -300, 32,  74),
+                (-11300,   600, 40, 118),
+                ( 27850, -5650, 52, 145), ( 28150, -5150, 38,  98),
             };
             var list = new List<Rock>();
             foreach (var r in plan)
@@ -154,7 +149,7 @@ namespace Ooda.Turn.Core
                 list.Add(new Rock { x = (float)r.x, z = (float)r.z, half = (float)r.half, baseM = g, rise = (float)(Math.Max(0, g) + r.top) - g });
             }
             var spit = Island.Pads[Island.Spit];
-            list.Add(new Rock { x = (float)spit.bx - 40, z = (float)spit.bz, half = 7, baseM = (float)spit.levelM, rise = 44, lighthouse = true });
+            list.Add(new Rock { x = (float)spit.bx - 40, z = (float)spit.bz, half = 7, baseM = (float)spit.levelM, rise = 46, lighthouse = true });
             return list.ToArray();
         }
 
@@ -162,20 +157,20 @@ namespace Ooda.Turn.Core
         {
             var list = new List<Pyramid>
             {
-                // the three on the west bank's plateau, on a line from north-east to south-west, the greatest first
-                new Pyramid { name = "Great Pyramid", x = 13300, z = -3800, half = 160, rise = 190 },
-                new Pyramid { name = "Second Pyramid", x = 12900, z = -4420, half = 148, rise = 178 },
-                new Pyramid { name = "Third Pyramid", x = 12560, z = -4980, half = 86, rise = 98 },
-                new Pyramid { name = "Queen's Pyramid", x = 12700, z = -5260, half = 30, rise = 34 },
-                new Pyramid { name = "Queen's Pyramid", x = 12790, z = -5260, half = 30, rise = 34 },
-                new Pyramid { name = "Queen's Pyramid", x = 12880, z = -5260, half = 30, rise = 34 },
-                // the east bank: a step pyramid at the head of the obelisk avenue, two more down the river
-                new Pyramid { name = "Step Pyramid", x = 17400, z = -3000, half = 105, rise = 84, steps = 6 },
-                new Pyramid { name = "Red Pyramid", x = 18100, z = -6150, half = 140, rise = 150 },
-                new Pyramid { name = "Bent Pyramid", x = 18450, z = -5300, half = 110, rise = 118 },
-                // out in the dune sea east of the city
-                new Pyramid { name = "Lone Pyramid", x = 23600, z = -1500, half = 180, rise = 210 },
-                new Pyramid { name = "Lone Pyramid's Queen", x = 24350, z = -2450, half = 90, rise = 104 },
+                // West bank sandstone plateau overlooking BOTH the Oasis Valley and the Grand Emerald Gulf
+                new Pyramid { name = "Great Pyramid",        x = 15250, z = -3250, half = 160, rise = 192 },
+                new Pyramid { name = "Second Pyramid",       x = 14920, z = -3900, half = 148, rise = 178 },
+                new Pyramid { name = "Third Pyramid",        x = 14650, z = -4480, half =  86, rise =  98 },
+                new Pyramid { name = "Queen's Pyramid",      x = 14820, z = -4780, half =  30, rise =  34 },
+                new Pyramid { name = "Queen's Pyramid",      x = 14910, z = -4780, half =  30, rise =  34 },
+                new Pyramid { name = "Queen's Pyramid",      x = 15000, z = -4780, half =  30, rise =  34 },
+                // East bank: Step Pyramid at the head of the obelisk avenue, and two grand desert pyramids further south
+                new Pyramid { name = "Step Pyramid",         x = 18550, z = -2750, half = 105, rise =  86, steps = 6 },
+                new Pyramid { name = "Red Pyramid",          x = 19150, z = -5850, half = 140, rise = 152 },
+                new Pyramid { name = "Bent Pyramid",         x = 19450, z = -4980, half = 110, rise = 120 },
+                // Out in the golden Sahara dune sea east of the city
+                new Pyramid { name = "Lone Pyramid",         x = 23950, z = -1100, half = 180, rise = 212 },
+                new Pyramid { name = "Lone Pyramid's Queen", x = 24700, z = -2000, half =  90, rise = 104 },
             };
             for (int k = 0; k < list.Count; k++) { var p = list[k]; p.baseM = (float)Raw0(p.x, p.z); list[k] = p; }
             return list.ToArray();
@@ -186,71 +181,75 @@ namespace Ooda.Turn.Core
             var list = new List<Obelisk>();
             var rng = new Lcg(1922);
             void Add(double x, double z, double rise, bool granite) => list.Add(new Obelisk { x = (float)x, z = (float)z, half = 6f, rise = (float)rise, granite = granite });
-            // the river's banks south of the city, in pairs across the water
-            for (double z = -2000; z >= -6300; z -= 700)
+            // Pairs of granite obelisks lining the palm-fringed Oasis River south of Skyline City
+            for (double z = -1650; z >= -5750; z -= 680)
             {
-                double off = RiverHalf(z) + 70;
+                double off = RiverHalf(z) + 75;
                 double rise = 52 + 12 * rng.Next();
                 Add(RiverX(z) - off, z, rise, true);
                 Add(RiverX(z) + off, z, rise, true);
             }
-            // the avenue from the river's east bank to the step pyramid
-            foreach (double x in new[] { 16300.0, 16650.0, 17000.0 })
+            // Ceremonial avenue from the river's east bank up to the Step Pyramid
+            foreach (double x in new[] { 17450.0, 17800.0, 18150.0 })
             {
-                Add(x, -3000 - 70, 46, false);
-                Add(x, -3000 + 70, 46, false);
+                Add(x, -2750 - 70, 46, false);
+                Add(x, -2750 + 70, 46, false);
             }
-            // the great pyramids' valley temple, where the causeway meets the valley
-            Add(14250, -3700, 58, true);
-            Add(14250, -3900, 58, true);
-            // the ring in the dune sea east of the city, a taller one in its middle
-            const double rx = 22300, rz = 2600, r = 650;
+            // Great Pyramid valley temple pair
+            Add(15820, -3150, 58, true);
+            Add(15820, -3350, 58, true);
+            // Ancient obelisk stone ring in the golden dune sea east of Skyline City
+            const double rx = 22850, rz = 2150, r = 640;
             for (int k = 0; k < 8; k++)
             {
                 double a = k * Math.PI / 4 + 0.2;
                 Add(rx + r * Math.Cos(a), rz + r * Math.Sin(a), 70 + 26 * rng.Next(), k % 2 == 0);
             }
             Add(rx, rz, 128, true);
-            // a pair before the lone pyramid
-            Add(23600 - 60, -1500 + 420, 64, false);
-            Add(23600 + 60, -1500 + 420, 64, false);
+            // Twin guardians before the Lone Pyramid
+            Add(23950 - 60, -1100 + 420, 64, false);
+            Add(23950 + 60, -1100 + 420, 64, false);
             for (int k = 0; k < list.Count; k++) { var o = list[k]; o.baseM = (float)Raw0(o.x, o.z); list[k] = o; }
             return list.ToArray();
         }
 
-        // ---------- the foothills, the reservoir and its river ----------
+        // ---------- the foothills, the highland reservoir and its winding gorge river ----------
 
-        /// <summary>The reservoir in the foothills east of the Alps: its middle, its half axes and its water's height; the dam
-        /// across its north end, and the river that runs from the dam's foot north to the sea.</summary>
-        public const float ReservoirX = 10750f, ReservoirZ = 3700f, ReservoirRx = 380f, ReservoirRz = 850f, ReservoirLevelM = 46f;
-        public const float DamZ = 4580f, DamHalfLengthM = 330f, DamHalfThickM = 30f, DamTopM = 56f;
+        public const float ReservoirX = 11250f, ReservoirZ = 4250f, ReservoirRx = 400f, ReservoirRz = 860f, ReservoirLevelM = 58f;
+        public const float DamZ = 5150f, DamHalfLengthM = 340f, DamHalfThickM = 30f, DamTopM = 70f;
 
-        /// <summary>How much of the wooded foothills a point is in, 0 to 1: by the Alps' edge, north of the farmland, fading
-        /// out toward the city.</summary>
+        /// <summary>Wooded Alpine foothills sweeping organically east from the NE Alps across the highland reservoir
+        /// before sloping smoothly down toward Crossroads and Skyline West Harbour.</summary>
         public static double FoothillWeight(double x, double z)
         {
-            return Smooth(12300, 9900, x) * Smooth(-2200, 600, z + 700 * (Noise(x / 1700 + 9.1, z / 1700 + 2.3) - 0.5));
+            double wx = x + 900 * (Noise(x / 2100 + 4.2, z / 2100 + 8.7) - 0.5);
+            double wz = z + 800 * (Noise(x / 1800 + 9.1, z / 1800 + 2.3) - 0.5);
+            return Smooth(13400, 9600, wx) * Smooth(-1900, 1200, wz);
         }
 
         /// <summary>The reservoir's shore: 1 on it, less in the water.</summary>
         public static double ReservoirR(double x, double z)
         {
             double ex = (x - ReservoirX) / ReservoirRx, ez = (z - ReservoirZ) / ReservoirRz;
-            return Math.Sqrt(ex * ex + ez * ez) * (1 + 0.07 * Math.Sin(3 * Math.Atan2(ez, ex) + 0.4));
+            return Math.Sqrt(ex * ex + ez * ez) * (1 + 0.08 * Math.Sin(3 * Math.Atan2(ez, ex) + 0.4));
         }
 
-        /// <summary>The dam's river: its line north of the dam, and where it starts.</summary>
-        public static double DamRiverX(double z) => ReservoirX + 70 * Math.Sin((z - DamZ) / 620);
-        public const float DamRiverFromZ = DamZ - 12f, DamRiverHalfM = 55f;   // (the valley is cut from under the dam, so no bank of ground stands in front of its face)
+        /// <summary>The dam's gorge river: winds organically N-NW from the dam's foot to the northern coastal fjord.</summary>
+        public static double DamRiverX(double z)
+        {
+            double s = Math.Max(0, z - DamZ);
+            return ReservoirX + 210 * Math.Sin(s / 680) - 240 * Smooth(DamZ + 200, DamZ + 2800, z);
+        }
+        public const float DamRiverFromZ = DamZ - 12f, DamRiverHalfM = 55f;
 
         // ---------- Red Canyon ----------
 
-        /// <summary>Red Canyon's line, from its head in the desert east of the river out to the east coast: a slot through a
-        /// belt of sandstone mesas.</summary>
-        public static double[] CanyonX => canyonX ??= new double[] { 19600, 20500, 21500, 22400, 23700, 25800 };
-        public static double[] CanyonZ => canyonZ ??= new double[] { -1900, -3000, -3250, -4300, -4900, -5300 };
-        static double[] canyonX, canyonZ;   // (made on first use: the pyramids' bases ask for the ground before the fields below are set)
-        public const float CanyonFloorM = 7f, CanyonHalfFloorM = 60f, CanyonWallM = 115f;
+        /// <summary>Red Canyon's sweeping 7 km winding slot gorge through towering crimson Navajo mesas from the desert
+        /// heartland out to the eastern sea-mouth cove.</summary>
+        public static double[] CanyonX => canyonX ??= new double[] { 20500, 21400, 22450, 23450, 24750, 26750 };
+        public static double[] CanyonZ => canyonZ ??= new double[] { -1750, -2850, -3150, -4200, -4850, -5250 };
+        static double[] canyonX, canyonZ;
+        public const float CanyonFloorM = 7f, CanyonHalfFloorM = 74f, CanyonWallM = 138f;
 
         static double CanyonDistance(double x, double z)
         {
@@ -266,23 +265,16 @@ namespace Ooda.Turn.Core
             return Math.Sqrt(best);
         }
 
-        /// <summary>How much of the mesas a point is on, 0 to 1 (a sharp edge: their cliffs).</summary>
+        /// <summary>How much of the Navajo mesas a point is on, 0 to 1 (a sharp cliff rim).</summary>
         public static double MesaWeight(double x, double z)
         {
-            if (x < CanyonX[0] - 2200 || x > 26400 || z > CanyonZ[0] + 2200 || z < CanyonZ[CanyonZ.Length - 1] - 2200) return 0;
-            double d = CanyonDistance(x, z) + 420 * (Noise(x / 520 + 1.3, z / 520 + 7.7) - 0.5);
-            return Smooth(0.3, 0.7, 1 - Smooth(950, 1500, d)) * Calm(x, z);
+            if (x < CanyonX[0] - 2200 || x > 27200 || z > CanyonZ[0] + 2200 || z < CanyonZ[CanyonZ.Length - 1] - 2200) return 0;
+            double d = CanyonDistance(x, z) + 440 * (Noise(x / 520 + 1.3, z / 520 + 7.7) - 0.5);
+            return Smooth(0.3, 0.7, 1 - Smooth(980, 1540, d)) * Calm(x, z);
         }
 
         // ---------- the ground ----------
 
-        /// <summary>
-        /// The ground before the pyramids' pads (metres over the sea): a green rolling plain by the Alps and round the city,
-        /// wooded foothills north of it with the reservoir among them, the city's ground flat under its streets, desert plateaus
-        /// with dunes south and east of it, Red Canyon's mesas and its slot, the river's flat valley and its channel, the oasis
-        /// lake, and the island's coast down to the sea floor (Island), with the islets and the volcano off it. Calm (no
-        /// dunes) round every monument.
-        /// </summary>
         static double Raw0(double x, double z)
         {
             double coast = Island.MainCoastM(x, z);
@@ -301,60 +293,81 @@ namespace Ooda.Turn.Core
         {
             double n1 = Noise(x / 2600 + 13.1, z / 2600 + 7.7), n2 = Noise(x / 700 + 3.3, z / 700 + 91.2);
             double dw = DesertWeight(x, z);
-            double green = 10 + 30 * n1 * n1 + 8 * n2;
-            // the foothills: rounded wooded ridges, lower toward the city
+            double green = 12 + 34 * n1 * n1 + 9 * n2;
+
+            // Rolling conifer Alpine foothills continuing organically east of the Alps (no flat seam at x = 10,000!)
             double fw = FoothillWeight(x, z);
             if (fw > 0)
             {
-                double r = 1 - Math.Abs(2 * Noise(x / 1500 + 21.7, z / 1500 + 5.9) - 1);
-                green += fw * (26 + 235 * Math.Pow(r, 1.4) + 30 * n2);
+                double r = 1 - Math.Abs(2 * Noise(x / 1550 + 21.7, z / 1550 + 5.9) - 1);
+                double r2 = 1 - Math.Abs(2 * Noise(x / 760 + 4.3, z / 760 + 17.8) - 1);
+                double crestBoost = Smooth(10800, 12000, x) * Smooth(13200, 11800, x);
+                green += fw * (36 + 245 * Math.Pow(r, 1.35) + 34 * n2 + crestBoost * (150 * Math.Pow(r, 1.2) + 55 * Math.Pow(r2, 1.45)));
             }
-            double plateau = 34 + 30 * n1 + 6 * n2;
+
+            double plateau = 36 + 32 * n1 + 7 * n2;
             double h = green + (plateau - green) * dw;
-            // the mesas: flat-topped, in terraces, their edges cliffs
+
             double mesa = MesaWeight(x, z);
-            // the dunes: transverse ridges across a north-west wind, their crests broken up, none round the monuments
-            h += 42 * Dunes(x, z) * dw * (0.55 + 0.6 * n1) * Calm(x, z) * (1 - mesa);
+            double calm = Calm(x, z);
+            // Sweeping golden transverse mega-dunes across the rain-shadow desert peninsula
+            h += 58 * Dunes(x, z) * dw * (0.55 + 0.6 * n1) * calm * (1 - mesa);
+
+            // Dramatic wind-carved sandstone desert escarpments & buttes framing the desert away from monuments, roads & city
+            double eastEscarp = Smooth(13500, 15000, x) * Smooth(25400, 24000, x) * Smooth(0.45, 0.80, dw) * calm * (1 - mesa);
+            if (eastEscarp > 0.01)
+            {
+                double ridge = 1 - Math.Abs(2 * Noise(x / 1850 + 5.4, z / 1850 + 14.2) - 1);
+                double butte = Smooth(0.62, 0.88, ridge) * (0.65 + 0.35 * n2);
+                double roadClear = Smooth(1200, -500, z) * Smooth(-6400, -5500, z);
+                h += 175 * butte * eastEscarp * roadClear;
+            }
+
+            // Red Canyon: towering 350-485 m multi-tiered Navajo sandstone mesas sliced by a deep winding slot canyon
             if (mesa > 0)
             {
-                double top = 150 + 70 * Noise(x / 900 + 4.4, z / 900 + 2.2);
-                top = 38 * Math.Floor(top / 38) + 6 * n2;
+                double causewayClear = 1 - Smooth(25400, 26500, x) * Smooth(-3200, -1900, z);
+                double spire = 1 - Math.Abs(2 * Noise(x / 520 + 8.1, z / 520 + 3.4) - 1);
+                double rawTop = (345 + 135 * Noise(x / 850 + 4.4, z / 850 + 2.2) + 48 * Math.Pow(spire, 1.6)) * (0.35 + 0.65 * causewayClear);
+                double stepT = (rawTop % 55.0) / 55.0;
+                double top = 55.0 * Math.Floor(rawTop / 55.0) + 16.0 * Smooth(0.28, 0.74, stepT) + 8.0 * n2;
                 h += (top - h) * mesa;
-                double d = CanyonDistance(x, z) + 26 * (Noise(x / 140 + 6.1, z / 140 + 3.9) - 0.5);
+                double d = CanyonDistance(x, z) + 30 * (Noise(x / 140 + 6.1, z / 140 + 3.9) - 0.5);
                 if (d < CanyonHalfFloorM + CanyonWallM) h = Math.Min(h, CanyonFloorM + (h - CanyonFloorM) * Smooth(CanyonHalfFloorM, CanyonHalfFloorM + CanyonWallM, d));
             }
             else if (x > CanyonX[CanyonX.Length - 2])
             {
-                // the canyon's mouth, past the mesas: a wadi down to the shore
                 double d = CanyonDistance(x, z);
-                if (d < 400) h = Math.Min(h, CanyonFloorM + (h - CanyonFloorM) * Smooth(CanyonHalfFloorM, 400, d));
+                if (d < 420) h = Math.Min(h, CanyonFloorM + (h - CanyonFloorM) * Smooth(CanyonHalfFloorM, 420, d));
             }
 
-            // the river's valley: a flat floor of fields, the plateaus stepping down to it
+            // Oasis River emerald valley floor
             double v = ValleyWeight(x, z);
             h += (7 + 2 * n2 - h) * v;
 
-            // the city: flat under its streets, easing out over 600 m
-            double dcx = Math.Max(0, Math.Abs(x - City.CentreX) - City.HalfX), dcz = Math.Max(0, Math.Abs(z - City.CentreZ) - City.HalfZ);
-            double cw = 1 - Smooth(0, 600, Math.Sqrt(dcx * dcx + dcz * dcz));
-            h += (City.StreetM - 0.4 - h) * cw;
+            // Skyline City: curved organic harbour-peninsula levelling (eases softly over 650 m into green park hills & bays!)
+            double cb = City.BoundaryM(x, z);
+            if (cb < 650.0)
+            {
+                double cw = 1.0 - Smooth(0.0, 650.0, cb);
+                h += (City.StreetM - 0.4 - h) * cw;
+            }
 
-            // the reservoir: high ground round it for the dam to hold against, its bed shelving, a beach up from the water
-            if (Math.Abs(x - ReservoirX) < 2200 && Math.Abs(z - ReservoirZ) < 3200)
+            // Highland Reservoir & concrete dam
+            if (Math.Abs(x - ReservoirX) < 2300 && Math.Abs(z - ReservoirZ) < 3300)
             {
                 double rr = ReservoirR(x, z);
-                h = Math.Max(h, (ReservoirLevelM + 34 + 20 * n2) * (1 - Smooth(1.5, 2.5, rr)));
-                if (rr < 1.7 && z < DamZ + 20) h = Math.Min(h, rr < 1 ? ReservoirLevelM - 22 * (1 - rr * rr) : ReservoirLevelM + (rr - 1) * 150);
+                h = Math.Max(h, (ReservoirLevelM + 38 + 24 * n2) * (1 - Smooth(1.5, 2.6, rr)));
+                if (rr < 1.7 && z < DamZ + 20) h = Math.Min(h, rr < 1 ? ReservoirLevelM - 24 * (1 - rr * rr) : ReservoirLevelM + (rr - 1) * 155);
             }
-            // the dam's river: a gorge under the dam widening to a valley, north to the sea (its water is the sea's)
-            if (z > DamRiverFromZ && Math.Abs(x - ReservoirX) < 2600)
+            if (z > DamRiverFromZ && Math.Abs(x - ReservoirX) < 2800)
             {
                 double d = Math.Abs(x - DamRiverX(z));
-                double slope = 0.3 + (0.12 - 0.3) * Smooth(DamRiverFromZ, DamRiverFromZ + 1900, z);   // (wide at the dam, so its face shows)
+                double slope = 0.30 + (0.12 - 0.30) * Smooth(DamRiverFromZ, DamRiverFromZ + 2000, z);
                 h = Math.Min(h, d < DamRiverHalfM ? RiverBedM : -1.5 + (d - DamRiverHalfM) * slope);
             }
 
-            // the river's channel and the oasis lake: their beds under the sea's level, the banks rising gently from the water
+            // Oasis River channel & Oasis Lake
             if (z > LakeZ)
             {
                 double d = Math.Abs(x - RiverX(z)), half = RiverHalf(z);
@@ -368,20 +381,17 @@ namespace Ooda.Turn.Core
             return h;
         }
 
-        /// <summary>The ground (metres over the sea) with the pyramids' flat pads: what the grid is sampled from, and what
-        /// the Alps ease into along their east edge. Defined everywhere (west of X0 too), but nothing but the Alps' blend reads it there.</summary>
         public static double Raw(double x, double z) => Island.WithPads(x, z, Island.WithRoads(x, z, Bare(x, z), BareGround));
 
         static readonly Func<double, double, double> BareGround = Bare;
 
-        /// <summary>The ground before the island's roads and pads are laid on it.</summary>
         static double Bare(double x, double z)
         {
             double h = Raw0(x, z);
             foreach (var p in Pyramids)
             {
                 double inner = p.half * 1.12;
-                double d = inner + Rounded(x - p.x, z - p.z, inner);   // a square pad with rounded corners: no creases along its diagonals
+                double d = inner + Rounded(x - p.x, z - p.z, inner);
                 if (d > inner + 260) continue;
                 double w = 1 - Smooth(inner, inner + 260, d);
                 h += (p.baseM - h) * w;
@@ -389,7 +399,6 @@ namespace Ooda.Turn.Core
             return h;
         }
 
-        /// <summary>1 out in the open, 0 at a monument: the dunes fade out round each.</summary>
         static double Calm(double x, double z)
         {
             double k = 1;
@@ -406,37 +415,33 @@ namespace Ooda.Turn.Core
             return k;
         }
 
-        // where the monuments stand, before their bases are known (the calm needs only where, not how high)
         struct Spot { public double x, z, half; }
         static Spot[] pyramidSpots, obeliskSpots;
         static Spot[] PyramidSpots => pyramidSpots ??= new[]
         {
-            S(13300, -3800, 160), S(12900, -4420, 148), S(12560, -4980, 86), S(12790, -5260, 120),
-            S(17400, -3000, 105), S(18100, -6150, 140), S(18450, -5300, 110), S(23600, -1500, 180), S(24350, -2450, 90),
+            S(15250, -3250, 160), S(14920, -3900, 148), S(14650, -4480,  86), S(14910, -4780, 120),
+            S(18550, -2750, 105), S(19150, -5850, 140), S(19450, -4980, 110), S(23950, -1100, 180), S(24700, -2000, 90),
         };
         static Spot[] ObeliskSpots => obeliskSpots ??= MakeObeliskSpots();
         static Spot S(double x, double z, double half) => new Spot { x = x, z = z, half = half };
         static Spot[] MakeObeliskSpots()
         {
-            // the river avenue and the step pyramid's, the valley temple, the ring and the lone pyramid's pair, as MakeObelisks lays them
             var l = new List<Spot>();
-            for (double z = -2000; z >= -6300; z -= 700) { double off = RiverHalf(z) + 70; l.Add(S(RiverX(z) - off, z, 6)); l.Add(S(RiverX(z) + off, z, 6)); }
-            foreach (double x in new[] { 16300.0, 16650.0, 17000.0 }) l.Add(S(x, -3000, 6));
-            l.Add(S(14250, -3800, 6));
-            l.Add(S(22300, 2600, 6));
-            for (int k = 0; k < 8; k++) { double a = k * Math.PI / 4 + 0.2; l.Add(S(22300 + 650 * Math.Cos(a), 2600 + 650 * Math.Sin(a), 6)); }
-            l.Add(S(23600, -1080, 6));
+            for (double z = -1650; z >= -5750; z -= 680) { double off = RiverHalf(z) + 75; l.Add(S(RiverX(z) - off, z, 6)); l.Add(S(RiverX(z) + off, z, 6)); }
+            foreach (double x in new[] { 17450.0, 17800.0, 18150.0 }) l.Add(S(x, -2750, 6));
+            l.Add(S(15820, -3250, 6));
+            l.Add(S(22850, 2150, 6));
+            for (int k = 0; k < 8; k++) { double a = k * Math.PI / 4 + 0.2; l.Add(S(22850 + 640 * Math.Cos(a), 2150 + 640 * Math.Sin(a), 6)); }
+            l.Add(S(23950, -680, 6));
             return l.ToArray();
         }
 
-        /// <summary>How far a point (dx, dz from the middle) is outside a square of this half side, round its corners (0 inside).</summary>
         static double Rounded(double dx, double dz, double half)
         {
             double ox = Math.Max(0, Math.Abs(dx) - half), oz = Math.Max(0, Math.Abs(dz) - half);
             return Math.Sqrt(ox * ox + oz * oz);
         }
 
-        /// <summary>Transverse dunes, 0 to 1: a gentle windward slope up to the crest, a steep slip face down the lee.</summary>
         static double Dunes(double x, double z)
         {
             double u = (x * 0.8 + z * 0.6) / 330 + 1.2 * Noise(x / 1800 + 4.4, z / 1800 + 0.7) + 0.4 * Noise(x / 600 + 5.1, z / 600 + 1.3);
@@ -451,7 +456,6 @@ namespace Ooda.Turn.Core
         static Eastland land;
         static readonly object gate = new object();
 
-        /// <summary>The east lands, sampled once (the first call, a fraction of a second) and shared.</summary>
         public static Eastland Land
         {
             get
@@ -462,14 +466,12 @@ namespace Ooda.Turn.Core
             }
         }
 
-        /// <summary>The ground's heights, metres, [row (z) * N + column (x)].</summary>
         public readonly float[] grid;
         public readonly float lowestM, highestM;
 
-        // a hash of the monuments by square cells, for the lookups
         const float MonCellM = 250f;
         const int MonCellsX = (int)((X1 - GridX0) / MonCellM), MonCellsZ = (int)((Z1 - Z0) / MonCellM);
-        readonly int[] monStart, monList;   // index < Pyramids.Length a pyramid, then the obelisks, the rocks and the blocks
+        readonly int[] monStart, monList;
 
         Eastland()
         {
@@ -477,7 +479,6 @@ namespace Ooda.Turn.Core
             Parallel.For(0, NZ, j =>
             {
                 double z = Z0 + j * CellM;
-                // (the Alps' square is theirs: nothing reads the grid inside it but a cell or two along its edges)
                 bool alpsRow = z > -AlpsHalf + 2 * CellM && z < AlpsHalf - 2 * CellM;
                 for (int i = 0; i < NX; i++)
                 {
@@ -515,13 +516,9 @@ namespace Ooda.Turn.Core
         static int ClX(int i) => i < 0 ? 0 : i >= MonCellsX ? MonCellsX - 1 : i;
         static int ClZ(int j) => j < 0 ? 0 : j >= MonCellsZ ? MonCellsZ - 1 : j;
 
-        /// <summary>Whether a point (metres) is over these lands at all: inside the grid and off the Alps' own square.</summary>
         public static bool Over(double x, double z) => x >= GridX0 && x < X1 && z >= Z0 && z < Z1 && !InAlps(x, z);
-
-        /// <summary>Whether a point is over the Alps' terrain's square.</summary>
         public static bool InAlps(double x, double z) => x < X0 && x >= -AlpsHalf && z >= -AlpsHalf && z < AlpsHalf;
 
-        /// <summary>The ground's height from the grid (metres over the sea, the sea floor under the water), without the monuments.</summary>
         public double GroundM(double x, double z)
         {
             double fx = (x - GridX0) / CellM, fz = (z - Z0) / CellM;
@@ -534,10 +531,8 @@ namespace Ooda.Turn.Core
             return a + (b - a) * w;
         }
 
-        /// <summary>The grid's height at a sample (column i east, row j north).</summary>
         public float Sample(int i, int j) => grid[(j < 0 ? 0 : j >= NZ ? NZ - 1 : j) * NX + (i < 0 ? 0 : i >= NX ? NX - 1 : i)];
 
-        /// <summary>The stone of a pyramid or an obelisk over a point (metres), or NegativeInfinity if there is none.</summary>
         public double MonumentM(double x, double z)
         {
             if (!Over(x, z)) return double.NegativeInfinity;
@@ -556,31 +551,24 @@ namespace Ooda.Turn.Core
             return h;
         }
 
-        /// <summary>The top of whatever is at a point (metres over the sea): the ground or the stone on it. Off the east lands, NegativeInfinity
-        /// (the Alps, or the city, decide).</summary>
         public double HeightM(double x, double z)
         {
             if (!Over(x, z)) return double.NegativeInfinity;
             return Math.Max(GroundM(x, z), MonumentM(x, z));
         }
 
-        /// <summary>The same in the flight core's frame (feet, x east, y north), at the sea's surface over the water. Off the east lands, NegativeInfinity.</summary>
         public double GroundFt(double xFt, double yFt)
         {
             double h = HeightM(xFt * Atmosphere.MPerFt, yFt * Atmosphere.MPerFt);
             return double.IsNegativeInfinity(h) ? h : Math.Max(0, h) * Atmosphere.FtPerM;
         }
 
-        /// <summary>Whether a point (feet) is over a pyramid or an obelisk: a crash there hit a monument.</summary>
         public bool OverMonumentFt(double xFt, double yFt)
         {
             double x = xFt * Atmosphere.MPerFt, z = yFt * Atmosphere.MPerFt;
             return MonumentM(x, z) > GroundM(x, z) + 0.5;
         }
 
-        // ---------- helpers ----------
-
-        /// <summary>0 at a, 1 at b (either way round), smooth between.</summary>
         public static double Smooth(double a, double b, double x)
         {
             double t = (x - a) / (b - a);
@@ -588,7 +576,6 @@ namespace Ooda.Turn.Core
             return t * t * (3 - 2 * t);
         }
 
-        /// <summary>Smooth value noise, 0 to 1, the same on every machine.</summary>
         public static double Noise(double x, double y)
         {
             double fx = Math.Floor(x), fy = Math.Floor(y);

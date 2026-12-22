@@ -51,20 +51,20 @@ namespace Ooda.Fx
         enum Pal { RoofLight, RoofDark, Asphalt, Pavement, Park, Plaza, Concrete, Tree, Trunk, Bank, Count }
         static readonly Color[] Palette =
         {
-            new Color(0.70f, 0.71f, 0.74f), new Color(0.52f, 0.54f, 0.58f), new Color(0.31f, 0.33f, 0.38f), new Color(0.72f, 0.71f, 0.68f),
-            new Color(0.42f, 0.64f, 0.31f), new Color(0.82f, 0.78f, 0.68f), new Color(0.76f, 0.75f, 0.72f), new Color(0.25f, 0.47f, 0.23f),
-            new Color(0.42f, 0.30f, 0.20f), new Color(0.58f, 0.56f, 0.52f),
+            new Color(0.74f, 0.75f, 0.78f), new Color(0.55f, 0.58f, 0.64f), new Color(0.35f, 0.37f, 0.42f), new Color(0.78f, 0.76f, 0.71f),
+            new Color(0.34f, 0.68f, 0.32f), new Color(0.88f, 0.83f, 0.71f), new Color(0.82f, 0.80f, 0.76f), new Color(0.22f, 0.54f, 0.25f),
+            new Color(0.45f, 0.31f, 0.20f), new Color(0.68f, 0.65f, 0.59f),
         };
         static Vector2 PalUv(Pal p) { int i = (int)p; return new Vector2((i % PalW + 0.5f) / PalW, (i / PalW + 0.5f) / PalW); }
 
         struct Facade { public Color wall, glass, trim; public bool curtain; public float smooth; }
         static readonly Facade[] Facades =
         {
-            new Facade { wall = new Color(0.82f, 0.88f, 0.90f), glass = new Color(0.26f, 0.52f, 0.64f), trim = new Color(0.66f, 0.74f, 0.78f), curtain = true, smooth = 0.45f },   // teal glass
-            new Facade { wall = new Color(0.80f, 0.82f, 0.88f), glass = new Color(0.24f, 0.34f, 0.58f), trim = new Color(0.62f, 0.66f, 0.76f), curtain = true, smooth = 0.45f },   // blue glass
-            new Facade { wall = new Color(0.94f, 0.87f, 0.72f), glass = new Color(0.30f, 0.40f, 0.52f), trim = new Color(0.98f, 0.95f, 0.86f), curtain = false, smooth = 0.15f },  // cream stone
-            new Facade { wall = new Color(0.80f, 0.46f, 0.36f), glass = new Color(0.27f, 0.32f, 0.42f), trim = new Color(0.93f, 0.84f, 0.74f), curtain = false, smooth = 0.12f },  // terracotta brick
-            new Facade { wall = new Color(0.72f, 0.72f, 0.70f), glass = new Color(0.30f, 0.37f, 0.47f), trim = new Color(0.84f, 0.84f, 0.82f), curtain = false, smooth = 0.15f },  // warm concrete
+            new Facade { wall = new Color(0.56f, 0.72f, 0.78f), glass = new Color(0.16f, 0.44f, 0.60f), trim = new Color(0.76f, 0.84f, 0.88f), curtain = true, smooth = 0.50f },   // deep coastal teal glass
+            new Facade { wall = new Color(0.54f, 0.62f, 0.76f), glass = new Color(0.16f, 0.30f, 0.58f), trim = new Color(0.72f, 0.78f, 0.88f), curtain = true, smooth = 0.50f },   // steel cobalt sky glass
+            new Facade { wall = new Color(0.92f, 0.82f, 0.63f), glass = new Color(0.22f, 0.36f, 0.52f), trim = new Color(0.97f, 0.93f, 0.82f), curtain = false, smooth = 0.15f },  // warm sunlit cream limestone
+            new Facade { wall = new Color(0.82f, 0.42f, 0.30f), glass = new Color(0.22f, 0.32f, 0.44f), trim = new Color(0.93f, 0.84f, 0.72f), curtain = false, smooth = 0.12f },  // vibrant terracotta brick
+            new Facade { wall = new Color(0.68f, 0.66f, 0.62f), glass = new Color(0.24f, 0.34f, 0.48f), trim = new Color(0.84f, 0.82f, 0.78f), curtain = false, smooth = 0.15f },  // warm travertine stone
         };
         static int FlatSub => Facades.Length;
 
@@ -274,49 +274,45 @@ namespace Ooda.Fx
             for (int k = 0; k < near.Length; k++) { near[k] = new Part(subs); far[k] = new Part(subs); }
             int Chunk(float x, float z) => Mathf.Clamp(Mathf.FloorToInt((z - minZ) / ChunkM), 0, nz - 1) * nx + Mathf.Clamp(Mathf.FloorToInt((x - minX) / ChunkM), 0, nx - 1);
 
-            // the ground: the island's top in the streets' asphalt, cut by the river, with walls down to the sea at its edges
-            // and along the banks; each square gets its own piece of it, near and far
+            // Organic curved harbour-peninsula ground deck & stepped waterfront seawalls (100 m tiles matching City.InPeninsula,
+            // so the city follows its curved bayfront & green parklands with zero giant rectangular slab sticking into the sea!)
+            const float Tile = 100f;
+            int gx = Mathf.RoundToInt(2 * City.HalfX / Tile), gz = Mathf.RoundToInt(2 * City.HalfZ / Tile);
+            var cellOn = new bool[gx * gz];
             float riverW = City.CentreX - City.RiverHalfM, riverE = City.CentreX + City.RiverHalfM;
-            for (int j = 0; j < nz; j++)
-                for (int i = 0; i < nx; i++)
+            for (int j = 0; j < gz; j++)
+                for (int i = 0; i < gx; i++)
                 {
-                    float x0 = minX + i * ChunkM, x1 = Mathf.Min(minX + 2 * City.HalfX, x0 + ChunkM), z0 = minZ + j * ChunkM, z1 = Mathf.Min(minZ + 2 * City.HalfZ, z0 + ChunkM);
-                    foreach (var (a, b) in new[] { (x0, Mathf.Min(x1, riverW)), (Mathf.Max(x0, riverE), x1) })
-                    {
-                        if (b - a < 0.5f) continue;
-                        var u = PalUv(Pal.Asphalt);
-                        foreach (var p in new[] { near[j * nx + i], far[j * nx + i] })
-                            p.Quad(FlatSub, new Vector3(a, City.StreetM, z0), new Vector3(a, City.StreetM, z1), new Vector3(b, City.StreetM, z1), new Vector3(b, City.StreetM, z0), Vector3.up, u, u, u, u);
-                    }
+                    float cx = minX + (i + 0.5f) * Tile, cz = minZ + (j + 0.5f) * Tile;
+                    cellOn[j * gx + i] = City.InPeninsula(cx, cz) && Mathf.Abs(cx - City.CentreX) >= City.RiverHalfM;
                 }
-            // the island's edges and the river's banks, down below the sea
-            var bank = PalUv(Pal.Bank);
+            bool On(int i, int j) => i >= 0 && j >= 0 && i < gx && j < gz && cellOn[j * gx + i];
+            var uAsphalt = PalUv(Pal.Asphalt);
+            var uBank = PalUv(Pal.Bank);
             void Skirt(Vector3 a, Vector3 b, Vector3 normal)
             {
-                var p = far[Chunk((a.x + b.x) / 2, (a.z + b.z) / 2)];
-                var q = near[Chunk((a.x + b.x) / 2, (a.z + b.z) / 2)];
-                foreach (var part in new[] { p, q })
-                    part.Quad(FlatSub, new Vector3(a.x, -3, a.z), new Vector3(a.x, City.StreetM, a.z), new Vector3(b.x, City.StreetM, b.z), new Vector3(b.x, -3, b.z), normal, bank, bank, bank, bank);
+                int c = Chunk((a.x + b.x) / 2, (a.z + b.z) / 2);
+                foreach (var part in new[] { near[c], far[c] })
+                    part.Quad(FlatSub, new Vector3(a.x, -3, a.z), new Vector3(a.x, City.StreetM, a.z), new Vector3(b.x, City.StreetM, b.z), new Vector3(b.x, -3, b.z), normal, uBank, uBank, uBank, uBank);
             }
-            float maxX = minX + 2 * City.HalfX, maxZ = minZ + 2 * City.HalfZ;
-            for (float z = minZ; z < maxZ - 1; z += ChunkM)
-            {
-                float z1 = Mathf.Min(maxZ, z + ChunkM);
-                Skirt(new Vector3(minX, 0, z1), new Vector3(minX, 0, z), Vector3.left);
-                Skirt(new Vector3(maxX, 0, z), new Vector3(maxX, 0, z1), Vector3.right);
-                Skirt(new Vector3(riverW, 0, z), new Vector3(riverW, 0, z1), Vector3.right);
-                Skirt(new Vector3(riverE, 0, z1), new Vector3(riverE, 0, z), Vector3.left);
-            }
-            for (float x = minX; x < maxX - 1; x += ChunkM)
-            {
-                float x1 = Mathf.Min(maxX, x + ChunkM);
-                foreach (var (a, b) in new[] { (x, Mathf.Min(x1, riverW)), (Mathf.Max(x, riverE), x1) })
+            for (int j = 0; j < gz; j++)
+                for (int i = 0; i < gx; i++)
                 {
-                    if (b - a < 0.5f) continue;
-                    Skirt(new Vector3(a, 0, minZ), new Vector3(b, 0, minZ), Vector3.back);
-                    Skirt(new Vector3(b, 0, maxZ), new Vector3(a, 0, maxZ), Vector3.forward);
+                    if (!cellOn[j * gx + i]) continue;
+                    float x0 = minX + i * Tile, x1 = x0 + Tile, z0 = minZ + j * Tile, z1 = z0 + Tile;
+                    // Clip flush to the river banks (200 m either side of CentreX)
+                    if (x0 < riverW && x1 > riverW) x1 = riverW;
+                    if (x0 < riverE && x1 > riverE) x0 = riverE;
+                    if (x1 - x0 < 0.5f) continue;
+                    int c = Chunk((x0 + x1) / 2, (z0 + z1) / 2);
+                    foreach (var p in new[] { near[c], far[c] })
+                        p.Quad(FlatSub, new Vector3(x0, City.StreetM, z0), new Vector3(x0, City.StreetM, z1), new Vector3(x1, City.StreetM, z1), new Vector3(x1, City.StreetM, z0), Vector3.up, uAsphalt, uAsphalt, uAsphalt, uAsphalt);
+                    // Seawall & river-bank skirts wherever a city deck tile borders water or curved park shoreline
+                    if (!On(i - 1, j)) Skirt(new Vector3(x0, 0, z1), new Vector3(x0, 0, z0), Vector3.left);
+                    if (!On(i + 1, j)) Skirt(new Vector3(x1, 0, z0), new Vector3(x1, 0, z1), Vector3.right);
+                    if (!On(i, j - 1)) Skirt(new Vector3(x0, 0, z0), new Vector3(x1, 0, z0), Vector3.back);
+                    if (!On(i, j + 1)) Skirt(new Vector3(x1, 0, z1), new Vector3(x0, 0, z1), Vector3.forward);
                 }
-            }
 
             // the blocks' pavements and the parks (near only), with trees in the parks
             var rng = new Lcg(4111);

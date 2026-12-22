@@ -246,24 +246,26 @@ namespace Ooda.Turn.Core
                             float hole = Noise(seed + 5, x, z, 2600f) * 0.75f + Noise(seed + 6, x, z, 900f) * 0.25f;
                             if (hole < 0.34f + 0.2f * Smooth(RadiusM * 0.75f, RadiusM, d)) continue;
                             float swell = Noise(seed + 7, x, z, 1800f);   // the deck rolls: higher puffs where it swells
-                            float r = Rng(s, 3, 250f, 360f) * (0.8f + 0.35f * swell);
-                            float y = DeckBaseM + r * 0.45f + swell * 160f + Rng(s, 4, 0f, 60f);
-                            Add(x, y, z, r, Cumulus, Rng(s, 5, 1.15f, 1.5f), DeckBaseM);
+                            float r = Rng(s, 3, 270f, 385f) * (0.82f + 0.35f * swell);
+                            float y = DeckBaseM + r * 0.44f + swell * 155f + Rng(s, 4, 0f, 55f);
+                            Add(x, y, z, r, Cumulus, Rng(s, 5, 1.24f, 1.62f), DeckBaseM);
                         }
                     End();
                 }
 
-            // ---- the towers: cumulus standing up out of the deck all round, clear of the start corridor
-            var tw = new List<(float x, float z, float w, float top, bool storm)>();
+            // ---- the towers: varied cumulus cathedrals, spires, mesas, and true anvil thunderheads clear of the start corridor
+            var tw = new List<(float x, float z, float w, float top, bool storm, int style)>();
             for (int tries = 0; tries < 2500 && tw.Count < 58; tries++)
             {
                 int s = seed * 29 + tries * 7;
                 float a = Rng(s, 1, 0f, (float)(2 * Math.PI)), d = RadiusM * 0.92f * (float)Math.Sqrt(R01(s, 2));
                 float x = CentreX + (float)Math.Cos(a) * d, z = CentreZ + (float)Math.Sin(a) * d;
-                float w = Rng(s, 3, 450f, 1000f);
-                bool storm = tw.Count % 12 == 5 && d > 4500f;   // a few thunderheads, out from the middle
-                if (storm) w *= 1.3f;
-                if (OutsideCorridor(x, z) < w * 1.6f + 250f) continue;
+                int style = tw.Count % 3;   // 0: broad cathedral, 1: tall congestus spire, 2: wide stepped mesa
+                float w = style == 2 ? Rng(s, 3, 620f, 1080f) : style == 0 ? Rng(s, 3, 560f, 980f) : Rng(s, 3, 440f, 780f);
+                bool storm = tw.Count % 12 == 5 && d > 4500f;   // iconic cumulonimbus anvil thunderheads out around the arena
+                if (storm) w = Rng(s, 3, 760f, 1040f);
+                float reachCorridor = storm ? w * 4.3f + 350f : style == 2 ? w * 2.2f + 300f : w * 1.85f + 280f;
+                if (OutsideCorridor(x, z) < reachCorridor) continue;
                 bool crowded = false;
                 foreach (var t in tw)
                 {
@@ -271,123 +273,195 @@ namespace Ooda.Turn.Core
                     if (ex * ex + ez * ez < (t.w + w + 450f) * (t.w + w + 450f)) { crowded = true; break; }
                 }
                 if (crowded) continue;
-                float top = storm ? Rng(s, 4, 6200f, 7200f) : Rng(s, 4, 2500f, 5200f);
-                tw.Add((x, z, w, top, storm));
+                float top = storm ? Rng(s, 4, 6100f, 6900f)
+                          : style == 2 ? Rng(s, 4, 2100f, 3000f)
+                          : style == 0 ? Rng(s, 4, 3400f, 5200f)
+                          : Rng(s, 4, 2900f, 4700f);
+                tw.Add((x, z, w, top, storm, style));
             }
             int towerCount = 0, stormCount = 0;
             foreach (var t in tw)
             {
                 int s = seed * 41 + towerCount * 997;
                 byte kind = t.storm ? Storm : Cumulus;
-                float baseY = DeckTopM - 200f, H = t.top - baseY;
-                Begin(t.x, baseY + H * 0.4f, t.z, baseY, t.top, kind);
-                int levels = Math.Max(3, (int)Math.Ceiling(H / (t.w * 0.75f)));
-                for (int j = 0; j < levels; j++)
-                {
-                    float f = j / (levels - 1f), ring = t.w * (1.05f - 0.3f * f);
-                    int per = j == 0 ? 9 : 7;
-                    for (int k = 0; k < per; k++)
-                    {
-                        int q = s + j * 97 + k * 13;
-                        float a = (k + Rng(q, 3, -0.35f, 0.35f)) / per * (float)(2 * Math.PI), rr = ring * Rng(q, 4, 0.25f, 0.8f);
-                        float r = t.w * Rng(q, 5, 0.5f, 0.72f) * (j == 0 ? 0.9f : 1f);
-                        float lean = f * f * t.w * 0.5f;   // (leaning a little downwind as it climbs)
-                        Add(t.x + (float)Math.Cos(a) * rr + wx * lean, baseY + r * 0.45f + f * (H - r * 1.1f), t.z + (float)Math.Sin(a) * rr + wz * lean, r, kind, 1f, baseY);
-                    }
-                }
-                // a cauliflower head: a few big puffs heaped on top
-                for (int k = 0; k < 6; k++)
-                {
-                    int q = s + 5000 + k * 17;
-                    float a = Rng(q, 3, 0f, (float)(2 * Math.PI)), rr = t.w * 0.45f * (float)Math.Sqrt(R01(q, 4));
-                    float r = t.w * Rng(q, 5, 0.42f, 0.6f);
-                    Add(t.x + (float)Math.Cos(a) * rr + wx * t.w * 0.5f, t.top - r * Rng(q, 6, 0.5f, 1.0f), t.z + (float)Math.Sin(a) * rr + wz * t.w * 0.5f, r, kind, 1f, baseY);
-                }
-                // wisps inside: small puffs through the body, so flying through one has cloud streaming past in the white
-                for (int k = 0; k < 14; k++)
-                {
-                    int q = s + 7000 + k * 19;
-                    // (kept well inside the body, so none pokes out of its side as a little ball)
-                    float a = Rng(q, 3, 0f, (float)(2 * Math.PI)), rr = t.w * 0.4f * (float)Math.Sqrt(R01(q, 4));
-                    Add(t.x + (float)Math.Cos(a) * rr, baseY + Rng(q, 6, 0.15f, 0.8f) * H, t.z + (float)Math.Sin(a) * rr, t.w * Rng(q, 5, 0.14f, 0.24f), kind, 1f, baseY);
-                }
+                float baseY = DeckTopM - 220f, H = t.top - baseY;
+                Begin(t.x, baseY + H * 0.42f, t.z, baseY, t.top, kind);
+                float px = -wz, pz = wx;   // crosswind horizontal unit vector
+
                 if (t.storm)
                 {
-                    // the anvil: a wide flat shelf of stretched puffs at the top, cut flat underneath, swept downwind
+                    // True cumulonimbus incus (anvil thunderhead): broad dark rain-shelf base, massive boiling updraft trunk
+                    // flaring like a chalice into a thick unified flat-topped sunlit anvil canopy + subtle overshooting dome.
                     float T = t.w;
-                    for (int k = 0; k < 26; k++)
+                    float anvilFloor = t.top - T * 1.15f;
+                    int levels = Math.Max(6, (int)Math.Ceiling((anvilFloor - baseY + T * 0.6f) / (T * 0.65f)));
+                    for (int j = 0; j < levels; j++)
+                    {
+                        float f = j / (levels - 1f);
+                        // Broad wall-cloud base (1.40T), sculpted waist (0.88T), broad flaring throat into anvil (1.78T).
+                        float flare = Smooth(0.52f, 1.0f, f) * 0.90f;
+                        float baseSkirt = (1f - Smooth(0f, 0.28f, f)) * 0.52f;
+                        float ring = T * (0.88f + baseSkirt + flare);
+                        int per = (j == 0 || j >= levels - 2) ? 9 : 7;
+                        float lean = f * f * T * 0.72f;
+                        float y = baseY + T * 0.35f + f * (anvilFloor - baseY + T * 0.42f);
+                        for (int k = 0; k < per; k++)
+                        {
+                            int q = s + j * 97 + k * 13;
+                            float a = (k + Rng(q, 3, -0.25f, 0.25f)) / per * (float)(2 * Math.PI);
+                            float rr = ring * Rng(q, 4, 0.22f, 0.84f);
+                            float r = T * Rng(q, 5, 0.58f, 0.80f) * (j == 0 ? 1.06f : 1f);
+                            Add(t.x + (float)Math.Cos(a) * rr + wx * lean, y, t.z + (float)Math.Sin(a) * rr + wz * lean, r, Storm, j == 0 ? 1.25f : 1.08f, baseY);
+                        }
+                    }
+                    // Solid core spine filling the center of the updraft column so there are zero see-through gaps.
+                    for (int j = 0; j < 5; j++)
+                    {
+                        float f = (j + 0.5f) / 5f;
+                        float lean = f * f * T * 0.72f;
+                        Add(t.x + wx * lean, baseY + T * 0.5f + f * (anvilFloor - baseY), t.z + wz * lean, T * 0.82f, Storm, 1.12f, baseY);
+                    }
+                    // Thick unified flat-topped wind-sheared anvil canopy (incus): overlaps solidly into one continuous snow-white
+                    // tropopause ceiling sweeping from -1.25T upwind to +3.90T downwind, tapering cleanly at its outer tip.
+                    float cx = t.x + wx * T * 0.72f, cz = t.z + wz * T * 0.72f;
+                    const int AnvilRings = 44;
+                    for (int k = 0; k < AnvilRings; k++)
                     {
                         int q = s + 9000 + k * 19;
-                        float a = Rng(q, 3, 0f, (float)(2 * Math.PI)), rr = (float)Math.Sqrt(R01(q, 4)) * T * 2.4f;
-                        float r = T * Rng(q, 5, 0.38f, 0.55f);
-                        Add(t.x + (float)Math.Cos(a) * rr + wx * T * 1.3f, t.top - T * Rng(q, 6, 0.1f, 0.35f), t.z + (float)Math.Sin(a) * rr + wz * T * 1.3f, r, Storm, Rng(q, 7, 1.5f, 2.1f), t.top - T * 0.6f);
+                        float frac = (k + 0.5f) / AnvilRings;
+                        float u = -1.25f + 5.15f * (float)Math.Pow(frac, 0.85) + Rng(q, 1, -0.15f, 0.15f);
+                        float widthT = u < 0.35f ? 0.68f + 0.32f * Smooth(-1.25f, 0.35f, u)
+                                                 : 1.0f - 0.58f * Smooth(0.35f, 3.90f, u);
+                        float v = Rng(q, 2, -1f, 1f) * widthT * T * 2.08f;
+                        float thin = Smooth(0.65f, 3.70f, u);
+                        float r = T * Rng(q, 5, 0.56f, 0.74f) * (1f - 0.52f * thin);
+                        // Tightly aligned flat tropopause ceiling right at t.top so the top reads as a clean anvil roof.
+                        float y = t.top - r * Rng(q, 6, 0.56f, 0.72f) - (1f - thin) * T * 0.08f;
+                        float cutY = t.top - T * (1.08f - 0.74f * thin);
+                        float stretch = Rng(q, 7, 1.55f, 2.20f) * (1f + 0.18f * thin);
+                        Add(cx + wx * (u * T) + px * v, y, cz + wz * (u * T) + pz * v, r, Storm, stretch, cutY);
                     }
-                    // rain under it, down through the deck to the sea
+                    // Subtle compact overshooting dome bulging gently over the updraft center (never a separate tall blob on top).
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int q = s + 5000 + k * 17;
+                        float a = Rng(q, 3, 0f, (float)(2 * Math.PI)), rr = T * 0.36f * (float)Math.Sqrt(R01(q, 4));
+                        float r = T * Rng(q, 5, 0.34f, 0.44f);
+                        Add(cx + (float)Math.Cos(a) * rr, t.top - r * Rng(q, 6, 0.48f, 0.65f), cz + (float)Math.Sin(a) * rr, r, Storm, 1.18f, anvilFloor);
+                    }
+                    // Rain curtains falling out of the broad dark storm base to the sea.
                     for (int k = 0; k < 3; k++)
                     {
                         int q = s + 11000 + k * 23;
                         float a = (k + Rng(q, 3, -0.3f, 0.3f)) / 3f * (float)(2 * Math.PI), rr = Rng(q, 4, 0.2f, 0.6f) * T;
-                        float h = DeckBaseM + 20f, w = T * Rng(q, 5, 0.5f, 0.8f);
+                        float h = DeckBaseM + 20f, w = T * Rng(q, 5, 0.55f, 0.85f);
                         Add(t.x + (float)Math.Cos(a) * rr, h * 0.5f, t.z + (float)Math.Sin(a) * rr, h * 0.5f, Rain, w / (h * 0.5f), float.MinValue);
                     }
                     stormCount++;
+                }
+                else
+                {
+                    // Varied cumulus silhouettes: broad cathedrals (0), towering spires (1), or wide stepped mesa banks (2).
+                    int levels = Math.Max(3, (int)Math.Ceiling(H / (t.w * (t.style == 2 ? 0.62f : 0.72f))));
+                    for (int j = 0; j < levels; j++)
+                    {
+                        float f = j / (levels - 1f);
+                        float ring = t.style == 2 ? t.w * (1.25f - 0.18f * f)
+                                   : t.style == 0 ? t.w * (1.22f - 0.44f * f)
+                                   : t.w * (0.98f - 0.32f * f);
+                        int per = j == 0 ? 9 : (t.style == 2 ? 8 : 7);
+                        for (int k = 0; k < per; k++)
+                        {
+                            int q = s + j * 97 + k * 13;
+                            float a = (k + Rng(q, 3, -0.32f, 0.32f)) / per * (float)(2 * Math.PI), rr = ring * Rng(q, 4, 0.20f, 0.78f);
+                            float r = t.w * Rng(q, 5, 0.54f, 0.78f) * (j == 0 ? 0.95f : 1f);
+                            float stretch = t.style == 2 ? Rng(q, 7, 1.18f, 1.48f) : (j == 0 ? 1.18f : 1.04f);
+                            float lean = f * f * t.w * (t.style == 1 ? 0.65f : 0.35f);
+                            Add(t.x + (float)Math.Cos(a) * rr + wx * lean, baseY + r * 0.45f + f * (H - r * 1.05f), t.z + (float)Math.Sin(a) * rr + wz * lean, r, kind, stretch, baseY);
+                        }
+                    }
+                    // Crown turrets heaped tightly on top (broad arched top for mesas, towering heads for cathedrals).
+                    int crownCount = t.style == 0 ? 8 : 6;
+                    for (int k = 0; k < crownCount; k++)
+                    {
+                        int q = s + 5000 + k * 17;
+                        float a = Rng(q, 3, 0f, (float)(2 * Math.PI)), rr = t.w * (t.style == 2 ? 0.65f : 0.42f) * (float)Math.Sqrt(R01(q, 4));
+                        float r = t.w * Rng(q, 5, 0.45f, 0.66f);
+                        float lean = t.w * (t.style == 1 ? 0.65f : 0.35f);
+                        Add(t.x + (float)Math.Cos(a) * rr + wx * lean, t.top - r * Rng(q, 6, 0.48f, 0.95f), t.z + (float)Math.Sin(a) * rr + wz * lean, r, kind, t.style == 2 ? 1.28f : 1.04f, baseY);
+                    }
+                    // Wisps inside: small puffs through the body, so flying through one has cloud streaming past in the white.
+                    for (int k = 0; k < 12; k++)
+                    {
+                        int q = s + 7000 + k * 19;
+                        float a = Rng(q, 3, 0f, (float)(2 * Math.PI)), rr = t.w * 0.38f * (float)Math.Sqrt(R01(q, 4));
+                        Add(t.x + (float)Math.Cos(a) * rr, baseY + Rng(q, 6, 0.15f, 0.8f) * H, t.z + (float)Math.Sin(a) * rr, t.w * Rng(q, 5, 0.16f, 0.26f), kind, 1f, baseY);
+                    }
                 }
                 End();
                 towerCount++;
             }
 
-            // ---- loose heaps of cumulus at the fight's heights, between the towers (never in the start corridor)
+            // ---- stratified fair-weather cumulus humilis (lower flat condensation level) & higher altocumulus banks
             int heapCount = 0;
             for (int tries = 0; tries < 5000 && heapCount < 240; tries++)
             {
                 int s = seed * 53 + tries * 11;
                 float a = Rng(s, 1, 0f, (float)(2 * Math.PI)), d = (RadiusM - 400f) * (float)Math.Sqrt(R01(s, 2));
                 float x = CentreX + (float)Math.Cos(a) * d, z = CentreZ + (float)Math.Sin(a) * d;
-                float S = Rng(s, 3, 200f, 620f), baseY = Rng(s, 4, 1450f, 3700f);
-                if (OutsideCorridor(x, z) < S * 1.6f + 200f) continue;
+                // Two natural atmospheric cloud layers instead of uniform vertical scatter:
+                // 65% fair-weather cumulus humilis sitting near a calm condensation shelf (~1550-2100m),
+                // 35% higher puffy altocumulus / cumulus mediocris drifting at ~2850-3800m.
+                bool highLayer = R01(s, 9) > 0.65f;
+                float S = highLayer ? Rng(s, 3, 220f, 480f) : Rng(s, 3, 280f, 640f);
+                float baseY = highLayer ? Rng(s, 4, 2850f, 3850f) : Rng(s, 4, 1520f, 2080f);
+                float heapReach = S * (highLayer ? 2.4f : 2.0f) + 250f;
+                if (OutsideCorridor(x, z) < heapReach) continue;
                 bool inTower = false;
                 foreach (var t in tw)
                 {
                     float ex = t.x - x, ez = t.z - z;
-                    if (baseY < t.top && ex * ex + ez * ez < (t.w * 1.2f + S * 1.4f) * (t.w * 1.2f + S * 1.4f)) { inTower = true; break; }
+                    if (baseY < t.top && ex * ex + ez * ez < (t.w * 1.25f + S * 1.4f) * (t.w * 1.25f + S * 1.4f)) { inTower = true; break; }
                 }
                 if (inTower) continue;
-                Begin(x, baseY + S * 0.5f, z, baseY, baseY + S * 1.5f, Cumulus);
-                int rim = 3 + (int)(R01(s, 5) * 2.99f);
+                float topH = highLayer ? S * 0.95f : S * 1.35f;
+                float puffStretch = highLayer ? Rng(s, 10, 1.35f, 1.75f) : Rng(s, 10, 1.15f, 1.45f);
+                Begin(x, baseY + topH * 0.45f, z, baseY, baseY + topH, Cumulus);
+                int rim = 4 + (int)(R01(s, 5) * 2.99f);
                 for (int k = 0; k < rim; k++)
                 {
                     int q = s + k * 13;
-                    float aa = (k + Rng(q, 3, -0.3f, 0.3f)) / rim * (float)(2 * Math.PI), rr = S * Rng(q, 4, 0.6f, 0.85f);
-                    float r = S * Rng(q, 5, 0.45f, 0.65f);
-                    Add(x + (float)Math.Cos(aa) * rr, baseY + r * 0.4f, z + (float)Math.Sin(aa) * rr, r, Cumulus, 1f, baseY);
+                    float aa = (k + Rng(q, 3, -0.25f, 0.25f)) / rim * (float)(2 * Math.PI), rr = S * Rng(q, 4, 0.48f, 0.74f);
+                    float r = S * Rng(q, 5, 0.50f, 0.70f);
+                    Add(x + (float)Math.Cos(aa) * rr, baseY + r * 0.38f, z + (float)Math.Sin(aa) * rr, r, Cumulus, puffStretch, baseY);
                 }
-                int heap = 4 + (int)(R01(s, 6) * 5.99f);
+                int heap = 4 + (int)(R01(s, 6) * 4.99f);
                 for (int k = 0; k < heap; k++)
                 {
                     int q = s + 5000 + k * 17;
-                    float aa = Rng(q, 3, 0f, (float)(2 * Math.PI)), rr = (float)Math.Sqrt(R01(q, 4)) * 0.6f, mid = 1f - rr * rr / 0.36f * 0.8f;
-                    float r = S * (0.5f + 0.5f * mid) * Rng(q, 5, 0.85f, 1.15f);
-                    Add(x + (float)Math.Cos(aa) * rr * S, baseY + r * 0.35f + mid * S * Rng(q, 6, 0.3f, 0.9f), z + (float)Math.Sin(aa) * rr * S, r, Cumulus, 1f, baseY);
+                    float aa = Rng(q, 3, 0f, (float)(2 * Math.PI)), rr = (float)Math.Sqrt(R01(q, 4)) * 0.52f, mid = 1f - rr * rr / 0.27f * 0.7f;
+                    float r = S * (0.55f + 0.48f * mid) * Rng(q, 5, 0.85f, 1.12f);
+                    Add(x + (float)Math.Cos(aa) * rr * S, baseY + r * 0.34f + mid * topH * Rng(q, 6, 0.20f, 0.65f), z + (float)Math.Sin(aa) * rr * S, r, Cumulus, puffStretch * 0.92f, baseY);
                 }
                 End();
                 heapCount++;
             }
 
-            // ---- cirrus: thin streaks high above, along the wind
+            // ---- cirrus: sweeping long high-altitude ice-crystal wind streaks (6900-7900m)
             for (int st = 0; st < 26; st++)
             {
                 int s = seed * 67 + st * 101;
                 float a = Rng(s, 1, 0f, (float)(2 * Math.PI)), d = RadiusM * (float)Math.Sqrt(R01(s, 2));
-                float x = CentreX + (float)Math.Cos(a) * d, z = CentreZ + (float)Math.Sin(a) * d, y = Rng(s, 3, 6800f, 7800f);
-                float len = Rng(s, 4, 1800f, 4200f);
+                float x = CentreX + (float)Math.Cos(a) * d, z = CentreZ + (float)Math.Sin(a) * d, y = Rng(s, 3, 6900f, 7850f);
+                float len = Rng(s, 4, 3400f, 6200f);
                 int m = 7 + (int)(R01(s, 5) * 3.99f);
                 Begin(x, y, z, y - 400f, y + 200f, Cirrus);
                 for (int k = 0; k < m; k++)
                 {
                     int q = s + k * 7;
                     float u = k / (m - 1f) * 2f - 1f;
-                    float r = Rng(q, 5, 140f, 240f) * (1.1f - 0.6f * Math.Abs(u));
-                    Add(x + wx * u * len * 0.5f, y + Rng(q, 6, -40f, 40f), z + wz * u * len * 0.5f, r, Cirrus, Rng(q, 7, 2.6f, 3.6f), y - r * 10f);
+                    float r = Rng(q, 5, 190f, 320f) * (1.15f - 0.55f * Math.Abs(u));
+                    Add(x + wx * u * len * 0.5f, y + Rng(q, 6, -35f, 35f), z + wz * u * len * 0.5f, r, Cirrus, Rng(q, 7, 3.4f, 4.8f), y - r * 10f);
                 }
                 End();
             }

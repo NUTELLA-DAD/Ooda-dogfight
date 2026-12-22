@@ -308,6 +308,60 @@ namespace Ooda.Flight.Core
         };
 
         /// <summary>
+        /// The B-25J Mitchell twin-engine medium bomber (~33,500 lb combat weight, 610 sq ft wing, two Wright R-2600s
+        /// at 1,700 hp each, ~235 kt top low-down, nimbler roll and turn than the B-17). Estimates fitted from public figures.
+        /// </summary>
+        public static AircraftNumbers B25J() => new AircraftNumbers
+        {
+            weightLb = 33500,
+            rocketG = 0, brakeG = 0,
+            name = "B-25J Mitchell",
+            maxG = 3.8, minG = -1.2, stallKias = 86, negStallKias = 118, vneKias = 275,
+            rollPerKtasDps = 0.24, maxRollRateDps = 48, rollFullRateSec = 0.65,
+            gOnsetGps = 2.2, gOnsetAccelGps2 = 6,
+            rudderSideG = 0.14,
+            thrustK = 54.0, thrustV0Kt = 42, thrustDensityExp = 0.9, thrustFlatSigma = 0.56,
+            maxStaticThrustPerWeight = 0.30, wepFactor = 1.04, dragA = 1.98e-6, dragB = 620.0,
+            alphaStallDeg = 16,
+        };
+
+        /// <summary>
+        /// The Avro Lancaster Mk I heavy bomber (~60,000 lb combat weight, 1,297 sq ft wing, four Merlin XXs at 1,280 hp
+        /// each, slightly higher cruise and gentle heavy-bomber handling). Estimates fitted from public figures.
+        /// </summary>
+        public static AircraftNumbers Lancaster() => new AircraftNumbers
+        {
+            weightLb = 60000,
+            rocketG = 0, brakeG = 0,
+            name = "Avro Lancaster",
+            maxG = 2.8, minG = -1, stallKias = 85, negStallKias = 118, vneKias = 240,
+            rollPerKtasDps = 0.14, maxRollRateDps = 28, rollFullRateSec = 0.85,
+            gOnsetGps = 1.4, gOnsetAccelGps2 = 3.8,
+            rudderSideG = 0.1,
+            thrustK = 48.2, thrustV0Kt = 40, thrustDensityExp = 0.9, thrustFlatSigma = 0.48,
+            maxStaticThrustPerWeight = 0.25, wepFactor = 1.0, dragA = 2.18e-6, dragB = 640.0,
+            alphaStallDeg = 16,
+        };
+
+        /// <summary>
+        /// The Heinkel He 111 H-16 twin-engine medium bomber (~26,500 lb combat weight, 943 sq ft wing, two Jumo 211Fs
+        /// at 1,340 hp each, ~215 kt top speed, wide gentle wing). Estimates fitted from public figures.
+        /// </summary>
+        public static AircraftNumbers He111() => new AircraftNumbers
+        {
+            weightLb = 26500,
+            rocketG = 0, brakeG = 0,
+            name = "Heinkel He 111",
+            maxG = 3.4, minG = -1, stallKias = 78, negStallKias = 110, vneKias = 250,
+            rollPerKtasDps = 0.20, maxRollRateDps = 40, rollFullRateSec = 0.72,
+            gOnsetGps = 1.9, gOnsetAccelGps2 = 5.2,
+            rudderSideG = 0.12,
+            thrustK = 46.5, thrustV0Kt = 38, thrustDensityExp = 0.9, thrustFlatSigma = 0.56,
+            maxStaticThrustPerWeight = 0.26, wepFactor = 1.02, dragA = 2.08e-6, dragB = 560.0,
+            alphaStallDeg = 16,
+        };
+
+        /// <summary>
         /// The F-4E Phantom II for the jet test (not in the WW2 missions), clean, light, about 41,000 lb. Seeded from public
         /// figures (530 sq ft wing, aspect ratio 2.8, Cd0 about 0.021, two J79s at about 11,900 lbf dry and 17,800 lbf in
         /// afterburner, +7.3 G, clean stall about 150 kt, about Mach 1.1 at sea level and Mach 2.2 high up), then made a

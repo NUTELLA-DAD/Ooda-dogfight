@@ -35,7 +35,7 @@ namespace Ooda.Fx
         /// <summary>Finds the x coordinate where the Harbour Bay shore meets sea level at a given z.</summary>
         static bool FindHarbourShoreX(float z, out float shoreX)
         {
-            for (float x = -8050f; x >= -9400f; x -= 12f)
+            for (float x = -7750f; x >= -9400f; x -= 12f)
             {
                 if (GroundY(x, z) <= 1.2f) { shoreX = x; return true; }
             }
@@ -156,17 +156,17 @@ namespace Ooda.Fx
                 AddStylizedTree(p, new Vector3(tx, gy, tz), sc, t % 4 == 0, t + 500);
             }
 
-            // 2. Eight jagged Porco Rosso sea stack clusters off Volcano Isle & Harbour Bay headlands (outside start corridors)
+            // 2. Eight towering offshore sea stack spires off Volcano Isle & Harbour Bay headlands (outside start corridors)
             (float x, float z, float r, float h)[] stacks =
             {
-                ((float)Island.VolcanoX - 1850f, (float)Island.VolcanoZ - 1450f, 56f, 82f),
-                ((float)Island.VolcanoX - 1650f, (float)Island.VolcanoZ - 1620f, 32f, 52f),
-                ((float)Island.VolcanoX + 1950f, (float)Island.VolcanoZ - 1150f, 50f, 74f),
-                ((float)Island.VolcanoX + 2150f, (float)Island.VolcanoZ + 900f,  46f, 66f),
-                ((float)Island.VolcanoX - 2100f, (float)Island.VolcanoZ + 1100f, 62f, 88f),
-                (-9950f, -1520f, 44f, 68f),
-                (-9820f, -3820f, 52f, 76f),
-                (-10120f, -3960f, 30f, 46f),
+                ((float)Island.VolcanoX - 1850f, (float)Island.VolcanoZ - 1450f, 64f, 148f),
+                ((float)Island.VolcanoX - 1650f, (float)Island.VolcanoZ - 1620f, 38f, 92f),
+                ((float)Island.VolcanoX + 1950f, (float)Island.VolcanoZ - 1150f, 58f, 132f),
+                ((float)Island.VolcanoX + 2150f, (float)Island.VolcanoZ + 900f,  52f, 118f),
+                ((float)Island.VolcanoX - 2100f, (float)Island.VolcanoZ + 1100f, 70f, 155f),
+                (-9950f, -1520f, 48f, 112f),
+                (-9820f, -3820f, 58f, 128f),
+                (-10120f, -3960f, 34f, 78f),
             };
             for (int s = 0; s < stacks.Length; s++)
             {

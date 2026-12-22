@@ -10,7 +10,7 @@ namespace Ooda.UI
     public static class SettingsPanel
     {
         /// <summary>The rows' height in all, for whoever lays the panel out.</summary>
-        public const float Height = 3 * RowH;
+        public const float Height = 5 * RowH;
         const float RowH = 40;
 
         const string SkillKey = "Enemy.Skill";
@@ -67,6 +67,12 @@ namespace Ooda.UI
             y += RowH;
             GUI.Label(new Rect(x, y + 6, lw, 24), "Display", label);
             if (GUI.Button(new Rect(x + lw, y, w - lw, 32), DisplayName(), button)) NextDisplay();
+            y += RowH;
+            GUI.Label(new Rect(x, y + 6, lw, 24), "Time of day", label);
+            if (GUI.Button(new Rect(x + lw, y, w - lw, 32), $"{Ooda.Fx.SkyTime.CurrentName}  (F8)", button)) Ooda.Fx.SkyTime.StepNext();
+            y += RowH;
+            GUI.Label(new Rect(x, y + 6, lw, 24), "Weather", label);
+            if (GUI.Button(new Rect(x + lw, y, w - lw, 32), $"{Ooda.Fx.WeatherSystem.CurrentName}  (F7)", button)) Ooda.Fx.WeatherSystem.StepNext();
             y += RowH;
             GUI.Label(new Rect(x, y + 6, lw, 24), "Enemy pilots", label);
             bool was = GUI.enabled;

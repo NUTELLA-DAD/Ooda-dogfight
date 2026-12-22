@@ -59,21 +59,23 @@ namespace Ooda.EditorTools
         }
 
         /// <summary>Which field a point of the farmland is in: 0 meadow, 1 ripe wheat, 2 pasture, 3 ripe wheat with its rows
-        /// across, 4 young green grain; edge is how far it is from the
-        /// field's nearest side, m. The fields are a grid of about 300 by 200 m turned 17 degrees, each its own colour.</summary>
+        /// across, 4 young green grain; edge is how far it is from the field's nearest side, m. The fields follow gently
+        /// curving contour bands rather than a rigid checkerboard.</summary>
         static int FieldPatch(float x, float z, out float edge)
         {
-            const float A = 17f * Mathf.Deg2Rad, W = 300f, D = 200f;
+            const float A = 17f * Mathf.Deg2Rad, W = 380f, D = 250f;
             float u = x * Mathf.Cos(A) - z * Mathf.Sin(A), v = x * Mathf.Sin(A) + z * Mathf.Cos(A);
-            // the rows wobble a little, so it isn't a perfect grid
-            v += 40f * Mathf.Sin(u / 900f);
-            int cu = Mathf.FloorToInt(u / W), cv = Mathf.FloorToInt(v / D);
-            float fu = u - cu * W, fv = v - cv * D;
+            // Smooth multi-scale organic warp so field hedgerows curve naturally along coastal hills & river bends
+            float wu = u + 190f * (Mathf.PerlinNoise(x * 0.00048f + 3.1f, z * 0.00048f + 8.7f) - 0.5f);
+            float wv = v + 180f * (Mathf.PerlinNoise(x * 0.00052f + 14.3f, z * 0.00052f + 2.4f) - 0.5f) + 65f * Mathf.Sin(u / 1050f);
+            int cu = Mathf.FloorToInt(wu / W), cv = Mathf.FloorToInt(wv / D);
+            float fu = wu - cu * W, fv = wv - cv * D;
             edge = Mathf.Min(Mathf.Min(fu, W - fu), Mathf.Min(fv, D - fv));
             uint k = (uint)(cu * 73856093) ^ (uint)(cv * 19349663);
             k ^= k >> 13; k *= 0x5bd1e995; k ^= k >> 15;
             float r = (k % 1000) / 1000f;
-            return r < 0.2f ? 0 : r < 0.4f ? 1 : r < 0.55f ? 3 : r < 0.75f ? 4 : 2;
+            // More lush green meadow & young clover mixed with warm golden wheat patches (natural pastoral balance)
+            return r < 0.30f ? 0 : r < 0.48f ? 1 : r < 0.60f ? 3 : r < 0.80f ? 4 : 2;
         }
 
         /// <summary>Whether the river's water shows at point k: not inside a lake (its water is there already), not at the sea, and

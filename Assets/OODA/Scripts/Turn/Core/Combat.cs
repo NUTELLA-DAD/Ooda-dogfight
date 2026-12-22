@@ -24,6 +24,10 @@ namespace Ooda.Turn.Core
         public double toughness = 12;
         /// <summary>Bombs carried (see Bombing and Strike): sticks of them, and bombs in each stick. None on a fighter.</summary>
         public int bombSticks, bombsPerStick;
+        /// <summary>Defensive turrets aimed manually by the pilot (Bomber Defense mode): fires only along TurnPlan.gunnerAim up to turretRangeFt (really short range).</summary>
+        public bool manualTurret;
+        /// <summary>Maximum effective slant range of manual bomber gunners, ft (really short: 1,100 ft / ~335 m so fighters must close in).</summary>
+        public double turretRangeFt;
         public int missiles = 2;             // heat-seekers carried (a game liberty: no WW2 fighter had them)
         public int flares = 6;               // flares to decoy a heat-seeker with (the same liberty)
         /// <summary>
@@ -212,6 +216,40 @@ namespace Ooda.Turn.Core
             heatIdle = 1.5, heatFull = 3,   // four radials
             bombSticks = 1, bombsPerStick = 12,   // twelve 500 lb bombs, let go as one stick
         };
+
+        /// <summary>Maximum range (feet) of player-aimed defensive bomber turrets in Bomber Defense: really short (~335 m) so fighters must close in.</summary>
+        public const double ShortGunnerRangeFt = 1100;
+
+        /// <summary>
+        /// Player-flown defensive bomber for Dogfight Bomber Defense: tough multi-engine airframe with really short-range
+        /// (1,100 ft) manually aimed twin-gun turrets (no auto-aim; rounds spend out past 1,100 ft).
+        /// </summary>
+        public static CombatNumbers BomberDefense(BomberKind kind)
+        {
+            bool heavy = kind == BomberKind.B17 || kind == BomberKind.Lancaster;
+            return new CombatNumbers
+            {
+                guns = kind == BomberKind.Lancaster ? "Manual .303 turrets (1,100 ft)"
+                     : kind == BomberKind.He111 ? "Manual MG 131 turrets (1,100 ft)"
+                     : "Manual .50 turrets (1,100 ft)",
+                manualTurret = true,
+                turretRangeFt = ShortGunnerRangeFt,
+                muzzleFps = 2850,
+                packetSec = 0.05,
+                spreadMil = 5.0,
+                hitRadiusFt = 18,
+                sizeFt = heavy ? 22 : 16,
+                damage = heavy ? 0.72 : 0.64,
+                ammoSec = 45,
+                lifeSec = ShortGunnerRangeFt / 2850.0,   // ~0.386 s -> rounds vanish past 1,100 ft relative range
+                dragPerSec = 0.25,
+                toughness = heavy ? 38 : 28,
+                missiles = 0,
+                flares = 0,
+                heatIdle = heavy ? 1.5 : 1.0,
+                heatFull = heavy ? 3.0 : 2.0,
+            };
+        }
     }
 
     /// <summary>A small deterministic random number generator that can be copied with its state.</summary>
@@ -491,6 +529,8 @@ namespace Ooda.Turn.Core
         public double time;
         public Vec3d pos, vel, up;
         public double alphaDeg, g, throttle;
+        /// <summary>Independent engine throttles (0..1, left to right) for multi-engine propeller RPM playback.</summary>
+        public double eng1, eng2, eng3, eng4;
         public bool firing, stalled, departed, down;
         public bool rocket, brake;   // the rocket burning, the speed brake out
         public bool wep;             // war emergency power in (a jet's afterburner lit)

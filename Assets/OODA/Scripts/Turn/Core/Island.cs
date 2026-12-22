@@ -3,40 +3,23 @@ using System;
 namespace Ooda.Turn.Core
 {
     /// <summary>
-    /// The island's outline: one landmass with a natural coast, and a ring of islets round it. The Alps' terrain (Editor/
-    /// AlpineLayout) and the lands round it (Eastland) both ask here where the sea is, so their coasts are the same line.
+    /// The island's outline: a cohesive tectonic crescent archipelago sculpted from sweeping alpine cordilleras, deep
+    /// fjords, the Grand Emerald Gulf, the Skyline Harbour peninsula, the sun-baked eastern desert &amp; Red Canyon cape,
+    /// and asymmetric offshore island arcs (Volcano Isle's volcanic chain, western sea stacks, SW airfield atoll,
+    /// southern sand spit, and the sweeping eastern barrier island). Both the Alps' terrain (Editor/AlpineLayout) and
+    /// the procedural eastlands &amp; islands (Eastland) query MainCoastM and OffshoreM so every coast meets seamlessly.
     ///
-    /// The main island is a rounded oblong about 35 km east to west and 19 km north to south (a superellipse, its radius
-    /// swelling and shrinking a few per cent round it, the line wandering a few hundred metres), with bays cut into it: a
-    /// harbour bay in the west, the main river's estuary and a lagoon in the south, and an inlet under the peaks in the
-    /// north-west. Round it, a kilometre or three off the coast, a broken ring of low islets and sandbanks; and further out
-    /// Volcano Isle in the north-west, an island with an airstrip in the south-west, a long island off the east coast
-    /// joined to the mainland by a causeway, and the sand spit that closes the lagoon.
-    ///
-    /// Pads are the flat places things are built on (the towns, the airfields, the causeway): both grounds level
-    /// themselves to them last of all, so what stands on one knows its height wherever it is. Pure C#, the same on
-    /// every machine. Metres, x east, z north; heights over the sea.
+    /// Pads are flat terraced platforms for towns, airfields, the causeway and the lagoon sand spit; both terrains level
+    /// to them last of all so every structure sits cleanly on its ground. Pure C#, deterministic on every machine.
+    /// Metres, x east, z north; heights over sea level.
     /// </summary>
     public static class Island
     {
         // ---------- the main island ----------
 
         public const double CentreX = 8000, CentreZ = 0, RadiusX = 17600, RadiusZ = 9500;
-        /// <summary>2 is an ellipse; higher is squarer in the shoulders.</summary>
-        public const double Squareness = 2.7;
-        /// <summary>The sea floor off the coast (as the Alps': its Base + 20).</summary>
+        /// <summary>The sea floor off the coast (matches AlpineWorld.Base + 20).</summary>
         public const double SeaFloorM = -60;
-
-        /// <summary>How far out a point is as a share of the main island's radius that way (1 on its smooth outline,
-        /// before the bays and the wander).</summary>
-        public static double Rho(double x, double z)
-        {
-            double dx = Math.Abs(x - CentreX) / RadiusX, dz = Math.Abs(z - CentreZ) / RadiusZ;
-            double r = Math.Pow(Math.Pow(dx, Squareness) + Math.Pow(dz, Squareness), 1 / Squareness);
-            double a = Math.Atan2((z - CentreZ) / RadiusZ, (x - CentreX) / RadiusX);
-            double swell = 1 + 0.030 * Math.Sin(3 * a + 2.1) + 0.020 * Math.Sin(5 * a + 0.3) + 0.012 * Math.Sin(8 * a + 1.7);
-            return r / swell;
-        }
 
         struct Oval
         {
@@ -53,86 +36,130 @@ namespace Ooda.Turn.Core
                 double u = (dx * cos + dz * sin) / rx, v = (-dx * sin + dz * cos) / rz;
                 return Math.Sqrt(u * u + v * v);
             }
+            /// <summary>Approximate signed distance in metres (negative inside, 0 on edge, positive outside).</summary>
+            public double SignedM(double px, double pz)
+            {
+                double dx = px - x, dz = pz - z;
+                double u = (dx * cos + dz * sin) / rx, v = (-dx * sin + dz * cos) / rz;
+                double r = Math.Sqrt(u * u + v * v);
+                if (r < 1e-6) return -Math.Min(rx, rz);
+                double len = Math.Sqrt(dx * dx + dz * dz);
+                return (r - 1.0) * (len / r);
+            }
             public double Reach => Math.Max(rx, rz);
         }
 
-        // the bays (rotDeg turns the long axis anticlockwise from east)
-        static readonly Oval[] Bays =
+        static double SMin(double a, double b, double k)
         {
-            new Oval(-9300, -2600, 1300, 1000, 0),      // the harbour bay, west
-            new Oval(100, -9350, 520, 950, 0),          // the main river's estuary
-            new Oval(9600, -8950, 2900, 950, 4),        // the lagoon, south
-            new Oval(-8250, 5500, 1700, 270, -12),      // the inlet under the peaks, north-west
+            double h = Math.Max(k - Math.Abs(a - b), 0.0) / k;
+            return Math.Min(a, b) - h * h * k * 0.25;
+        }
+
+        static double SMax(double a, double b, double k) => -SMin(-a, -b, k);
+
+        // The six overlapping geological provinces that form the island's dramatic curved silhouette:
+        // alpine backbone curving SW->NE, southern pastoral headland, central foothill isthmus, Skyline harbour peninsula,
+        // and the rain-shadow desert/oasis/Red Canyon peninsula curving SE across the Grand Emerald Gulf.
+        static readonly Oval[] Provinces =
+        {
+            new Oval(-3200,  1400, 6200, 7600, -14),   // 0. Western Alpine Cordillera (High Pass, Chalet Lake, Harbour headlands)
+            new Oval( 4600,  4600, 7400, 4700,  10),   // 1. North-East Alpine Massif & wooded foothills (Peak Maze, Castle, Reservoir)
+            new Oval(  600, -5600, 7300, 3300,   4),   // 2. Southern Pastoral Peninsula (Farmland, Factory Town, river plain)
+            new Oval(11800,   750, 4400, 3400, -12),   // 3. Central Foothill Isthmus (Crossroads ridge north of the Grand Emerald Gulf)
+            new Oval(17300,  3300, 6750, 5150, -10),   // 4. Skyline Harbour & NE Headland (Skyline City peninsula & City Airport)
+            new Oval(21200, -3500, 6200, 4900, -20),   // 5. Eastern Desert & Red Canyon Peninsula (dunes, Red Canyon, Causeway cape)
+            new Oval(16500, -4500, 3200, 4100,   8),   // 6. Pyramid & Oasis Bluff (framing the east shore of the Grand Emerald Gulf)
         };
 
-        /// <summary>How far past the main island's waterline a point is, metres (negative inland): the outline, its wander
-        /// and its bays. Low ground meets the sea about where this is 0; a mountain's foot a few hundred metres further out.</summary>
+        // Deep bays, fjords and coves carved into the mainland silhouette (rotDeg anticlockwise from east)
+        static readonly Oval[] Bays =
+        {
+            new Oval(-9250, -2600, 1450,  940,  -2),   // Harbour Fjord, west (spanned by the crimson Harbour Bridge)
+            new Oval(    0, -9200,  560, 1080,   4),   // Main Alpine River Estuary, south
+            new Oval( 7450, -8250, 2100,  940,   8),   // Sheltered Emerald Lagoon, behind the curved sand spit & lighthouse
+            new Oval(-8250,  5450, 1800,  340, -12),   // NW Glacier Fjord, slicing beneath High Pass toward Volcano Isle
+            new Oval(11650, -7350, 3050, 4000,  16),   // Grand Emerald Gulf: sweeping turquoise bay dividing Alps & Pyramid Peninsula
+            new Oval(12400,  8400, 1800, 2000, -12),   // Skyline West Harbour Cove (between Dam River fjord and the city seawall)
+            new Oval(20500,  8800, 1950, 1550,  18),   // Skyline East Bay (between the city headland and City Airport)
+            new Oval(27200, -5350, 1250,  520, -22),   // Red Canyon Sea-Mouth Cove, east coast
+        };
+
+        /// <summary>Normalized distance-from-center proxy kept for legacy diagnostics; 1 roughly follows the outer archipelago envelope.</summary>
+        public static double Rho(double x, double z)
+        {
+            double dx = (x - CentreX) / RadiusX, dz = (z - CentreZ) / RadiusZ;
+            return Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>
+        /// Signed distance in metres past the main island's waterline (negative inland, 0 on shore, positive at sea):
+        /// smooth union of the island's geological provinces, sculpted by multi-octave coastline noise and incised by
+        /// fjords, coves and the Grand Emerald Gulf. Low ground meets the sea near 0; mountain flanks a little past it.
+        /// </summary>
         public static double MainCoastM(double x, double z)
         {
-            double rho = Rho(x, z);
-            double d = Math.Sqrt((x - CentreX) * (x - CentreX) + (z - CentreZ) * (z - CentreZ));
-            double f = rho < 1e-6 ? -RadiusZ : (rho - 1) * d / rho;
-            if (f > 4000) return f;
-            if (f > -4000)
+            double f = Provinces[0].SignedM(x, z);
+            for (int k = 1; k < Provinces.Length; k++)
+                f = SMin(f, Provinces[k].SignedM(x, z), 1900.0);
+
+            if (f > 4600) return f;
+
+            if (f > -4600)
             {
-                f -= 520 * (Eastland.Noise(x / 2300 + 2.2, z / 2300 + 6.1) - 0.5) + 180 * (Eastland.Noise(x / 700 + 7.9, z / 700 + 3.3) - 0.5);
-                foreach (var b in Bays)
+                // Keep the Harbour Bridge's rocky headland abutments (-8950, -2600 +- 510) crisp & predictable
+                double bdx = x - (-8950.0), bdz = z - (-2600.0);
+                double bridgeCalm = Eastland.Smooth(450.0, 1300.0, Math.Sqrt(bdx * bdx + bdz * bdz));
+                // Keep Skyline City's waterfront bay curves clean where seawalls meet the sea
+                double cdx = x - City.CentreX, cdz = z - City.CentreZ;
+                double cityCalm = Eastland.Smooth(3200.0, 4800.0, Math.Sqrt(cdx * cdx + cdz * cdz));
+                double wanderScale = bridgeCalm * (0.45 + 0.55 * cityCalm);
+
+                // Three-octave natural rocky coastline fractalization (broad headlands + coves + jagged crags)
+                double wx = x + 650.0 * (Eastland.Noise(x / 3600.0 + 4.1, z / 3600.0 + 9.2) - 0.5);
+                double wz = z + 650.0 * (Eastland.Noise(x / 3600.0 + 13.7, z / 3600.0 + 2.8) - 0.5);
+                double coastWarp = 620.0 * (Eastland.Noise(wx / 2500.0 + 2.2, wz / 2500.0 + 6.1) - 0.5)
+                                 + 250.0 * (Eastland.Noise(wx /  920.0 + 7.9, wz /  920.0 + 3.3) - 0.5)
+                                 +  85.0 * (Eastland.Noise( x /  340.0 + 1.4,  z /  340.0 + 8.6) - 0.5);
+                f -= coastWarp * wanderScale;
+
+                for (int k = 0; k < Bays.Length; k++)
                 {
-                    if (Math.Abs(x - b.x) > b.Reach * 2.2 || Math.Abs(z - b.z) > b.Reach * 2.2) continue;
-                    f = Math.Max(f, (1 - b.R(x, z)) * Math.Max(1000, Math.Min(b.rx, b.rz)));
+                    var b = Bays[k];
+                    if (Math.Abs(x - b.x) > b.Reach * 2.1 || Math.Abs(z - b.z) > b.Reach * 2.1) continue;
+                    // Smooth bay bite: positive inside the bay, blending cleanly into flanking headlands
+                    double bite = -b.SignedM(x, z);
+                    // Add gentle cove irregularity along big bays (Gulf, Skyline bays) while keeping Harbour Bridge tight
+                    if (k >= 4) bite += 260.0 * (Eastland.Noise(x / 1200.0 + k * 3.7, z / 1200.0 + k * 1.9) - 0.5);
+                    double blend = k == 0 || k == 3 ? 280.0 : 750.0;
+                    f = SMax(f, bite, blend);
                 }
             }
             return f;
         }
 
         /// <summary>How much of the way down to the sea floor the main island's ground is at a point, 0 inland to 1 out at sea:
-        /// the land eases down over the last 600 m and the bed drops away over the next 800.</summary>
-        public static double MainSea(double coastM) => Eastland.Smooth(-600, 800, coastM);
+        /// the land eases down over the last 550 m and shelves into the turquoise shallows &amp; deep sea over the next 750 m.</summary>
+        public static double MainSea(double coastM) => Eastland.Smooth(-550, 750, coastM);
 
-        // ---------- the ring of islets ----------
+        // ---------- the named offshore islands & natural archipelago arcs ----------
 
-        /// <summary>Where the ring lies, as a share of the island's radius, and its half width.</summary>
-        public const double RingAt = 1.19, RingHalf = 0.075;
+        public const double VolcanoX = -12600, VolcanoZ = 7500, VolcanoRadiusM = 2000, VolcanoTopM = 840, CraterRadiusM = 230;
 
-        static double Fbm(double x, double z)
-        {
-            return (Eastland.Noise(x, z) + 0.5 * Eastland.Noise(x * 2.03 + 11.3, z * 2.03 + 4.7) + 0.25 * Eastland.Noise(x * 4.1 + 3.9, z * 4.1 + 17.1)) / 1.75;
-        }
-
-        /// <summary>The ring's islets and sandbanks: their ground at a point (metres over the sea, the sea floor between them).
-        /// Low and green with sand round them, a few taller and rocky; none where a named island or a bay's mouth is.</summary>
-        public static double IsletM(double x, double z, double rho)
-        {
-            double band = 1 - Math.Abs(rho - RingAt) / RingHalf;
-            if (band <= 0) return SeaFloorM;
-            // (and none at all toward the ring's edges, so an islet ends in its own shore there, not cut along the edge)
-            double v = Fbm(x / 1150 + 31.4, z / 1150 + 15.9) + 0.14 * band - 0.14 - 0.5 * (1 - Eastland.Smooth(0, 0.35, band));
-            double past = (0.585 - v) * 3600;                    // metres past the islet's waterline, about
-            if (past > 420) return SeaFloorM;
-            double tall = Eastland.Smooth(0.62, 0.78, Eastland.Noise(x / 3100 + 50.5, z / 3100 + 7.7));
-            double top = (4 + 22 * Eastland.Noise(x / 420 + 8.8, z / 420 + 2.2)) * (1 + 3.2 * tall);
-            double h = 2.2 + top * Eastland.Smooth(0, 520, -past);
-            // a sandbank where it only just fails to break the surface
-            return h + (SeaFloorM - h) * Eastland.Smooth(-110, 420, past);
-        }
-
-        // ---------- the named islands ----------
-
-        public const double VolcanoX = -12700, VolcanoZ = 7700, VolcanoRadiusM = 1900, VolcanoTopM = 560, CraterRadiusM = 210;
-
-        /// <summary>Volcano Isle: a cone with gullied flanks and a crater at its top, the lava 70 m down inside the rim.</summary>
+        /// <summary>Volcano Isle: a towering 840 m stratovolcano cone with deeply eroded radial basalt ribs and a jagged smoking caldera, the lava 95 m down inside the rim.</summary>
         public static double VolcanoM(double x, double z)
         {
             double dx = x - VolcanoX, dz = z - VolcanoZ, r = Math.Sqrt(dx * dx + dz * dz);
-            if (r > VolcanoRadiusM + 700) return SeaFloorM;
+            if (r > VolcanoRadiusM + 750) return SeaFloorM;
             double a = Math.Atan2(dz, dx);
-            double edge = VolcanoRadiusM * (1 + 0.10 * Math.Sin(3 * a + 0.6) + 0.06 * Math.Sin(7 * a + 2.0));
-            double u = Math.Max(0, 1 - r / edge);                // 0 at the shore, 1 at the middle
-            double gully = 0.5 + 0.5 * Math.Sin(11 * a + 6 * Eastland.Noise(x / 600 + 1.1, z / 600 + 9.9));
-            double h = 4 + VolcanoTopM * 1.38 * Math.Pow(u, 1.55) * (1 - 0.16 * gully * (1 - u) * 4 * u);
+            double edge = VolcanoRadiusM * (1 + 0.11 * Math.Sin(3 * a + 0.6) + 0.07 * Math.Sin(5 * a - 0.9) + 0.05 * Math.Sin(7 * a + 2.0));
+            double u = Math.Max(0, 1 - r / edge);
+            double gully = 0.5 + 0.5 * Math.Sin(13 * a + 5.5 * Eastland.Noise(x / 520 + 1.1, z / 520 + 9.9));
+            double rib = Math.Pow(gully, 1.35);
+            double h = 4 + VolcanoTopM * 1.34 * Math.Pow(u, 1.42) * (1 - 0.21 * rib * (1 - u) * 4 * u);
             if (r < CraterRadiusM * 1.6)
             {
-                double rim = VolcanoTopM, lava = VolcanoTopM - 70;
+                double rimJag = 24 * Math.Sin(5 * a + 1.1) + 14 * Math.Cos(9 * a - 0.4);
+                double rim = VolcanoTopM + rimJag, lava = VolcanoTopM - 95;
                 double c = Eastland.Smooth(CraterRadiusM * 0.55, CraterRadiusM, r);
                 h = Math.Min(h, r < CraterRadiusM ? lava + (rim - lava) * c : rim + (h - rim) * Eastland.Smooth(CraterRadiusM, CraterRadiusM * 1.6, r));
             }
@@ -147,34 +174,103 @@ namespace Ooda.Turn.Core
             return dx * dx + dz * dz < CraterRadiusM * 0.8 * CraterRadiusM * 0.8;
         }
 
-        struct Isle { public Oval o; public double topM; }
+        struct Isle
+        {
+            public Oval o;
+            public double topM;
+            public double crag;   // 0 = low coral cay / airstrip, 1 = rugged rocky fjord skerry
+        }
+
+        /// <summary>
+        /// Natural asymmetric island arcs &amp; barrier islands replacing the old uniform dotted ring:
+        /// - SW Airfield Atoll &amp; flanking coral cays
+        /// - Eastern Sweeping Crescent Barrier Island (at the end of the Causeway) &amp; sandstone reef headlands
+        /// - Volcanic satellite skerries trailing off Volcano Isle
+        /// - Rocky Alpine fjord islets off the NW/North cliffs
+        /// - Turquoise-ringed tropical cays guarding the mouth of the Grand Emerald Gulf &amp; SE dunes
+        /// </summary>
         static readonly Isle[] Isles =
         {
-            new Isle { o = new Oval(-12200, -8300, 1600, 520, 20), topM = 12 },     // the airstrip's island, south-west
-            new Isle { o = new Oval(29500, -2000, 520, 1900, 0), topM = 16 },       // the long island off the east coast, at the causeway's end
+            // Named hero islands (airfield island SW & long barrier island East)
+            new Isle { o = new Oval(-12200, -8300, 1680,  560,  20), topM = 14,  crag = 0.15 }, // SW Airfield Island
+            new Isle { o = new Oval( 29450, -2100,  580, 2350,  -8), topM = 28,  crag = 0.40 }, // Eastern Barrier Island (main ridge)
+            new Isle { o = new Oval( 29050, -4550,  480,  860,  24), topM = 34,  crag = 0.55 }, // Eastern Barrier Island (south sandstone spur)
+
+            // Volcanic satellite islets trailing off Volcano Isle (NW tectonic arc)
+            new Isle { o = new Oval(-10850,  9350,  520,  310, -28), topM = 68,  crag = 0.85 },
+            new Isle { o = new Oval(-14400,  5150,  460,  290,  35), topM = 54,  crag = 0.75 },
+            new Isle { o = new Oval(-13850,  9650,  340,  220, -15), topM = 42,  crag = 0.70 },
+
+            // SW coral cays flanking the Airfield Island & West Cape
+            new Isle { o = new Oval(-10350, -9650,  490,  240,  16), topM = 12,  crag = 0.20 },
+            new Isle { o = new Oval(-12600, -5750,  380,  620, -10), topM = 38,  crag = 0.55 },
+
+            // Grand Emerald Gulf outer reef cays (well north of the Southern Fleet at z = -12600)
+            new Isle { o = new Oval( 12200, -9650,  680,  260,   8), topM = 16,  crag = 0.25 },
+            new Isle { o = new Oval( 13850, -9950,  420,  230, -14), topM = 14,  crag = 0.20 },
+            new Isle { o = new Oval(  1900, -10450, 520,  240,  -6), topM = 18,  crag = 0.30 },
+
+            // Northern Alpine fjord skerries & Skyline outer harbour breakwater islets
+            new Isle { o = new Oval( -5400,  10600, 740,  340,  14), topM = 64,  crag = 0.85 },
+            new Isle { o = new Oval( -3200,  10950, 480,  250,  -8), topM = 46,  crag = 0.70 },
+            new Isle { o = new Oval(  6800,  10800, 820,  330, -10), topM = 56,  crag = 0.75 },
+            new Isle { o = new Oval( 15200,   9850, 620,  260,  12), topM = 22,  crag = 0.35 },
+            new Isle { o = new Oval( 22800,   8450, 560,  310, -24), topM = 26,  crag = 0.40 },
+
+            // SE desert sandbar cays & coastal sandstone reef
+            new Isle { o = new Oval( 26300,  -8150, 620,  310,  32), topM = 22,  crag = 0.35 },
+            new Isle { o = new Oval( 27600,   2800, 540,  320, -34), topM = 24,  crag = 0.40 },
         };
 
         static double IslesM(double x, double z)
         {
             double best = SeaFloorM;
-            foreach (var s in Isles)
+            for (int k = 0; k < Isles.Length; k++)
             {
-                if (Math.Abs(x - s.o.x) > s.o.Reach + 900 || Math.Abs(z - s.o.z) > s.o.Reach + 900) continue;
-                double past = (s.o.R(x, z) - 1) * Math.Min(s.o.rx, s.o.rz);
-                double h = 2.5 + (s.topM - 2.5) * Eastland.Smooth(0, 260, -past) + 3 * (Eastland.Noise(x / 300 + 4.2, z / 300 + 6.6) - 0.5);
-                best = Math.Max(best, h + (SeaFloorM - h) * Eastland.Smooth(-90, 380, past));
+                var s = Isles[k];
+                if (Math.Abs(x - s.o.x) > s.o.Reach + 950 || Math.Abs(z - s.o.z) > s.o.Reach + 950) continue;
+                double d = s.o.SignedM(x, z);
+                // Organic jagged shoreline warp unique to each island (keep SW airfield flat enough for the strip)
+                double warpAmp = k == 0 ? 95.0 : 185.0;
+                double warp = warpAmp * (Eastland.Noise(x / 520.0 + k * 4.7, z / 520.0 + k * 2.3) - 0.5)
+                            + 55.0 * (Eastland.Noise(x / 190.0 + k * 9.1, z / 190.0 + 3.4) - 0.5);
+                double past = d + warp;
+                if (past > 420) continue;
+                double inland = Eastland.Smooth(0, 320, -past);
+                double ridge = 1.0 - Math.Abs(2.0 * Eastland.Noise(x / 360.0 + k * 2.1, z / 360.0 + 7.4) - 1.0);
+                double top = s.topM * (0.72 + 0.52 * s.crag * ridge + 0.25 * (Eastland.Noise(x / 240.0 + 4.2, z / 240.0 + 6.6) - 0.5));
+                double h = 2.6 + (top - 2.6) * Math.Pow(inland, 1.0 + 0.45 * s.crag);
+                best = Math.Max(best, h + (SeaFloorM - h) * Eastland.Smooth(-95, 390, past));
             }
             return best;
         }
 
-        /// <summary>The ground of everything off the main island at a point (the ring, the volcano, the named islands), metres
-        /// over the sea; the sea floor where there is none. The main island's ground is raised to it, never lowered.</summary>
+        /// <summary>Gracefully curved golden barrier sand spit sheltering the southern Emerald Lagoon and holding the
+        /// Gulf entrance lighthouse at its eastern point.</summary>
+        static double CurvedSpitM(double x, double z)
+        {
+            if (x < 5100 || x > 10350 || z < -9900 || z > -8100) return SeaFloorM;
+            double u = (x - 5600.0) / 4350.0;
+            if (u < -0.15 || u > 1.15) return SeaFloorM;
+            double uc = Math.Max(0.0, Math.Min(1.0, u));
+            // Graceful seaward crescent bow + gentle coastal hook toward the lagoon mouth
+            double cz = -9180.0 + 420.0 * uc - 260.0 * Math.Sin(uc * Math.PI);
+            double dx = (u < 0 ? 5600.0 - x : u > 1 ? x - 9950.0 : 0.0);
+            double dz = z - cz;
+            double d = Math.Sqrt(dx * dx + dz * dz);
+            double halfW = 92.0 + 55.0 * Math.Sin(uc * Math.PI) + 25.0 * (Eastland.Noise(x / 320.0 + 2.1, z / 320.0 + 7.4) - 0.5);
+            double past = d - halfW;
+            if (past > 340) return SeaFloorM;
+            double h = 3.2 + 3.8 * Eastland.Smooth(0, 75, -past) * (0.50 + 0.50 * Eastland.Noise(x / 220.0 + 5.3, z / 220.0 + 1.8));
+            return h + (SeaFloorM - h) * Eastland.Smooth(-35, 310, past);
+        }
+
+        /// <summary>The ground of everything off the main island at a point (Volcano Isle, curved barrier spit, and the
+        /// natural offshore island arcs), metres over the sea; the sea floor where there is none.</summary>
         public static double OffshoreM(double x, double z)
         {
-            double rho = Rho(x, z);
-            if (rho < RingAt - RingHalf - 0.02) return SeaFloorM;
-            double h = Math.Max(IsletM(x, z, rho), IslesM(x, z));
-            if (x < VolcanoX + VolcanoRadiusM + 800 && z > VolcanoZ - VolcanoRadiusM - 800) h = Math.Max(h, VolcanoM(x, z));
+            double h = Math.Max(IslesM(x, z), CurvedSpitM(x, z));
+            if (x < VolcanoX + VolcanoRadiusM + 850 && z > VolcanoZ - VolcanoRadiusM - 850) h = Math.Max(h, VolcanoM(x, z));
             return h;
         }
 
@@ -209,19 +305,19 @@ namespace Ooda.Turn.Core
         public static readonly Pad[] Pads =
         {
             Round("Harbour Town", -7600, -2550, 470, 1100, 9),
-            Round("Crossroads", 11000, -2700, 520, 320, 26),
-            Round("Oasis Town", 17350, -7400, 380, 300, 30),
-            Along("City Airport", 20600, 4300, 22700, 5300, 300, 380, 14),
-            Along("Desert Strip", 19300, -6900, 20500, -5700, 220, 320, 42),
+            Round("Crossroads",   11300, -1450, 520,  360, 32),
+            Round("Oasis Town",   18250, -6950, 380,  300, 28),
+            Along("City Airport", 21200,  4500, 23200,  5400, 300, 380, 14),
+            Along("Desert Strip", 20050, -6850, 21250, -5650, 220, 320, 42),
             Along("Island Strip", -12850, -8537, -11550, -8063, 200, 160, 12),
-            Along("Causeway", 26250, -1860, 29300, -2000, 46, 60, 5),
-            Along("Sand spit", 7100, -9750, 12200, -9420, 70, 150, 2.6),
+            Along("Causeway",     25050, -1680, 29150, -2000,  54, 340, 6),
+            Round("Sand spit",     9910, -8760,   65,  140, 2.8),   // lighthouse promontory at the east tip of the curved sand spit
         };
 
         public static readonly Runway[] Runways =
         {
-            new Runway { name = "City Airport", ax = 20750, az = 4371, bx = 22550, bz = 5229, widthM = 70, levelM = 14 },
-            new Runway { name = "Desert Strip", ax = 19400, az = -6800, bx = 20400, bz = -5800, widthM = 50, levelM = 42 },
+            new Runway { name = "City Airport", ax = 21350, az =  4568, bx = 23050, bz =  5332, widthM = 70, levelM = 14 },
+            new Runway { name = "Desert Strip", ax = 20150, az = -6750, bx = 21150, bz = -5750, widthM = 50, levelM = 42 },
             new Runway { name = "Island Strip", ax = -12750, az = -8500, bx = -11650, bz = -8100, widthM = 46, levelM = 12 },
         };
 
@@ -231,13 +327,13 @@ namespace Ooda.Turn.Core
 
         public static readonly Road[] Roads =
         {
-            new Road { name = "Farmland to Crossroads", main = true, widthM = 9, xz = new double[] { 9800, -3300, 10150, -3230, 10500, -3050, 11000, -2700 } },
-            new Road { name = "Crossroads to Oasis Town", main = true, widthM = 9, xz = new double[] { 11000, -2700, 11500, -4300, 11800, -5800, 12900, -6900, 14200, -8150, 15400, -8420, 16500, -8050, 17350, -7400 } },
-            new Road { name = "Oasis Town to the Desert Strip", main = true, widthM = 9, xz = new double[] { 17350, -7400, 18400, -7250, 19300, -6900 } },
-            new Road { name = "Crossroads to the city", main = true, widthM = 9, xz = new double[] { 11000, -2700, 11350, -1500, 11700, -400, 11900, 300 } },
-            new Road { name = "River road", widthM = 6, xz = new double[] { 16280, -1250, 16300, -2400, 16200, -3600, 16300, -4800, 16150, -6000, 16350, -6900, 16700, -7250, 17350, -7400 } },
-            new Road { name = "City to the airport", main = true, widthM = 9, xz = new double[] { 19100, 4000, 19900, 4050, 20600, 4300 } },
-            new Road { name = "Causeway", widthM = 7, xz = new double[] { 24000, -1700, 25000, -1780, 26050, -1850, 29300, -2000, 29500, -2500 } },
+            new Road { name = "Farmland to Crossroads", main = true, widthM = 9, xz = new double[] { 9800, -1750, 10250, -1680, 10750, -1580, 11300, -1450 } },
+            new Road { name = "Crossroads to Oasis Town", main = true, widthM = 9, xz = new double[] { 11300, -1450, 12450, -1650, 13600, -2150, 14100, -3400, 14150, -5150, 15050, -6650, 16450, -7600, 17450, -7450, 18250, -6950 } },
+            new Road { name = "Oasis Town to the Desert Strip", main = true, widthM = 9, xz = new double[] { 18250, -6950, 19150, -6920, 20050, -6850 } },
+            new Road { name = "Crossroads to the city", main = true, widthM = 9, xz = new double[] { 11300, -1450, 11900, -600, 12650, 450, 13350, 1350 } },
+            new Road { name = "River road", widthM = 6, xz = new double[] { 17200, -750, 17350, -2100, 17250, -3450, 17350, -4750, 17300, -5850, 17550, -6650, 18250, -6950 } },
+            new Road { name = "City to the airport", main = true, widthM = 9, xz = new double[] { 19750, 3850, 20500, 4150, 21200, 4500 } },
+            new Road { name = "Causeway", widthM = 7, xz = new double[] { 24450, -1600, 25050, -1670, 25650, -1730, 29150, -2000, 29450, -2500 } },
         };
 
         /// <summary>A road's line: a smooth curve through its corners, a point every stepM or so (x, z pairs).</summary>
@@ -290,7 +386,6 @@ namespace Ooda.Turn.Core
                     var s = new double[n];
                     for (int k = 0; k < n; k++)
                     {
-                        // (a narrower window toward each end, so the road meets the ground it starts from)
                         int w = Math.Min(15, Math.Min(k, n - 1 - k));
                         double sum = 0;
                         for (int q = k - w; q <= k + w; q++) sum += y[q];

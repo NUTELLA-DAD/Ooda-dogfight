@@ -284,6 +284,7 @@ namespace Ooda.Turn
         {
             if (!NetRestarting()) return;   // online, the host starts each new fight
             StopReplayQuietly();
+            Ooda.Fx.WeatherSystem.RollForNewFight();
             thinking = null; thinkingFor = null;
             reading = null; readingFor = null; read = null;
             pinnedFocus = -1;
@@ -321,11 +322,13 @@ namespace Ooda.Turn
             int n = battle.Count;
             views = new TurnAircraftView[n];
             // in the dogfight the scene's P-51 and Bf 109 stand in only for a P-51 of yours and a Bf 109 of theirs
-            bool scenePlayer = dogCraft == null || dogCraft[0] == Craft.Mustang || CraftPrefab(dogCraft[0]) == null;
+            bool manualBomber0 = battle.combat[0].manualTurret;
+            bool scenePlayer = !manualBomber0 && (dogCraft == null || dogCraft[0] == Craft.Mustang || CraftPrefab(dogCraft[0]) == null);
             bool sceneEnemy = dogCraft == null || dogCraft[1] == Craft.Bf109 || CraftPrefab(dogCraft[1]) == null;
             player.gameObject.SetActive(scenePlayer);
             enemy.gameObject.SetActive(sceneEnemy);
-            views[0] = scenePlayer ? player : Spawn(CraftPrefab(dogCraft[0]), 0);
+            var leadPrefab = manualBomber0 ? BomberPrefab(dogSetup.bomberKind) : (dogCraft != null ? CraftPrefab(dogCraft[0]) : null);
+            views[0] = scenePlayer ? player : Spawn(leadPrefab != null ? leadPrefab : wingmanPrefab, 0);
             views[1] = sceneEnemy ? enemy : Spawn(CraftPrefab(dogCraft[1]), 1);
             bool sceneBomberUsed = false;
             for (int i = 2; i < n; i++)
@@ -418,6 +421,15 @@ namespace Ooda.Turn
         /// <summary>What the WEP box is called for the plane you are in: a jet's is its afterburner.</summary>
         string WepName => battle != null && battle.planes[0].numbers.thrustV0Kt > 1000 ? "BURNER" : "WEP";
 
+        /// <summary>The turn view for a Bomber Defense bomber type, falling back to B-17 if unset.</summary>
+        GameObject BomberPrefab(BomberKind k) => k switch
+        {
+            BomberKind.B25 => b25Prefab != null ? b25Prefab : bomberPrefab,
+            BomberKind.Lancaster => lancasterPrefab != null ? lancasterPrefab : bomberPrefab,
+            BomberKind.He111 => he111Prefab != null ? he111Prefab : bomberPrefab,
+            _ => bomberPrefab,
+        };
+
         /// <summary>The turn view for an aircraft type in the dogfight, or null if the scene has none for it (then the side's usual one stands in).</summary>
         GameObject CraftPrefab(Craft c) => c switch
         {
@@ -471,6 +483,7 @@ namespace Ooda.Turn
             markT = 0;
             burstPreset = 0;
             OrdersTurnStarts();
+            InitGunnerPlan();
             dirty = true;
             ShowAllLive();
             UpdateSmoke(battle.AllSystems(), battle.down);
@@ -589,6 +602,18 @@ namespace Ooda.Turn
         {
             if (Online && Dogfighting) return NetOutcome();
             if (battle.strike != null) return StrikeOutcome();
+            if (battle.HasDefenseBombers)
+            {
+                int bSide = battle.DefenseBomberSide;
+                if (battle.AllDefenseBombersDown)
+                {
+                    if (bSide == SideOf0) return "All bombers destroyed. Mission failed — bandits prevail!";
+                    return "All enemy bombers destroyed! Automatic victory — you win!";
+                }
+                bool foesUp = false;
+                for (int i = 0; i < battle.Count; i++) if (battle.side[i] != SideOf0 && !battle.Out(i)) foesUp = true;
+                if (!foesUp) return "All bandits down! Bombers safe — you win!";
+            }
             bool me = battle.down[0];
             int bombers = 0, through = 0, enemies = 0;
             for (int i = 0; i < battle.Count; i++)
@@ -710,8 +735,10 @@ namespace Ooda.Turn
                 foreach (var h in holos) if (h != null) h.SetActive(false);
                 if (holoTheirs != null) holoTheirs.SetActive(false);
                 HideSpread();
+                HideGunnerTip();
             }
             if (playerPilot != null && view != null) playerPilot.hideHead = view.focus == TurnCamera.Focus.Cockpit;
+            UpdateBomberCrewView();
             UpdateGauge();
         }
 
@@ -866,18 +893,21 @@ namespace Ooda.Turn
             float sk = gauge.Shake;   // the shaker rattles the stick's picture too, harder the deeper you pull
             float jig = sk * 9f;
             Rect shook = new Rect(mid.x + jig * Mathf.Sin(Time.unscaledTime * 131f), mid.y + jig * Mathf.Sin(Time.unscaledTime * 97f + 1f), mid.width, mid.height);
-            GUI.DrawTexture(left, gauge.ThrottleTexture, ScaleMode.ScaleToFit, true);
+            bool manualBomber = IsManualBomber(0);
+            // Manual bombers use the 4-lever engine throttle quadrant in the bottom-left bay instead of the single fighter throttle
+            if (!manualBomber) GUI.DrawTexture(left, gauge.ThrottleTexture, ScaleMode.ScaleToFit, true);
             if (gauge.PedalsTexture != null) GUI.DrawTexture(ctl.pedals, gauge.PedalsTexture, ScaleMode.ScaleToFit, true);   // behind the stick
             GUI.DrawTexture(shook, gauge.StickTexture, ScaleMode.ScaleToFit, true);
             var cap = Derive(small, "cap"); cap.alignment = TextAnchor.UpperCenter;
             bool planning = phase == Phase.Planning;
-            if (!planning && phase != Phase.Playing)   // planning and playing, the quadrant beside it says the throttle
+            if (!manualBomber && !planning && phase != Phase.Playing)   // planning and playing, the quadrant beside it says the throttle
                 Shadow(new Rect(left.x, left.y - 18, left.width, 20), gaugeWep ? $"Throttle {gaugeThrottle * 100:F0}%  {WepName}" : $"Throttle {gaugeThrottle * 100:F0}%", cap);
             bool steer = planning && !plan.HasMarks;
             Shadow(new Rect(mid.x - 40, ctl.stickTop + 1, mid.width + 80, 20), steer ? "Stick: drag to steer" : "Stick", cap);   // over the lights along the dash
-            guiRects.Add(left); guiRects.Add(mid);
+            if (!manualBomber) guiRects.Add(left);
+            guiRects.Add(mid);
             stickRect = mid;
-            throttleRect = planning ? left : Rect.zero;
+            throttleRect = !manualBomber && planning ? left : Rect.zero;
             if (gauge.PedalsTexture != null) PedalsCaption(ctl.pedals, cap);
             else DrawPedals(ctl.pedals, cap);
         }
@@ -934,7 +964,7 @@ namespace Ooda.Turn
                 return ring + over * (1 - ring);
             }
             double neg = Math.Min(-0.5, m.numbers.AvailableNegG(m.Kias));
-            return -Mathf.Min(1f, (float)((1 - g) / (1 - neg))) * ring;
+            return -Math.Min(1f, (float)((1 - g) / (1 - neg))) * ring;
         }
 
         /// <summary>The ghost's roll rate at t into the turn (degrees a second, right positive), from the preview.</summary>
@@ -1011,7 +1041,9 @@ namespace Ooda.Turn
                 Vector2 gui = new Vector2(pos.x, Screen.height - pos.y) / guiScale;
                 if (pointer.press.wasPressedThisFrame)
                 {
-                    if (canEdit && PressBomb(gui)) { dragBomb = true; SetBombFromBar(gui.x); }
+                    if (canEdit && PressGunnerPad(gui)) { }
+                    else if (canEdit && PressBomberThrottle(gui)) { }
+                    else if (canEdit && PressBomb(gui)) { dragBomb = true; SetBombFromBar(gui.x); }
                     else if (canEdit && PressMine(gui)) { dragMine = true; SetMineFromBar(gui.x); }
                     else if (canEdit && PressWell(gui)) { dragWell = true; SetWellFromBar(gui.x); }
                     else if (canEdit && PressSlow(gui)) { dragSlow = true; SetSlowFromBar(gui.x); }
@@ -1026,6 +1058,7 @@ namespace Ooda.Turn
                     else if (canEdit && PressPedals(gui)) { }
                     else if (canEdit && PressThrottle(gui)) { }
                     else if (guiRects.Any(r => r.Contains(gui))) { }
+                    else if (canEdit && PressGunner3D(pos)) { }
                     else if (canEdit && !plan.HasMarks && ArrowShown && NearTip(pos)) dragArrow = true;
                     else if (canEdit && plan.portal && placingExit && view != null) { dragExit = true; ExitPress(pos); }
                     else if (canEdit && PressWhatIfGhost(pos)) { }
@@ -1033,7 +1066,10 @@ namespace Ooda.Turn
                 }
                 else if (pointer.press.isPressed)
                 {
-                    if (dragArrow) DragArrow(pos);
+                    if (dragGunnerPad) DragGunnerPad(gui);
+                    else if (dragBomberEng >= 0) DragBomberThrottle(gui);
+                    else if (dragGunner3D) DragGunner3D(pos);
+                    else if (dragArrow) DragArrow(pos);
                     else if (dragWhatIf) DragWhatIfGhost(pos);
                     else if (dragStick) DragStick(gui);
                     else if (dragPedals) SetPedals(gui.x);
@@ -1053,7 +1089,7 @@ namespace Ooda.Turn
                     else if (dragLook && view != null && (mouse == null || !mouse.rightButton.isPressed)) OrbitOrPan(kb, pos - lastPointer);
                 }
                 if (pointer.press.wasReleasedThisFrame && dragExit) { placingExit = false; Notice("Portal exit placed. Shift+9 or EXIT places it again."); }
-                if (pointer.press.wasReleasedThisFrame) { ReleaseWhatIfGhost(); dragArrow = dragLook = dragMoves = dragStick = dragPedals = dragThrottle = dragMine = dragWell = dragSlow = dragBlink = dragGrapple = dragSnow = dragLane = dragPortalBar = dragExit = dragBomb = false; if (dragBurst) { dragBurst = false; TidyBurst(); } }
+                if (pointer.press.wasReleasedThisFrame) { ReleaseGunnerDrag(); ReleaseWhatIfGhost(); dragArrow = dragLook = dragMoves = dragStick = dragPedals = dragThrottle = dragMine = dragWell = dragSlow = dragBlink = dragGrapple = dragSnow = dragLane = dragPortalBar = dragExit = dragBomb = false; if (dragBurst) { dragBurst = false; TidyBurst(); } }
                 lastPointer = pos;
             }
 
@@ -1118,12 +1154,14 @@ namespace Ooda.Turn
             if (pad != null) thr += pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
             if (Mathf.Abs(thr) > 0.05f)
             {
-                if (plan.HasMarks) { var st = plan.StateAt(markT); double v = Math.Max(0, Math.Min(1, st.throttle + thr * 0.6 * dt)); EditPoint(k => { k.throttle = v; return k; }); }
+                if (IsManualBomber(0)) NudgeBomberEngines(thr * 0.6 * dt);
+                else if (plan.HasMarks) { var st = plan.StateAt(markT); double v = Math.Max(0, Math.Min(1, st.throttle + thr * 0.6 * dt)); EditPoint(k => { k.throttle = v; return k; }); }
                 else { plan.throttle = Math.Max(0, Math.Min(1, plan.throttle + thr * 0.6 * dt)); dirty = true; }
             }
             if (Pressed(Key.Space))
             {
-                if (!Burner)   // no WEP switch on a piston fighter (or the Me 262, a jet with no burner): Space pushes the throttle to the stop, where WEP is
+                if (IsManualBomber(0)) SetBomberEngines(1, 1, 1, 1);
+                else if (!Burner)   // no WEP switch on a piston fighter (or the Me 262, a jet with no burner): Space pushes the throttle to the stop, where WEP is
                 {
                     if (plan.HasMarks) EditPoint(k => { k.throttle = 1; return k; });
                     else { plan.throttle = 1; dirty = true; }
@@ -1132,23 +1170,31 @@ namespace Ooda.Turn
                 else { plan.wep = !plan.wep; dirty = true; }
             }
 
-            // Guns
-            if (Pressed(Key.B) || (pad != null && pad.buttonWest.wasPressedThisFrame))
+            // Guns: manual defensive bomber turrets use IJKL + F/B (no auto-aim); fighters use nose bursts & funnel
+            if (IsManualBomber(0))
             {
-                burstPreset = (burstPreset + 1) % BurstPresets.Length;
-                plan.burstStart = BurstPresets[burstPreset].a;
-                plan.burstEnd = BurstPresets[burstPreset].b;
-                dirty = true;
+                HandleGunnerKeys(kb, pad, dt);
+                ExtrasInput(kb, pad);
             }
-            if (Pressed(Key.F) || (pad != null && pad.rightShoulder.wasPressedThisFrame)) FireAtPredicted();
-            if (Pressed(Key.G)) ArmMissile(!plan.missile);
-            ExtrasInput(kb, pad);
-            FunnelInput(kb, dt);
+            else
+            {
+                if (Pressed(Key.B) || (pad != null && pad.buttonWest.wasPressedThisFrame))
+                {
+                    burstPreset = (burstPreset + 1) % BurstPresets.Length;
+                    plan.burstStart = BurstPresets[burstPreset].a;
+                    plan.burstEnd = BurstPresets[burstPreset].b;
+                    dirty = true;
+                }
+                if (Pressed(Key.F) || (pad != null && pad.rightShoulder.wasPressedThisFrame)) FireAtPredicted();
+                if (Pressed(Key.G)) ArmMissile(!plan.missile);
+                ExtrasInput(kb, pad);
+                FunnelInput(kb, dt);
+            }
 
             PreviewUpdate();
             ConfidenceUpdate();
             // the what-if-it-breaks check, once the plan has settled (not while dragging or every frame)
-            if (confidencePending && !dirty && previewTask == null && !dragArrow && !dragStick && !dragBurst && Time.unscaledTime >= confidenceAt) RunConfidence();
+            if (confidencePending && !dirty && previewTask == null && !dragArrow && !dragStick && !dragBurst && !dragGunner3D && !dragGunnerPad && dragBomberEng < 0 && Time.unscaledTime >= confidenceAt) RunConfidence();
         }
 
         // ---------- planning ----------
@@ -1339,6 +1385,7 @@ namespace Ooda.Turn
             j.notch = NotchWatch(j.sim, turnSec);
             // The gun line: the same turn with the trigger held all the way and the enemy unbreakable, so every chance shows
             var full = plan; full.burstStart = 0; full.burstEnd = turnSec; full.missile = false; full.radarMissile = false;
+            if (IsManualBomber(0)) { full.gunnerFire = true; full.gunnerStart = 0; full.gunnerEnd = turnSec; }
             j.gsim = battle.Clone();
             j.gsim.dispersion = false;
             for (int k = 0; k < j.gsim.Count; k++) if (j.gsim.side[k] != j.gsim.side[0]) j.gsim.Spare(k);
@@ -1657,7 +1704,8 @@ namespace Ooda.Turn
             if (JammedNow) HideSpread();   // jammed: no read on their likely moves
             else if (sightView) ShowFunnelTarget();   // lined up: the target's likely moves as models at the funnel's moment
             else { DrawSpreadAndLead(); DrawWhatIfReachCone(); }
-            DrawFunnel();
+            if (IsManualBomber(0)) DrawGunner3D();
+            else { HideGunnerTip(); DrawFunnel(); }
             if (!sightView)
             foreach (var tr in preview.traces)
             {
@@ -2208,9 +2256,12 @@ namespace Ooda.Turn
             // the first two turns of a fight, with the help closed: the one thing to do, and where the rest is
             if (!showHelp && !tutorial && !bot && !InitiativeOn && !WhatIfMode && planning && battle.turn < 2 && warning == null)
             {
-                Rect hint = new Rect((sw - 820) / 2, sh * 0.14f, 820, 34);
+                Rect hint = new Rect((sw - 860) / 2, sh * 0.14f, 860, 34);
                 DrawChessCard(hint);
-                GUI.Label(hint, "Drag the stick to plan your turn, then hit FLY TURN (Enter).  Esc opens the Tactical Menu.", Centred(label, "hint", 16));
+                string hintText = IsManualBomber(0)
+                    ? "Drag 4 engine levers (left) for thrust & yaw · Drag 3D orb / Gunner MFD (IJKL) to aim 1,100 ft gunners · F fire · Enter Fly."
+                    : "Drag the stick to plan your turn, then hit FLY TURN (Enter).  Esc opens the Tactical Menu.";
+                GUI.Label(hint, hintText, Centred(label, "hint", 16));
             }
 
             if (showHelp)

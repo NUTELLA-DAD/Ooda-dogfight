@@ -1,0 +1,193 @@
+// GPU procedural texture generator for Furball's Sea of Thieves-inspired ocean, lake, and river water (SeaSurface.cs).
+// Generates two seamless tileable 512x512 RGBA textures once at load time (with hardware mipmaps for zero aliasing):
+//   1. _FoamCausticOut:
+//        R = Multi-octave cellular sea-foam webbing (lacy frothy ridges + organic bubble pockets)
+//        G = Sharp dual-layer Voronoi underwater seabed caustics
+//        B = Primary liquid ocean chop height (isotropic domain-warped fBm + rounded Worley billows; zero grid waffle)
+//        A = Fine silky capillary ripple height (isotropic multi-octave Perlin ripples for smooth liquid sun glitter)
+//   2. _NormalOut:
+//        RG = Packed seamless tangent-space normal (x, z in 0..1) for smooth rolling wind chop
+//        BA = Packed seamless tangent-space normal (x, z in 0..1) for delicate silky capillary wavelets
+#pragma kernel GenFoamCaustic
+#pragma kernel GenNormals
+
+RWTexture2D<float4> _FoamCausticOut;
+Texture2D<float4>   _FoamCausticIn;
+RWTexture2D<float4> _NormalOut;
+
+static const uint TEX_SIZE = 512u;
+static const float TWO_PI = 6.28318530718;
+
+// ---------- Seamless periodic 2D hashes, Perlin & Worley ----------
+
+uint HashU(uint x)
+{
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+float2 Hash22Periodic(int2 cell, int period)
+{
+    int2 c = ((cell % period) + period) % period;
+    uint h1 = HashU((uint)c.x * 73856093u ^ (uint)c.y * 19349663u ^ (uint)period * 83492791u);
+    uint h2 = HashU(h1 ^ 0x9e3779b9u);
+    return float2((h1 & 0xffffffu) / 16777216.0, (h2 & 0xffffffu) / 16777216.0);
+}
+
+float2 Grad2Periodic(int2 cell, int period)
+{
+    float ang = Hash22Periodic(cell, period).x * TWO_PI;
+    return float2(cos(ang), sin(ang));
+}
+
+float Perlin2D(float2 uv, int period)
+{
+    float2 p = uv * period;
+    int2 i0 = (int2)floor(p);
+    float2 f = frac(p);
+    float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+
+    float n00 = dot(Grad2Periodic(i0 + int2(0, 0), period), f - float2(0, 0));
+    float n10 = dot(Grad2Periodic(i0 + int2(1, 0), period), f - float2(1, 0));
+    float n01 = dot(Grad2Periodic(i0 + int2(0, 1), period), f - float2(0, 1));
+    float n11 = dot(Grad2Periodic(i0 + int2(1, 1), period), f - float2(1, 1));
+
+    return lerp(lerp(n00, n10, u.x), lerp(n01, n11, u.x), u.y) * 0.5 + 0.5;
+}
+
+// Returns float2(F1 nearest distance, F2 - F1 Voronoi edge distance) on a seamless periodic torus.
+float2 WorleyEdge2D(float2 uv, int period, float jitter)
+{
+    float2 p = uv * period;
+    int2 cell = (int2)floor(p);
+    float2 f = frac(p);
+
+    float d1 = 8.0;
+    float d2 = 8.0;
+    for (int y = -1; y <= 1; y++)
+    {
+        for (int x = -1; x <= 1; x++)
+        {
+            int2 nb = cell + int2(x, y);
+            float2 rnd = Hash22Periodic(nb, period);
+            float2 offset = float2(x, y) + lerp(0.5, rnd, jitter) - f;
+            float dist = length(offset);
+            if (dist < d1)
+            {
+                d2 = d1;
+                d1 = dist;
+            }
+            else if (dist < d2)
+            {
+                d2 = dist;
+            }
+        }
+    }
+    return float2(d1, d2 - d1);
+}
+
+// Smooth organic domain-warped seamless UV (always periodic on [0, 1)^2).
+float2 WarpUV(float2 uv, int period, float amp)
+{
+    float wx = Perlin2D(uv + float2(0.13, 0.41), period) - 0.5;
+    float wy = Perlin2D(uv + float2(0.73, 0.19), period) - 0.5;
+    return frac(uv + float2(wx, wy) * amp + 1.0);
+}
+
+// Smooth rounded Worley wave billow (inverted F1^2 creates smooth concave troughs & rounded liquid swells with ZERO grid lines).
+float SmoothWaveBillow(float2 uv, int period)
+{
+    float d1 = WorleyEdge2D(uv, period, 0.88).x;
+    float s = saturate(1.0 - d1 * 0.92);
+    return s * s * (3.0 - 2.0 * s);
+}
+
+[numthreads(8, 8, 1)]
+void GenFoamCaustic(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= TEX_SIZE || id.y >= TEX_SIZE) return;
+    float2 uv = (id.xy + 0.5) / (float)TEX_SIZE;
+
+    // 1. R: Sea of Thieves lacy cellular sea-foam webbing (organic frothy strands around dark bubble openings).
+    float2 fuvA = WarpUV(uv, 4, 0.052);
+    float2 fuvB = WarpUV(uv + float2(0.37, 0.61), 8, 0.030);
+    float2 wLarge = WorleyEdge2D(fuvA, 9,  0.94);
+    float2 wMid   = WorleyEdge2D(fuvB, 20, 0.94);
+    float2 wFine  = WorleyEdge2D(uv,   42, 0.90);
+
+    float webLarge = 1.0 - smoothstep(0.025, 0.22, wLarge.y);
+    float webMid   = 1.0 - smoothstep(0.02,  0.20, wMid.y);
+    float bubbles  = smoothstep(0.30, 0.72, wFine.x);
+    float clumpMod = Perlin2D(fuvA, 5) * 0.62 + Perlin2D(uv, 13) * 0.38;
+    float foamLace = saturate((webLarge * 0.64 + webMid * 0.44 + bubbles * 0.22) * lerp(0.50, 1.20, clumpMod));
+
+    // 2. G: Crisp shimmering Voronoi underwater seabed caustics (two crossed warped nets).
+    float2 cuv1 = WarpUV(uv, 5, 0.045);
+    float2 cuv2 = WarpUV(uv + float2(0.52, 0.29), 7, 0.038);
+    float2 c1 = WorleyEdge2D(cuv1, 9, 0.95);
+    float2 c2 = WorleyEdge2D(cuv2, 13, 0.95);
+    float line1 = pow(saturate(1.0 - c1.y * 3.8), 2.8);
+    float line2 = pow(saturate(1.0 - c2.y * 3.4), 2.8);
+    float caustics = saturate(line1 * 0.85 + line2 * 0.65 + (line1 * line2) * 0.90);
+
+    // 3. B: Primary smooth sculptural ocean chop (100% isotropic: domain-warped Perlin fBm + rounded liquid billows).
+    // Completely eliminates rectilinear sine-grid waffle patterns!
+    float2 wuv1 = WarpUV(uv, 3, 0.065);
+    float2 wuv2 = WarpUV(uv + float2(0.29, 0.71), 5, 0.045);
+    float billowA = SmoothWaveBillow(wuv1, 4);
+    float billowB = SmoothWaveBillow(wuv2, 7);
+    float fbmChop = Perlin2D(wuv1, 4) * 0.44
+                  + Perlin2D(wuv2, 8) * 0.32
+                  + Perlin2D(uv,  14) * 0.16
+                  + Perlin2D(uv + float2(0.43, 0.17), 24) * 0.08;
+    float chop = saturate(fbmChop * 0.68 + (billowA * 0.58 + billowB * 0.42) * 0.32);
+
+    // 4. A: Fine silky isotropic capillary wavelets (smooth multi-octave warped Perlin, zero waffle grid).
+    float2 ruv1 = WarpUV(uv, 6, 0.040);
+    float2 ruv2 = WarpUV(uv + float2(0.61, 0.33), 10, 0.025);
+    float cap = Perlin2D(ruv1, 10) * 0.38
+              + Perlin2D(ruv2, 18) * 0.30
+              + Perlin2D(ruv1 + float2(0.19, 0.67), 30) * 0.20
+              + Perlin2D(uv, 48) * 0.12;
+
+    _FoamCausticOut[id.xy] = float4(foamLace, caustics, saturate(chop), saturate(cap));
+}
+
+float SampleHeightWrap(int2 xy, int ch)
+{
+    int2 c = ((xy % (int)TEX_SIZE) + (int)TEX_SIZE) % (int)TEX_SIZE;
+    float4 v = _FoamCausticIn[c];
+    return ch == 0 ? v.b : v.a;
+}
+
+[numthreads(8, 8, 1)]
+void GenNormals(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= TEX_SIZE || id.y >= TEX_SIZE) return;
+    int2 p = (int2)id.xy;
+
+    // Wide 3x3 Scharr-like smoothed gradient for liquid, sculptural normal maps without high-frequency harshness.
+    float cL = SampleHeightWrap(p + int2(-2, 0), 0) * 0.5 + SampleHeightWrap(p + int2(-1, 0), 0) * 0.5;
+    float cR = SampleHeightWrap(p + int2( 2, 0), 0) * 0.5 + SampleHeightWrap(p + int2( 1, 0), 0) * 0.5;
+    float cD = SampleHeightWrap(p + int2( 0,-2), 0) * 0.5 + SampleHeightWrap(p + int2( 0,-1), 0) * 0.5;
+    float cU = SampleHeightWrap(p + int2( 0, 2), 0) * 0.5 + SampleHeightWrap(p + int2( 0, 1), 0) * 0.5;
+    float2 dChop = float2(cL - cR, cD - cU) * 7.8;
+    float3 nChop = normalize(float3(dChop.x, 1.0, dChop.y));
+
+    float fL = SampleHeightWrap(p + int2(-1, 0), 1);
+    float fR = SampleHeightWrap(p + int2( 1, 0), 1);
+    float fD = SampleHeightWrap(p + int2( 0,-1), 1);
+    float fU = SampleHeightWrap(p + int2( 0, 1), 1);
+    float2 dCap = float2(fL - fR, fD - fU) * 5.2;
+    float3 nCap = normalize(float3(dCap.x, 1.0, dCap.y));
+
+    _NormalOut[id.xy] = float4(
+        nChop.x * 0.5 + 0.5,
+        nChop.z * 0.5 + 0.5,
+        nCap.x  * 0.5 + 0.5,
+        nCap.z  * 0.5 + 0.5);
+}

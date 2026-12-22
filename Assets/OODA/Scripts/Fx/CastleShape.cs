@@ -17,12 +17,12 @@ namespace Ooda.Fx
         /// <summary>Dressed stone: the toon land's material cuts it in courses (its alpha 1).</summary>
         static Color32 D(int rgb) { var k = C(rgb); k.a = 255; return k; }
 
-        // painted a little dark: the toon light brightens the sunlit side about 1.5 times
-        internal static readonly Color32 Stone = D(0x9c907e), StoneDark = D(0x7d7262), StoneLight = D(0xb2a690), Paving = C(0x8a8274);
-        internal static readonly Color32 Rock = C(0x6f675e), RockDark = C(0x5a534c), Snow = C(0xd8dde2);
-        internal static readonly Color32 Roof = C(0x4a3a36), RoofDark = C(0x3a2e2b), Slate = C(0x3c464e), Window = C(0x23222a), Wood = C(0x5b4330);
-        internal static readonly Color32 Red = C(0xb01a17), RedDark = C(0x7e1210), Gold = C(0xc79a2e);
-        internal static readonly Color32 FieldGrey = C(0x5e6357), GunDark = C(0x3e413a), Sandbag = C(0x9b8c66), SandbagDark = C(0x82744f);
+        // Storybook fairytale Alpine castle palette (Image 8): sunlit warm limestone masonry & vivid crimson turret roofs
+        internal static readonly Color32 Stone = D(0xc8b99c), StoneDark = D(0xa09176), StoneLight = D(0xdfd3ba), Paving = C(0xb4a78e);
+        internal static readonly Color32 Rock = C(0x887462), RockDark = C(0x695a52), Snow = C(0xf0f4f8);
+        internal static readonly Color32 Roof = C(0xc43c2b), RoofDark = C(0x96271d), Slate = C(0x4a5c78), Window = C(0x1f2536), Wood = C(0x7c5434);
+        internal static readonly Color32 Red = C(0xd9251e), RedDark = C(0x9e1812), Gold = C(0xe5b23a);
+        internal static readonly Color32 FieldGrey = C(0x5e6357), GunDark = C(0x3e413a), Sandbag = C(0xb29e74), SandbagDark = C(0x917f59);
 
         /// <summary>The curtain wall's corners (x, z), round the summit: an uneven nine-sided ring about 46 m out.</summary>
         internal static readonly Vector2[] Ring = MakeRing(9, 46f, 7f, 11);

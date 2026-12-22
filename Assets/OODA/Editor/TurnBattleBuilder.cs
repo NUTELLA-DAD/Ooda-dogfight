@@ -408,6 +408,7 @@ namespace Ooda.EditorTools
                 if (spin.propeller == null) Debug.LogWarning($"OODA: no {prop} in {fbx}.");
             }
             root.AddComponent<ControlSurfaces>();
+            BomberCrewBuilder.OutfitBomber(root, model, w.prefix, body);
             AddLiveries(root, body, w.prefix, path, w.liveries);
             var saved = PrefabUtility.SaveAsPrefabAsset(root, $"{Root}/Prefabs/{w.name}.prefab");
             Object.DestroyImmediate(root);
@@ -517,6 +518,7 @@ namespace Ooda.EditorTools
                 if (spin.propeller == null) Debug.LogWarning($"OODA: no B17_Prop{i} in B17.fbx.");
             }
             root.AddComponent<ControlSurfaces>();   // ailerons, elevators and rudder swing with the flying
+            BomberCrewBuilder.OutfitBomber(root, model, "B17", body);
             AddLiveries(root, body, "B17", Art + "/B17/B17", B17Liveries);
             float propZ = Enumerable.Range(0, 4).Select(i => TestWorldBuilder.FindDeep(model.transform, $"B17_Prop{i}")).Where(p => p != null).Average(p => p.position.z);
             var b = model.GetComponentsInChildren<Renderer>().Select(r => r.bounds).Aggregate((x, y) => { x.Encapsulate(y); return x; });

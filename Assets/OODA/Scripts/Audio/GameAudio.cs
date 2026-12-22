@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Ooda.Audio
 {
-    public enum Sfx { Gun, Hit, Blast, MissileLaunch, Click, Commit, Warning, Win, Lose }
+    public enum Sfx { Gun, Hit, Blast, MissileLaunch, Click, Commit, Warning, Win, Lose, Thunder }
 
     /// <summary>
     /// Every sound the game plays. The sounds are made by Synth when first asked for, so there are no audio assets. One
@@ -63,6 +63,7 @@ namespace Ooda.Audio
             clips[(int)Sfx.Warning] = Clip("warning", Synth.Warning());
             clips[(int)Sfx.Win] = Clip("win", Synth.Win());
             clips[(int)Sfx.Lose] = Clip("lose", Synth.Lose());
+            clips[(int)Sfx.Thunder] = Clip("thunder", Synth.Thunder());
             piston = Clip("piston", Synth.PistonLoop());
             jet = Clip("jet", Synth.JetLoop());
             wind = Clip("wind", Synth.WindLoop());
@@ -96,7 +97,7 @@ namespace Ooda.Audio
         // ---------- the short sounds ----------
 
         /// <summary>The least time between two of the same sound, s: a burst of forty packets is not forty bursts.</summary>
-        static float Gap(Sfx s) => s == Sfx.Gun ? 0.07f : s == Sfx.Hit ? 0.05f : s == Sfx.Blast ? 0.12f : s == Sfx.Warning ? 1.2f : 0.03f;
+        static float Gap(Sfx s) => s == Sfx.Gun ? 0.07f : s == Sfx.Hit ? 0.05f : s == Sfx.Blast ? 0.12f : s == Sfx.Warning ? 1.2f : s == Sfx.Thunder ? 2.4f : 0.03f;
 
         /// <summary>A sound with no place: a button, a fanfare, a warning.</summary>
         public static void Play(Sfx s, float level = 1f, float pitch = 1f) => Get()?.PlayNow(s, level, pitch, 0f, true);

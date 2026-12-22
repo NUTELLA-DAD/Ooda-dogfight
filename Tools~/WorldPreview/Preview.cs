@@ -92,7 +92,7 @@ namespace Ooda.EditorTools
                         if (Math.Max(inside, outside) > -3 && Math.Abs(inside - outside) > worstEdge) { worstEdge = Math.Abs(inside - outside); edgeAt = q; }
                     }
                 Check(worstEdge < 2f, $"and the lands to their west, south and north (at most {worstEdge:F1} m, at {edgeAt})");
-                Check(east.GroundM(City.CentreX, City.CentreZ + City.HalfZ + 300) > -9 && east.GroundM(City.CentreX - 1500, City.CentreZ) < City.StreetM, "the ground under the city is under its streets");
+                Check(east.GroundM(City.CentreX, City.CentreZ + City.HalfZ - 350) > -9 && east.GroundM(City.CentreX - 1500, City.CentreZ) < City.StreetM, "the ground under the city is under its streets");
                 foreach (var p in Eastland.Pyramids)
                     Check(p.baseM > 20 && p.baseM < 90, $"{p.name} at ({p.x:F0}, {p.z:F0}) stands on its pad at {p.baseM:F0} m, {p.rise:F0} m tall");
                 int wet = Eastland.Obelisks.Count(o => o.baseM < 1);
@@ -105,25 +105,23 @@ namespace Ooda.EditorTools
             {
                 var east = Eastland.Land;
                 float G(double x, double z) => Eastland.InAlps(x, z) ? SampleArr(h, (float)x, (float)z) : (float)east.GroundM(x, z);
-                // the coast: land at the middle of each coast's stretch, sea a kilometre past it
-                foreach (var (name, x, z, land) in new[] { ("the west coast", -8300.0, 0.0, true), ("west of it", -10600.0, 0.0, false), ("the north coast", 8000.0, 8600.0, true), ("north of it", 8000.0, 10900.0, false),
-                                                          ("the south coast", 4000.0, -8300.0, true), ("south of it", 4000.0, -10500.0, false), ("the east coast", 25000.0, 0.0, true), ("east of it", 27600.0, 0.0, false),
-                                                          ("the harbour bay", -9000.0, -2600.0, false), ("the lagoon", 9600.0, -8700.0, false), ("the inlet under the peaks", -8400.0, 5520.0, false) })
+                // the coast: land at key capes/peninsulas, deep sea in the Grand Emerald Gulf & fjords
+                foreach (var (name, x, z, land) in new[] { ("the west coast", -8000.0, 0.0, true), ("west of it", -10600.0, 0.0, false),
+                                                          ("the north coast", 7200.0, 7800.0, true), ("north of it", 7200.0, 11800.0, false),
+                                                          ("the south farmland", 3200.0, -7600.0, true), ("south of it", 3200.0, -11200.0, false),
+                                                          ("the east peninsula", 24500.0, -1500.0, true), ("east of it", 27800.0, -1000.0, false),
+                                                          ("the harbour fjord", -8950.0, -2600.0, false), ("the Grand Emerald Gulf", 10800.0, -6800.0, false),
+                                                          ("the sheltered lagoon", 7600.0, -8300.0, false), ("the NW glacier fjord", -8400.0, 5450.0, false) })
                     Check(G(x, z) > 2 == land, $"{name} at ({x:F0}, {z:F0}) is {(land ? "land" : "sea")}: {G(x, z):F0} m");
-                // the ring: islets all the way round, most of the ring still water
-                int ringLand = 0, ringAll = 0; var sectors = new bool[12];
-                for (double a = 0; a < 360; a += 0.25)
-                    for (double k = Island.RingAt - Island.RingHalf; k <= Island.RingAt + Island.RingHalf; k += 0.01)
-                    {
-                        double ca = Math.Cos(a * Math.PI / 180), sa = Math.Sin(a * Math.PI / 180);
-                        // (out along the ray until the island's own measure reaches k)
-                        double lo = 5000, hi = 30000;
-                        for (int it = 0; it < 24; it++) { double m = (lo + hi) / 2; if (Island.Rho(Island.CentreX + ca * m, Island.CentreZ + sa * m) < k) lo = m; else hi = m; }
-                        double x = Island.CentreX + ca * lo, z = Island.CentreZ + sa * lo;
-                        ringAll++;
-                        if (Eastland.Raw(x, z) > 1.5) { ringLand++; sectors[(int)(a / 30)] = true; }
-                    }
-                Check(sectors.All(b => b) && ringLand > ringAll * 0.08 && ringLand < ringAll * 0.4, $"islets all round the ring ({sectors.Count(b => b)} of 12 sectors), {100f * ringLand / ringAll:F0} % of it land");
+                // natural asymmetric offshore archipelago (volcano arc, SW airfield atoll, Gulf cays, eastern barrier island, northern fjord skerries)
+                var offSpots = new (string name, double x, double z)[]
+                {
+                    ("SW Airfield Island", -12200, -8300), ("Eastern Barrier Island", 29450, -2100),
+                    ("Volcanic Skerry NW", -10850, 9350), ("Northern Fjord Skerry", -5400, 10600),
+                    ("Gulf Outer Cay", 12200, -9650), ("SE Reef Cay", 26300, -8150),
+                };
+                int offOk = offSpots.Count(s => east.GroundM(s.x, s.z) > 2);
+                Check(offOk == offSpots.Length, $"natural asymmetric offshore island arcs ({offOk} of {offSpots.Length} island clusters above sea)");
                 double vt = east.GroundM(Island.VolcanoX + Island.CraterRadiusM * 1.05, Island.VolcanoZ), vl = east.GroundM(Island.VolcanoX, Island.VolcanoZ);
                 Check(vt > Island.VolcanoTopM - 60 && vl < vt - 40 && vl > 300, $"Volcano Isle: its rim {vt:F0} m, the lava {vl:F0} m");
                 foreach (var p in Island.Pads)
@@ -215,7 +213,7 @@ namespace Ooda.EditorTools
                 Check(Sights.Balloons.Length >= 9, $"{Sights.Balloons.Length} barrage balloons round the city");
                 foreach (var b in Sights.Balloons)
                 {
-                    bool inCity = Math.Abs(b.x - City.CentreX) < City.HalfX + 150 && Math.Abs(b.z - City.CentreZ) < City.HalfZ + 150;
+                    bool inCity = City.BoundaryM(b.x, b.z) < 150;
                     double river = Math.Abs(b.x - City.CentreX);
                     double runway = Island.Runways.Min(r => new Island.Pad { ax = r.ax, az = r.az, bx = r.bx, bz = r.bz }.Distance(b.x, b.z));
                     Check(!inCity && river > 1500 && runway > 900 && b.y - b.groundM > 350, $"a balloon at ({b.x:F0}, {b.z:F0}) {b.y - b.groundM:F0} m over its winch: outside the city, {river:F0} m from the river's line, {runway:F0} m from a runway");

@@ -1,0 +1,146 @@
+// Generates seamless 512x512 GPU micro-detail and paired tangent-space normal maps for realistic island terrain:
+//   _TerrainDetailTex (RGBA):
+//     R = domain-warped ridged alpine granite rock fractures, strata ledges & erosion gullies (ZERO Voronoi mud-cracks!)
+//     G = weathered talus scree, gravel & soil micro-grain
+//     B = organic alpine meadow, heather & moss mottling
+//     A = wind-rippled desert sand ridges & alpine snow sastrugi drifts
+//   _TerrainNormTex (RGBA):
+//     RG = sharp fractured granite & sandstone cliff tangent-space normal XY (encoded 0..1)
+//     BA = soft wind-rippled sand / snow sastrugi / soil tangent-space normal XY (encoded 0..1)
+#pragma kernel BuildTerrainDetail
+
+RWTexture2D<float4> _TerrainDetailOut;
+RWTexture2D<float4> _TerrainNormOut;
+int _Res;
+
+float2 Hash22(float2 p, float period)
+{
+    p = p - floor(p / period) * period;
+    float3 p3 = frac(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return frac((p3.xx + p3.yz) * p3.zy);
+}
+
+float TileValue(float2 uv, float period)
+{
+    float2 g = uv * period;
+    float2 i = floor(g);
+    float2 f = frac(g);
+    float2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+
+    float a = Hash22(i + float2(0, 0), period).x;
+    float b = Hash22(i + float2(1, 0), period).x;
+    float c = Hash22(i + float2(0, 1), period).x;
+    float d = Hash22(i + float2(1, 1), period).x;
+    return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+}
+
+float TileFbm(float2 uv, float basePeriod, int octaves)
+{
+    float sum = 0.0;
+    float amp = 0.5;
+    float norm = 0.0;
+    float p = basePeriod;
+    for (int k = 0; k < octaves; k++)
+    {
+        sum += amp * TileValue(uv + float2(k * 0.173, k * 0.291), p);
+        norm += amp;
+        p *= 2.0;
+        amp *= 0.5;
+    }
+    return sum / max(norm, 1e-4);
+}
+
+float TileRidged(float2 uv, float basePeriod, int octaves)
+{
+    float sum = 0.0;
+    float amp = 0.5;
+    float norm = 0.0;
+    float p = basePeriod;
+    float weight = 1.0;
+    for (int k = 0; k < octaves; k++)
+    {
+        float v = 1.0 - abs(TileValue(uv + float2(k * 0.317, k * 0.113), p) * 2.0 - 1.0);
+        v = v * v * weight;
+        weight = saturate(v * 1.45 + 0.25);
+        sum += amp * v;
+        norm += amp;
+        p *= 2.0;
+        amp *= 0.52;
+    }
+    return sum / max(norm, 1e-4);
+}
+
+// Photoreal fractured granite / stratified cliff heightfield: domain-warped anisotropic ridged rock + diagonal erosion cuts
+float EvalRockHeight(float2 uv)
+{
+    // Organic domain warp (keeps periodic wrap intact in [0, 1))
+    float wx = TileFbm(uv + float2(0.13, 0.41), 4.0, 3) - 0.5;
+    float wy = TileFbm(uv + float2(0.67, 0.23), 4.0, 3) - 0.5;
+    float2 uvw = uv + float2(wx, wy) * 0.11;
+
+    // Sedimentary / metamorphic rock ledges (horizontally stretched anisotropic ridged FBM, integer periods for exact tiling)
+    float2 strataUV = float2(uvw.x, uvw.y * 2.0);
+    float ledges = TileRidged(strataUV, 4.0, 4);
+
+    // Steep diagonal glacial fracture seams & crag gullies (45-deg sheared periodic coordinates)
+    float2 shearA = float2(uvw.x + uvw.y, uvw.y - uvw.x);
+    float gullyA = TileRidged(shearA, 4.0, 4);
+
+    // Fine granular granite crags & micro-chiseled cliff facets
+    float crags = TileFbm(uvw + float2(0.37, 0.71), 16.0, 4);
+    float grit  = TileRidged(uv + float2(0.51, 0.19), 32.0, 2);
+
+    float h = ledges * 0.42 + gullyA * 0.30 + crags * 0.18 + grit * 0.10;
+    return saturate(h);
+}
+
+// Organic wind-rippled desert sand & alpine snow sastrugi heightfield
+float EvalRippleHeight(float2 uv)
+{
+    float warp = (TileFbm(uv + float2(0.21, 0.53), 4.0, 3) - 0.5) * 0.14;
+    float along = uv.x * 1.0 + uv.y * 1.0;
+    float primary = sin((along * 10.0 + warp * 14.0) * 6.2831853) * 0.5 + 0.5;
+    // Asymmetric windward/leeward sand crest profile
+    primary = pow(primary, 0.78);
+    float crossDrift = TileFbm(uv * float2(1.0, 2.0) + float2(warp, 0.37), 6.0, 3);
+    float micro = TileFbm(uv + float2(0.61, 0.11), 24.0, 3);
+    return saturate(primary * 0.46 + crossDrift * 0.34 + micro * 0.20);
+}
+
+[numthreads(8, 8, 1)]
+void BuildTerrainDetail(uint3 id : SV_DispatchThreadID)
+{
+    if ((int)id.x >= _Res || (int)id.y >= _Res) return;
+
+    float2 uv = (float2(id.x, id.y) + 0.5) / (float)_Res;
+    float eps = 1.0 / (float)_Res;
+
+    // 1. Fractured alpine rock & cliff strata height + sharp Sobel-like central-difference normal
+    float rH  = EvalRockHeight(uv);
+    float rL  = EvalRockHeight(uv - float2(eps, 0));
+    float rR  = EvalRockHeight(uv + float2(eps, 0));
+    float rD  = EvalRockHeight(uv - float2(0, eps));
+    float rU  = EvalRockHeight(uv + float2(0, eps));
+    float2 rockSlope = clamp(float2(rL - rR, rD - rU) * 18.0, -0.95, 0.95);
+
+    // 2. Talus scree, weathered gravel & soil micro-grain
+    float scree = saturate(TileFbm(uv + float2(0.41, 0.17), 12.0, 4) * 0.60
+                         + TileRidged(uv + float2(0.73, 0.59), 24.0, 3) * 0.40);
+
+    // 3. Organic alpine meadow, heather, lichen & forest floor mottling
+    float wMx = TileFbm(uv + float2(0.31, 0.67), 4.0, 2) - 0.5;
+    float wMy = TileFbm(uv + float2(0.83, 0.19), 4.0, 2) - 0.5;
+    float meadow = saturate(TileFbm(uv + float2(wMx, wMy) * 0.10, 6.0, 4));
+
+    // 4. Wind-rippled sand & snow sastrugi height + soft normal
+    float sH = EvalRippleHeight(uv);
+    float sL = EvalRippleHeight(uv - float2(eps, 0));
+    float sR = EvalRippleHeight(uv + float2(eps, 0));
+    float sD = EvalRippleHeight(uv - float2(0, eps));
+    float sU = EvalRippleHeight(uv + float2(0, eps));
+    float2 softSlope = clamp(float2(sL - sR, sD - sU) * 14.0, -0.95, 0.95);
+
+    _TerrainDetailOut[id.xy] = float4(rH, scree, meadow, sH);
+    _TerrainNormOut[id.xy]   = float4(rockSlope * 0.5 + 0.5, softSlope * 0.5 + 0.5);
+}

@@ -119,7 +119,11 @@ namespace Ooda.Turn
         int dogOurs => dogSetup.Ours;
         int dogTheirs => dogSetup.Theirs;
 
-        string DogfightNotice => dogOurs == 1 && dogTheirs == 1
+        string DogfightNotice => dogSetup.bomberDefense
+            ? $"Bomber Defense over {ArenaName}: {DogfightSetup.BomberName(dogSetup.bomberKind)} (short-range 1,100 ft manual gunners)" +
+              (dogOurs > 1 ? $" + {dogOurs - 1} escort{(dogOurs > 2 ? "s" : "")}" : "") +
+              $" vs {DogfightSetup.Describe(dogSetup.theirs)}. Aim with 3D orb, Gunner Pad, or IJKL; F to fire."
+            : dogOurs == 1 && dogTheirs == 1
             ? $"Dogfight over {ArenaName}: your {DogfightSetup.Short(dogSetup.ours[0])} against a {DogfightSetup.Short(dogSetup.theirs[0])}, {Scenarios.Name(dogStart)}."
             : $"Dogfight {dogOurs} v {dogTheirs} over {ArenaName}: {DogfightSetup.Describe(dogSetup.ours)} against {DogfightSetup.Describe(dogSetup.theirs)}, {Scenarios.Name(dogStart)}. Tab: your next plane, N: next target.";
 
@@ -208,8 +212,9 @@ namespace Ooda.Turn
                 r.holdEnd = f[f.Length - 1];
             }
 
-            // the lead: try arrows across the reach shell, firing all turn at the bright ghost (AI prediction or PvP What-If hypothesis)
-            if (b.ammo[0] <= 0 || b.Out(0)) return r;
+            // the lead: try arrows across the reach shell, firing all turn at the bright ghost (AI prediction or PvP What-If hypothesis).
+            // Manual-turret bombers never get an auto-aim lead ring: the player aims the defensive gunners themselves.
+            if (b.ammo[0] <= 0 || b.Out(0) || b.combat[0].manualTurret) return r;
             double Score(double phi, double frac, out Vec3d aim, out int hits, out double miss, out Vec3d point, out double fire)
             {
                 frac = Math.Max(0, Math.Min(1, frac));

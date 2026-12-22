@@ -570,8 +570,21 @@ namespace Ooda.EditorTools
                 }
                 if (felled > 0)
                 {
-                    System.IO.File.WriteAllBytes(forest, keep.ToArray());
+                    var forestComps = Object.FindObjectsByType<Ooda.Fx.Forest>(FindObjectsSortMode.None);
+                    foreach (var fc in forestComps) fc.trees = null;
+                    var loaded = AssetDatabase.LoadAssetAtPath<TextAsset>(forest);
+                    if (loaded != null) Resources.UnloadAsset(loaded);
+                    AssetDatabase.ReleaseCachedFileHandles();
+                    System.IO.Directory.CreateDirectory("Temp");
+                    string tmp = $"Temp/Forest_new_{System.Guid.NewGuid():N}.bytes";
+                    string old = $"Temp/Forest_old_{System.Guid.NewGuid():N}.bytes";
+                    System.IO.File.WriteAllBytes(tmp, keep.ToArray());
+                    System.IO.File.Move(forest, old);
+                    System.IO.File.Move(tmp, forest);
+                    try { System.IO.File.Delete(old); } catch { }
                     AssetDatabase.ImportAsset(forest, ImportAssetOptions.ForceUpdate);
+                    var reloaded = AssetDatabase.LoadAssetAtPath<TextAsset>(forest);
+                    foreach (var fc in forestComps) { fc.trees = reloaded; fc.enabled = false; fc.enabled = true; }
                 }
             }
             EditorUtility.SetDirty(data);
