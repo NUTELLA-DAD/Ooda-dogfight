@@ -165,6 +165,13 @@ Shader "Ooda/ToonLandModel"
                         vc *= lerp(1, band, red * steep * max(ground, stone));
                     }
 
+                    // the same grass and the same woods' floor as the Alps' terrain (ToonTerrain), so the green runs on across the join
+                    if (_ToonGhibli > 0.5)
+                    {
+                        half woodsFloor = 1 - smoothstep(0.42, 0.52, i.color.g);
+                        vc = lerp(vc, StoryMeadow(p.xz) * lerp(half3(1, 1, 1), half3(0.62, 0.78, 0.80), woodsFloor), green * ground * 0.8);
+                    }
+
                     // Organic meadow, scrub, rock, and desert ground variation
                     half3 painted = PaintGround(vc, p, green * ground, 0, rock * ground, 0, sand * ground);
                     if (_ToonGhibli > 0.5)

@@ -291,7 +291,8 @@ namespace Ooda.Turn.Core
             {
                 h = Country(x, z);
                 // the land comes down over its last 700 m to a beach, and shelves away under the water
-                h = inland > 0 ? 2.5 + (h - 2.5) * Smooth(0, 700, inland) : 2.5 + (SeaFloorM - 2.5) * Smooth(0, -800, inland);
+                // (quickly at first: a wide shallow would be all white surf)
+                h = inland > 0 ? 2.5 + (h - 2.5) * Smooth(0, 700, inland) : 2.5 + (SeaFloorM + 4 - 2.5) * Smooth(0, -800, inland) - 4 * Smooth(0, -70, inland);
                 if (inland > -500) h = Cut(x, z, h);
             }
             foreach (var s in Islets)

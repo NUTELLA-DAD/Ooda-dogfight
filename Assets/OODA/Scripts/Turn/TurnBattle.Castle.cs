@@ -10,8 +10,8 @@ using UnityEngine.InputSystem;
 namespace Ooda.Turn
 {
     /// <summary>
-    /// The Squadron's raid on the Adlerhorst (Turn/Core/Castle.cs): the castle with its red flags on its crag by the
-    /// snowy north (Fx/CastleScape, there in every mission as part of the island), and before the raid a map of the north
+    /// The Squadron's raid on the Adlerhorst (Turn/Core/Castle.cs): the castle with its red flags on its crag under the
+    /// volcano (Fx/CastleScape, there in every mission as part of the island), and before the raid a map of the country round it
     /// on which you pick the run-in track the bombers fly to it: the Canyon Run, Over the Lagoon or the North Sea Gap. The
     /// map draws each track, the castle, the heavy flak guns (with how far each reaches at the bombers' height on the
     /// picked track) and where the Bf 109s will meet you; the panel gives each track's length, height and guns. Fly this
@@ -311,7 +311,7 @@ namespace Ooda.Turn
             GUI.Label(new Rect(px, y, pw, AtWar ? 150 : 110), AtWar
                 ? $"Everything we have against the castle: {WarNote}. Pick the box's run-in: the first wave meets you on it, the second comes in from the flank. " +
                   "Your other flights break off to fight when the 109s close; Blue stays on you."
-                : "The enemy's castle sits on a summit in the snowy north, its red flags flying. Get the B-17s over it. " +
+                : "The enemy's black castle stands on a crag under the volcano, its red flags flying. Get the B-17s over it. " +
                   "Pick the run-in track they fly: the 109s will meet you on it, and the heavy flak's 88s reach the red shading at its height.", text); y += AtWar ? 140 : 100;
 
             for (int k = 0; k < Castle.Tracks.Length; k++)
@@ -393,7 +393,7 @@ namespace Ooda.Turn
         {
             string dir = System.IO.Path.GetDirectoryName(Application.dataPath);
             System.Collections.IEnumerator Shot(string name, float wait = 1.2f) { yield return new WaitForSeconds(wait); yield return Grab(System.IO.Path.Combine(dir, $"castle_{name}.bmp")); }
-            System.Collections.IEnumerator Planning() { while (briefing || phase != Phase.Planning || reading != null || thinking != null) yield return null; }
+            System.Collections.IEnumerator Planning() { while (phase != Phase.Over && (briefing || phase != Phase.Planning || reading != null || thinking != null)) yield return null; }
             PickRunIn(0);
             yield return Shot("1_map", 2f);
             PickRunIn(1);
@@ -415,6 +415,7 @@ namespace Ooda.Turn
             for (int t = 0; t < 40 && phase != Phase.Over; t++)
             {
                 yield return Planning();
+                if (phase == Phase.Over) break;      // (the raid can be lost before any flak has burst)
                 plan.aim = battle.planes[0].Forward; dirty = true;
                 Commit();
                 while (phase != Phase.Playing && phase != Phase.Over) yield return null;
@@ -442,6 +443,7 @@ namespace Ooda.Turn
             for (int t = 0; t < 60 && phase != Phase.Over && battle.strike.bombsLanded == 0; t++)
             {
                 yield return Planning();
+                if (phase == Phase.Over) break;
                 plan.aim = battle.planes[0].Forward; dirty = true;
                 playbackSpeed = 8f;
                 Commit();

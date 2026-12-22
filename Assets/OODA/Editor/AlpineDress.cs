@@ -66,6 +66,7 @@ namespace Ooda.EditorTools
             float clumpLo = Mathf.Lerp(0.23f, 0.56f, s);
             float forestLo = hill ? 45f : Mathf.Lerp(24f, 40f, s);
             return Step(forestLo, forestLo + 75, y) * (1 - Step(1150 + jitter, 1350 + jitter, y)) * (1 - Step(RockSlope - 3, RockSlope + 3, slope))
+                   * Step(150f, 800f, 10000f - Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) + 900f * (Mathf.PerlinNoise(x * 0.0011f + 7, z * 0.0011f + 3) - 0.5f))   // thins out before the terrain's edge: the land past it has no trees
                    * Step(clumpLo, clumpLo + 0.10f, Mathf.PerlinNoise(x * 0.0010f + 7, z * 0.0010f + 3));
         }
 

@@ -20,6 +20,7 @@ namespace Ooda.EditorTools
             Ooda.Fx.ToonLook.Apply();
             Ooda.Fx.CityScape.Ensure();
             Ooda.Fx.EastlandScape.Ensure();
+            Ooda.Fx.CastleScape.Ensure();
 
             string dir = Path.GetFullPath("IslandShots");
             Directory.CreateDirectory(dir);

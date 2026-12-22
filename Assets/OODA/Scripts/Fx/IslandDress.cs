@@ -32,7 +32,6 @@ namespace Ooda.Fx
         {
             if (made == this) made = null;
             foreach (var m in meshes) if (m != null) Destroy(m);
-            if (plumeMat != null) Destroy(plumeMat);
         }
 
         static Color32 C(int rgb) => EastlandScape.Plain(EastlandScape.Hex(rgb));
