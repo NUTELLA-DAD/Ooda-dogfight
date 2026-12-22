@@ -170,7 +170,8 @@ namespace Ooda.Turn.Core
         static float[] MakeCoarse()
         {
             var g = new float[CoarseNx * CoarseNz];
-            System.Threading.Tasks.Parallel.For(0, CoarseNz, j =>
+            // (on one thread: this runs while the class is still being set up, when another thread would wait for it for ever)
+            for (int j = 0; j < CoarseNz; j++)
             {
                 double z = CoarseZ0 + j * CoarseM;
                 for (int i = 0; i < CoarseNx; i++)
@@ -178,7 +179,7 @@ namespace Ooda.Turn.Core
                     double x = CoarseX0 + i * CoarseM, d = Shore.Distance(x, z, 40000, out _);
                     g[j * CoarseNx + i] = (float)(Shore.Inside(x, z) ? d : -d);
                 }
-            });
+            }
             return g;
         }
 
