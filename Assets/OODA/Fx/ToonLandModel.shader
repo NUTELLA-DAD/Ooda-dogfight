@@ -232,32 +232,27 @@ Shader "Ooda/ToonLandModel"
                     return half4(MixFog(ToonAtmosphere(vlit, p, 1), i.fog), 1);
                 }
 
-                // ---- Alpine mountain models: storybook warm sandstone-granite cliffs, spring meadows & crisp snow (Images 6-8) ----
+                // ---- Alpine mountain models: storybook cliffs in chiselled blocks (StoryRock), spring meadows & crisp snow (Images 6-8) ----
                 float up = N.y + (n - 0.5) * 0.18 + (detMacro.r - 0.5) * 0.06 * _ToonGhibli;
 
                 float strata = frac(p.y / _Strata + n * 1.7 + LandNoise(p.xz / (_Patch * 4)) * 2.3);
-                float rockBroad = LandNoise2(float2(p.x * 0.68 + p.z * 0.73, p.y * 0.95) / 360.0);
-                float rockMid   = LandNoise2(float2(p.x * 0.52 - p.z * 0.85, p.y * 1.15) / 145.0);
-                float rockStreak = LandNoise2(float2(p.x * 0.95 - p.z * 0.31, p.y * 0.22) / 95.0);
-                float rockTone  = saturate(rockBroad * 0.48 + rockMid * 0.28 + (det.r - 0.5) * 0.30 * _ToonGhibli + (rockStreak - 0.5) * 0.14);
-                half3 rockA = lerp(_RockA.rgb, half3(0.32, 0.35, 0.48), _ToonGhibli);
-                half3 rockMidCol = half3(0.54, 0.45, 0.40);
-                half3 rockB = lerp(_RockB.rgb, half3(0.74, 0.58, 0.44), _ToonGhibli);
-                half3 col = lerp(rockA, rockB, step(0.55, strata));
+                float rockMid = LandNoise2(float2(p.x * 0.52 - p.z * 0.85, p.y * 1.15) / 145.0);
+                half3 col = lerp(_RockA.rgb, _RockB.rgb, step(0.55, strata));
+                half3 rockTurn = 0;
+                half rockTone = 0.5;
                 if (_ToonGhibli > 0.5)
                 {
-                    col = lerp(rockA, rockMidCol, smoothstep(0.28, 0.42, rockTone));
-                    col = lerp(col, rockB, smoothstep(0.56, 0.70, rockTone));
-                    col *= lerp(0.84, 1.09, smoothstep(0.24, 0.76, det.r));
+                    float px = max(length(ddx(p)), length(ddy(p)));
+                    col = StoryRock(p, px, smoothstep(0.24, 0.76, det.r), rockTurn, rockTone);
+                    up += (rockTone - 0.5) * 0.10;       // (grass and snow end along the blocks' edges)
                 }
 
                 // Storybook lush spring Alpine meadow ledges in true linear space matching ToonTerrain (Images 6, 7, 8)
-                half grass = smoothstep(_GrassSlope - 0.06, _GrassSlope + 0.06, up) * (1 - smoothstep(_GrassHigh - 140, _GrassHigh + 140, p.y + (n - 0.5) * 200));
-                half3 grassA = lerp(_GrassA.rgb, half3(0.11, 0.30, 0.06), _ToonGhibli);
-                half3 grassB = lerp(_GrassB.rgb, half3(0.19, 0.39, 0.08), _ToonGhibli);
-                half3 meadowCol = lerp(grassA, grassB, smoothstep(0.32, 0.68, n));
+                half grass = smoothstep(_GrassSlope - 0.10, _GrassSlope + 0.06, up) * (1 - smoothstep(_GrassHigh - 140, _GrassHigh + 140, p.y + (n - 0.5) * 200));
+                half3 meadowCol = lerp(_GrassA.rgb, _GrassB.rgb, smoothstep(0.32, 0.68, n));
                 if (_ToonGhibli > 0.5)
                 {
+                    meadowCol = StoryMeadow(p.xz);
                     half heather = smoothstep(820.0, 1340.0, p.y + (n - 0.5) * 200.0);
                     meadowCol = lerp(meadowCol, half3(0.22, 0.27, 0.08), heather * 0.45);
                 }
@@ -273,7 +268,7 @@ Shader "Ooda/ToonLandModel"
                 snow = max(snow, _TexSnow * texSnowGate * smoothstep(0.58, 0.70, min(tex.r, min(tex.g, tex.b))));
                 half3 snowCol = lerp(_Snow.rgb, lerp(half3(0.78, 0.86, 0.96), half3(0.92, 0.94, 0.97), smoothstep(0.35, 0.65, det.a)), _ToonGhibli);
                 col = lerp(col, snowCol, snow);
-                col = PaintGround(col, p, grass * (1 - snow), 0, (1 - grass) * (1 - snow) * _ToonGhibli, snow, 0);
+                col = PaintGround(col, p, grass * (1 - snow), 0, 0, snow, 0);
 
                 half3 Nlit = N;
                 half ao = 1.0;
@@ -282,10 +277,10 @@ Shader "Ooda/ToonLandModel"
                 if (_ToonGhibli > 0.5 && _TerrainDetailReady > 0.5)
                 {
                     half rockW = (1.0 - grass) * (1.0 - snow);
-                    float3 nOff = (rockNMacro * 0.52 * macroVis + rockNFine * 0.32 * fineVis) * (rockW * 0.62)
+                    float3 nOff = rockTurn * (rockW + snow * 0.40) + (rockNMacro * 0.10 * macroVis + rockNFine * 0.14 * fineVis) * rockW
                                 + (softNMacro * 0.36 * macroVis + softNFine * 0.28 * fineVis) * (snow * 0.18 + grass * 0.12);
                     Nlit = normalize(N + nOff);
-                    ao = lerp(1.0, saturate(0.72 + det.r * 0.36), rockW * 0.70);
+                    ao = lerp(1.0, saturate(0.72 + det.r * 0.36), rockW * 0.35);
                     specStrength = max(snow * 0.18, rockW * 0.05);
                     roughness = lerp(0.82, 0.40, snow);
                 }

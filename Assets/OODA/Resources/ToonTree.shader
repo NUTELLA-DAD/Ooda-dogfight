@@ -70,7 +70,7 @@ Shader "Ooda/ToonTree"
                 half stand = smoothstep(0.35, 0.65, LandNoise(at / 260.0));
                 half own = LandHash(floor(at) + 0.5) - 0.5;
                 half3 high = lerp(_LeafHigh.rgb, _LeafAlt.rgb, stand);
-                half3 leaf = lerp(_LeafLow.rgb, high, saturate(a.color.r * 0.55 + a.color.g * 0.60 - 0.08));
+                half3 leaf = lerp(_LeafLow.rgb, high, saturate(a.color.r * 0.55 + a.color.g * 0.62));
                 leaf *= 1.0 + own * 2.0 * _Vary;
                 o.leaf = lerp(leaf, _Trunk.rgb, a.color.b);
                 o.open = a.color.g;
@@ -79,7 +79,7 @@ Shader "Ooda/ToonTree"
 
             half4 frag(Varyings i) : SV_Target
             {
-                half ao = saturate(0.30 + i.open * 0.75);
+                half ao = saturate(0.48 + i.open * 0.58);
                 half3 col = ToonLandLightEx(i.leaf, i.positionWS, normalize(i.normalWS), ao, 0.0, 0.85);
                 if (AnyIsNaN(col) || AnyIsInf(col)) col = i.leaf * 0.6;
                 return half4(MixFog(ToonAtmosphere(col, i.positionWS, 1), i.fog), 1);
