@@ -261,8 +261,10 @@ Shader "Ooda/ToonLandModel"
                     // Luminous warm Monument Valley / Zion red-rock canyon radiosity bounce on shaded slot-canyon walls!
                     if (_ToonGhibli > 0.5 && red > 0.05)
                     {
-                        Light sunC = GetMainLight();
-                        half inShade = 1.0 - smoothstep(0.02, 0.22, dot(Nlit, sunC.direction));
+                        // (shade is a face turned from the sun or one that something else shadows: leaving the second out took the
+                        // glow from the few stones on a shadowed wall that face the sun, and they were black scratches)
+                        Light sunC = GetMainLight(TransformWorldToShadowCoord(p + N * clamp(camDist * 0.012, 1.5, 9.0)));
+                        half inShade = 1.0 - smoothstep(0.02, 0.22, dot(Nlit, sunC.direction)) * smoothstep(0.30, 0.68, sunC.shadowAttenuation);
                         half3 canyonBounce = vc * half3(0.42, 0.25, 0.20) * (red * inShade * (0.45 + 0.55 * steep) * saturate(dot(sunC.color, 0.36)));
                         vlit += canyonBounce;
                     }
