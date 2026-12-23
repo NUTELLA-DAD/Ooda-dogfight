@@ -2353,7 +2353,7 @@ namespace Ooda.Turn
 
         /// <summary>
         /// Planning: the engine switches beside the throttle (left), and the gun MFD (right) with the flare and specials
-        /// switches over it. The timeline itself opens above the stick.
+        /// switches over it. The timeline is a page of that MFD (T).
         /// </summary>
         /// <summary>
         /// While the turn plays the throttle quadrant, the MFD and the weapon switches stay in the dash, looking but not taking clicks: the
@@ -2380,16 +2380,19 @@ namespace Ooda.Turn
             QuadrantGUI(ctl.quadrant);
             Rect wp = ctl.weapons;
 
-            // the weapon switches (flares, the specials) and the gun MFD; the timeline opens over the stick
+            // the weapon switches (flares, the specials) and the gun MFD; the timeline is a page of the MFD
             float mw = Mathf.Min(640, sw - 40);
-            if (showMoves || plan.HasMarks) MovesPanel((sw - mw) / 2, ctl.stickTop - 196 - 4, mw);
-            else movesRect = Rect.zero;
+            // the timeline is a page of the gun MFD (TurnBattle.MfdTime.cs), which sets movesRect when it draws it; only a
+            // bomber flown by hand, whose MFD is the gunner's, still gets the old panel over the stick
+            movesRect = Rect.zero;
+            if (MovesPanelLift > 0) MovesPanel((sw - mw) / 2, ctl.stickTop - 196 - 4, mw);
             WeaponSwitches(ctl.switchRow.x, ctl.switchRow.y, ctl.switchRow.width);
             GunMfd(wp);
         }
 
         /// <summary>
-        /// The timeline: a slider through the turn with a tick for each point, and the bank, pull, throttle, rudder and WEP
+        /// The timeline as a panel over the stick, now only for a bomber flown by hand (everyone else has it on the gun
+        /// MFD, TurnBattle.MfdTime.cs): a slider through the turn with a tick for each point, and the bank, pull, throttle, rudder and WEP
         /// in force at the slider's moment. Changing one sets it from that moment on (a point is made there);
         /// the x beside a setting the point sets lets it carry on from before instead.
         /// </summary>

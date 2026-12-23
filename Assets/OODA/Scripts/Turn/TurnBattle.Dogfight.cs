@@ -391,7 +391,7 @@ namespace Ooda.Turn
             {
                 var gs = Kept(label, "TurnBattle.Dogfight:354", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; gs_.wordWrap = false; gs_.fontSize = 14; });
                 float gw = Mathf.Min(sw - 40f, gs.CalcSize(new GUIContent(ghostReport)).x + 28f);
-                float gy = ctl.stickTop - (showMoves || plan.HasMarks ? 214 : 0) - 28f;
+                float gy = ctl.stickTop - MovesPanelLift - 28f;
                 Fill(new Rect((sw - gw) / 2f, gy, gw, 24f), new Color(0.06f, 0.08f, 0.05f, 0.78f));
                 Shadow(new Rect((sw - gw) / 2f, gy + 1f, gw, 22f), ghostReport, gs);
             }

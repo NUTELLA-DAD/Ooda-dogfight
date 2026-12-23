@@ -178,7 +178,7 @@ namespace Ooda.Turn
             s.normal.textColor = plan.missile ? (sun ? ChessAmber : ChessGold) : ChessMuted;
             float w = Mathf.Min(sw - 40f, s.CalcSize(new GUIContent(text)).x + 28f);
             // one row above the overpull pill (DrawStickStatusBadge), which itself sits above last turn's miss report
-            float y = ctl.stickTop - (showMoves || plan.HasMarks ? 214 : 0) - 60f - (ghostReport != null ? 30f : 0f);
+            float y = ctl.stickTop - MovesPanelLift - 60f - (ghostReport != null ? 30f : 0f);
             Fill(new Rect((sw - w) / 2f, y, w, 24f), new Color(0.06f, 0.08f, 0.05f, plan.missile ? 0.78f : 0.5f));
             Shadow(new Rect((sw - w) / 2f, y + 1f, w, 22f), text, s);
         }

@@ -14,7 +14,9 @@ namespace Ooda.Turn
     /// a small green outline of your aircraft where it is then, and the target's bright ghost where it is then. Seen from
     /// behind, the ribbon narrows with range like a gunsight's funnel: when the target's wings fit across it, the rounds
     /// fired around then hit. The moment follows the mouse over the burst bar (a green mark shows it), or [ and ] while the
-    /// timeline is shut, and starts each turn where your rounds first connect. K hides the funnel; the old lead ring on the
+    /// timeline is shut, and starts each turn where your rounds first connect. The ribbon shows when the camera is lined
+    /// up behind your ghost (the mouse on the burst bar), and also in the overview while the timeline is open on the MFD,
+    /// since the timeline takes the place of the MFD's own little funnel. K hides the funnel; the old lead ring on the
     /// target's path is a toggle now (L), off at first.
     /// </summary>
     public partial class TurnBattle
@@ -166,7 +168,9 @@ namespace Ooda.Turn
                     if (h.shooter == 0 && (h.target == j || j < 0)) first = Math.Min(first, h.fireTime - gp.startTime);
                 sightT = (float)(double.IsInfinity(first) ? turnSec / 2 : first);
             }
-            if (!sv) return;   // only lined up: from the overview chase it is just a long green trail
+            // lined up it is the gunsight's funnel. From the overview it is a long green ribbon off your ghost's nose, drawn
+            // there only while the timeline has the MFD's glass, where the little funnel otherwise is (FunnelInOverview)
+            if (!sv && !FunnelInOverview) return;
             int f = FunnelFrame();
             var me = gp.frames[0][f];
             if (me.down) return;
@@ -328,8 +332,8 @@ namespace Ooda.Turn
                 if (hitNow) { tag.normal.textColor = hitTracer; text = $"ON TARGET {range:F0} ft  (fired {fired:F2} s)"; }
                 else text = $"{range:F0} ft";
             }
-            if (!SightViewOn) return;   // the funnel and its labels show only lined up
-            Vector3 shift = view != null ? view.sightPos - UnityFrame.Pos(me.pos) : Vector3.zero;
+            if (!SightViewOn && !FunnelInOverview) return;   // the funnel and its labels show lined up, or in the overview with the timeline open
+            Vector3 shift = SightViewOn && view != null ? view.sightPos - UnityFrame.Pos(me.pos) : Vector3.zero;
             if (j >= 0 && ProjectionOn && read != null && read.target == j && read.pred != null && j < read.pred.Length && read.pred[j] != null) text += $"  {read.pred[j].chance[0] * 100:F0}%";
             var g = GuiPoint(UnityFrame.Pos(at) + shift);
             if (g != null) Shadow(new Rect(g.Value.x + 16, g.Value.y + 8, 360, 20), text, tag);

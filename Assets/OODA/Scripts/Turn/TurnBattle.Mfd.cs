@@ -13,7 +13,8 @@ namespace Ooda.Turn
     /// left) and a green phosphor screen. On the screen: the gun funnel as seen from your seat at the burst bar's moment
     /// (your rounds in the air as two lines a wingspan apart, a rung each 1,000 ft, the gun cross and the horizon, and
     /// the target's wings in red where it is then), and under it the trigger bar: drag on it to set the burst, the red band
-    /// where rounds fired would connect, a tick per predicted hit.
+    /// where rounds fired would connect, a tick per predicted hit. With the timeline open (T, or TIME along the bottom)
+    /// the glass above the trigger bar is the timeline instead (TurnBattle.MfdTime.cs).
     /// </summary>
     public partial class TurnBattle
     {
@@ -106,23 +107,30 @@ namespace Ooda.Turn
             }
             Legend(new Rect(b2.center.x - 30, ly, 60, 14), "TIME", showMoves || plan.HasMarks, TextAnchor.MiddleCenter, MfdGreen);
             if (hasMissiles) Legend(new Rect(b3.center.x - 30, ly, 60, 14), "IR", irView, TextAnchor.MiddleCenter, MfdGreen);
-            // left: the funnel's mode (K), the lead ring (L), the next target (N)
-            var l0 = Osb(0, false); if (Button(l0, true)) clicked = NextSightMode;
-            var l1 = Osb(1, false); if (Button(l1, true)) clicked = () => showLeadRing = !showLeadRing;
-            var l2 = Osb(2, false); if (Button(l2, true)) clicked = CycleTarget;
-            string fm = sightMode == SightMode.Off ? "FNL OFF" : sightMode == SightMode.Hover ? "FNL HOV" : "FNL ON";
-            Legend(new Rect(glass.x + 6, l0.center.y - 7, 70, 14), fm, sightMode != SightMode.Off, TextAnchor.MiddleLeft, MfdGreen);
-            Legend(new Rect(glass.x + 6, l1.center.y - 7, 70, 14), "RING", showLeadRing, TextAnchor.MiddleLeft, MfdGreen);
-            Legend(new Rect(glass.x + 6, l2.center.y - 7, 70, 14), "TGT", false, TextAnchor.MiddleLeft, MfdGreen);
+            // left: the funnel's mode (K), the lead ring (L), the next target (N). On the TIME page the glass beside them
+            // is the timeline's, so they are dark and their labels are not drawn (the keys still work).
+            bool timePage = MfdTimePage;
+            var l0 = Osb(0, false); if (Button(l0, !timePage)) clicked = NextSightMode;
+            var l1 = Osb(1, false); if (Button(l1, !timePage)) clicked = () => showLeadRing = !showLeadRing;
+            var l2 = Osb(2, false); if (Button(l2, !timePage)) clicked = CycleTarget;
+            if (!timePage)
+            {
+                string fm = sightMode == SightMode.Off ? "FNL OFF" : sightMode == SightMode.Hover ? "FNL HOV" : "FNL ON";
+                Legend(new Rect(glass.x + 6, l0.center.y - 7, 70, 14), fm, sightMode != SightMode.Off, TextAnchor.MiddleLeft, MfdGreen);
+                Legend(new Rect(glass.x + 6, l1.center.y - 7, 70, 14), "RING", showLeadRing, TextAnchor.MiddleLeft, MfdGreen);
+                Legend(new Rect(glass.x + 6, l2.center.y - 7, 70, 14), "TGT", false, TextAnchor.MiddleLeft, MfdGreen);
+            }
             if (HasRadar)
             {
-                var l3 = Osb(3, false); if (Button(l3, true)) clicked = ToggleRadarPage;
-                Legend(new Rect(glass.x + 6, l3.center.y - 7, 70, 14), "RDR", rdr, TextAnchor.MiddleLeft, MfdGreen);
+                var l3 = Osb(3, false); if (Button(l3, !timePage)) clicked = ToggleRadarPage;
+                if (!timePage) Legend(new Rect(glass.x + 6, l3.center.y - 7, 70, 14), "RDR", rdr, TextAnchor.MiddleLeft, MfdGreen);
             }
 
             // the trigger bar along the bottom of the glass, over the button legends
             Rect bar = new Rect(glass.x + 58, glass.yMax - 46, glass.width - 66, 14);
             TriggerBar(bar);
+            // the TIME page: the timeline takes the glass above the trigger bar (the funnel itself is out in the world)
+            if (timePage) { MfdTimeline(glass, bar); clicked?.Invoke(); return; }
             // the funnel in all the room left above it, right of the left legends (its range line along its bottom)
             Rect scope = new Rect(glass.x + 58, glass.y + 16, glass.width - 64, bar.y - glass.y - 32);
             if (rdr) { RadarHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14)); RadarScope(scope); }

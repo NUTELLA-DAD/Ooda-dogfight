@@ -511,7 +511,7 @@ namespace Ooda.Turn
             float bx = ctl.stick.center.x - bw / 2f;
             // Clear both the stick caption and the ghostReport line above it (no overlap!)
             float by = ctl.stickTop - bh - 6f - (ghostReport != null ? 30f : 0f);
-            if (showMoves || plan.HasMarks) by -= 206f;
+            by -= MovesPanelLift;
             Rect r = new Rect(bx, by, bw, bh);
             Fill(r, over ? new Color(0.62f, 0.10f, 0.08f, 0.92f) : new Color(0.24f, 0.20f, 0.05f, 0.92f));
             Fill(new Rect(r.x, r.y, r.width, 2), over ? ChessRed : ChessGold);
