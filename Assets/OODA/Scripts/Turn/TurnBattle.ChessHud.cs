@@ -304,9 +304,14 @@ namespace Ooda.Turn
             // In the Cloud Duel the board says how your speed stands against corner speed and who has the energy, so the
             // compact card leaves both out (the energy line comes back with the details).
             bool edgeLine = !cloudDuel || detail;
+            // The Cloud Duel's compact card is only what nothing else on the screen says: where the plan leaves you at
+            // the end of the turn, and what you have left to shoot. Your speed, height and G now are on the dials in the
+            // cockpit (when the dials are drawn), and the bandit's range and height are written on the board by it.
+            bool lean = cloudDuel && !detail;
+            bool nowRow = !(lean && ctl.pictures && ctl.asi.width > 0), foeRow = !lean;
             float cardW = 412f;
             float y = 16f;
-            float cardH = 6f + 28f + 21f + (havePlanEnd ? 22f : 0f) + (ownRow ? 20f : 0f) + 23f + 6f + 20f + (edgeLine ? 22f : 10f)
+            float cardH = 6f + 28f + (nowRow ? 21f : 0f) + (havePlanEnd ? 22f : 0f) + (ownRow ? 20f : 0f) + 23f + (foeRow ? 6f + 20f : 0f) + (edgeLine ? 22f : 12f)
                         + (detail ? 19f + 20f + 12f : 0f) + 8f;   // (the details end with a row as wide as the card: room under it for the "less")
             Rect card = new Rect(10, 10, cardW, cardH);
             guiRects.Add(card);
@@ -335,8 +340,11 @@ namespace Ooda.Turn
             // Current speed, altitude, G, plus corner-speed reference
             string extra = me.RocketBurning ? "  ROCKET" : me.brakeOut ? "  BRAKE" : "";
             double corner = me.numbers.CornerKias;
-            GUI.Label(new Rect(20, y, cardW - 24f, 20), $"{me.Kias:F0} KT  ·  {me.AltFt:N0} FT  ·  {me.g:F1} G{extra}", line);
-            y += 21f;
+            if (nowRow)
+            {
+                GUI.Label(new Rect(20, y, cardW - 24f, 20), $"{me.Kias:F0} KT  ·  {me.AltFt:N0} FT  ·  {me.g:F1} G{extra}", line);
+                y += 21f;
+            }
 
             // Planned end-of-turn Energy Delta (single crisp non-wrapping line)
             if (havePlanEnd)
@@ -369,6 +377,8 @@ namespace Ooda.Turn
             Bar(new Rect(20, y + 2, cardW - 24f, 14), battle.ammo[0] / Math.Max(0.1, battle.combat[0].ammoSec),
                 new Color(0.9f, 0.75f, 0.2f), ordText);
             y += 23f;
+
+            if (!foeRow) return card.yMax + 8f;
 
             // Divider between YOU and BANDIT
             Fill(new Rect(20, y, cardW - 24f, 1), new Color(ChessPanelEdge.r, ChessPanelEdge.g, ChessPanelEdge.b, 0.45f));

@@ -308,9 +308,9 @@ namespace Ooda.Turn
         }
 
         /// <summary>
-        /// The one line that answers "do I have a shot, and if not, what do I change", written on the arc of your rounds in
-        /// the overview. With a burst set that hits: how many hits. With none set but a shot there to take this turn (the
-        /// trigger held all turn would connect): when to fire, and the key. Otherwise: no shot, and what to do about it.
+        /// The few words that answer "do I have a shot", written on the arc of your rounds in the overview. With a burst
+        /// set that hits: how many hits. With none set but a shot there to take this turn (the trigger held all turn
+        /// would connect): when to fire, and the key. Otherwise: no shot (the arc is not on the bandit).
         /// </summary>
         string ShotVerdict(int target, out bool haveShot)
         {
@@ -321,9 +321,9 @@ namespace Ooda.Turn
                 foreach (var h in gunPreview.hits)
                     if (h.shooter == 0 && (h.target == target || target < 0)) first = Math.Min(first, h.fireTime - gunPreview.startTime);
             haveShot = planned > 0 || !double.IsInfinity(first);
-            if (planned > 0) return $"YOUR BULLETS: FIRING, {planned} HIT{(planned == 1 ? "" : "S")}";
-            if (haveShot) return $"YOUR BULLETS: SHOT AT {first:F1} s  ·  F FIRES";
-            return "YOUR BULLETS: NO SHOT  ·  STEER THIS ARC ONTO THE BANDIT";
+            if (planned > 0) return $"FIRING: {planned} HIT{(planned == 1 ? "" : "S")}";
+            if (haveShot) return $"SHOT AT {first:F1} s: PRESS F";
+            return "NO SHOT";
         }
 
         /// <summary>On the screen: the moment from the burst bar, its mark, the label by the target, and the K and L toggles.</summary>

@@ -725,16 +725,20 @@ namespace Ooda.Turn
                 if (myWave < 0 && WaveHasMyPlane(w)) myWave = w;
             }
             bool named = planners <= OodaNamedPips;
+            // Compact (a few aircraft, the details shut): one line and the scale with the names on it, nothing else. A
+            // click on the panel, like a click on the card at the top left, opens the details: what the score is made
+            // of, the waves' numbers, and which end of the scale is which.
+            bool compact = named && !Ooda.App.Progress.HudDetail;
 
             // The one thing the score decides, in plain words: do you choose before the others, or after seeing their moves.
             string who = flight.Count > 1 ? $"{CallSign(0).ToUpperInvariant()} PLANS" : "YOU PLAN";
             string headerText;
             Color headerColor;
             if (oodaWaitingWave) { headerText = "WAITING FOR OPPONENT"; headerColor = ChessAmber; }
-            else if (nWaves == 1 || myWave < 0) { headerText = "EVERYONE PLANS AT ONCE: no one sees another's move"; headerColor = ChessCream; }
-            else if (myWave == nWaves - 1) { headerText = $"{who} LAST: you see their moves before you choose"; headerColor = ChessGreen; }
-            else if (myWave == 0) { headerText = $"{who} FIRST: they see your move before they choose"; headerColor = ChessRed; }
-            else { headerText = $"{who} {myWave + 1} OF {nWaves}: you see the moves locked in before yours"; headerColor = ChessAmber; }
+            else if (nWaves == 1 || myWave < 0) { headerText = "ALL PLAN AT ONCE  ·  no one sees a move"; headerColor = ChessCream; }
+            else if (myWave == nWaves - 1) { headerText = $"{who} LAST  ·  you see their move"; headerColor = ChessGreen; }
+            else if (myWave == 0) { headerText = $"{who} FIRST  ·  they see your move"; headerColor = ChessRed; }
+            else { headerText = $"{who} {myWave + 1} OF {nWaves}  ·  you see the moves before yours"; headerColor = ChessAmber; }
 
             // What the score is made of: the base, then only the parts that are helping (green) or hurting (red) now.
             string whyText = $"OODA {myOoda.score} = {OodaInitiative.BaseScore} base";
@@ -758,21 +762,23 @@ namespace Ooda.Turn
             lo = Mathf.Max(5, lo - 10); hi = Mathf.Min(100, hi + 10);
             while (hi - lo < 40) { if (lo > 5) lo -= 5; if (hi - lo < 40 && hi < 100) hi += 5; if (lo <= 5 && hi >= 100) break; }
 
-            float panelW = Mathf.Max(560f, hdr.CalcSize(new GUIContent(headerText)).x + 28f, why.CalcSize(new GUIContent(whyText)).x + 28f);
-            float panelH = named ? 112f : 126f;
+            float panelW = compact ? Mathf.Max(380f, hdr.CalcSize(new GUIContent(headerText)).x + 28f)
+                                   : Mathf.Max(560f, hdr.CalcSize(new GUIContent(headerText)).x + 28f, why.CalcSize(new GUIContent(whyText)).x + 28f);
+            float panelH = compact ? 66f : named ? 112f : 126f;
             float px = (sw - panelW) * 0.5f;
             if (y < 235f && px < 432f) px = Mathf.Min(432f, sw - panelW - 12f);
 
             Rect panel = new Rect(px, y, panelW, panelH);
             guiRects.Add(panel);
             DrawChessCard(panel);
+            if (named && GUI.Button(panel, GUIContent.none, GUIStyle.none)) Ooda.App.Progress.HudDetail = !Ooda.App.Progress.HudDetail;
 
             hdr.normal.textColor = headerColor;
             GUI.Label(new Rect(px + 8f, y + 5f, panelW - 16f, 20f), headerText, hdr);
             why.normal.textColor = ChessMuted;
-            GUI.Label(new Rect(px + 8f, y + 25f, panelW - 16f, 16f), whyText, why);
+            if (!compact) GUI.Label(new Rect(px + 8f, y + 25f, panelW - 16f, 16f), whyText, why);
 
-            float rx = px + 22f, rw = panelW - 44f, bandTop = y + 44f, baseY = y + 90f;
+            float rx = px + 22f, rw = panelW - 44f, bandTop = compact ? y + 14f : y + 44f, baseY = compact ? y + 57f : y + 90f;
             float X(int score) => rx + (score - lo) / (float)Mathf.Max(1, hi - lo) * rw;
 
             // the waves' bands, with their order and state on top
@@ -786,7 +792,7 @@ namespace Ooda.Turn
                 Fill(new Rect(x0, bandTop + 14f, x1 - x0, 2f), new Color(c.r, c.g, c.b, active ? 1f : 0.6f));
                 string badge = done ? "done" : active ? (hasMine && !oodaWaitingWave ? "NOW" : "planning") : "next";
                 chipSt.normal.textColor = active ? c : done ? ChessGreen : ChessMuted;
-                GUI.Label(new Rect((x0 + x1) / 2 - 50f, bandTop - 1f, 100f, 15f), $"{w + 1} {badge}", chipSt);
+                if (!compact) GUI.Label(new Rect((x0 + x1) / 2 - 50f, bandTop - 1f, 100f, 15f), $"{w + 1} {badge}", chipSt);
             }
 
             // the ruler: a tick every 5, and (when the pips carry no names) a number every 10
@@ -858,6 +864,7 @@ namespace Ooda.Turn
             }
 
             // which end is which, and (only when the pips carry no names) what the colours mean, on a row of its own
+            if (compact) return y + panelH + 6f;
             var endSt = Kept(small, "Ooda.Ends", g => { g.fontSize = 10; g.wordWrap = false; g.clipping = TextClipping.Overflow; });
             endSt.normal.textColor = ChessMuted;
             float endY = named ? baseY + 5f : y + panelH - 16f;
