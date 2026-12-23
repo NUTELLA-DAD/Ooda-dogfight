@@ -178,18 +178,23 @@ namespace Ooda.Turn
             // in the lined-up chase view, everything of the funnel moves with the camera off the seat (see SightCamera)
             Vector3 shift = sv && view != null ? view.sightPos - UnityFrame.Pos(me.pos) : Vector3.zero;
 
-            // the stream: every round of yours in the air at this moment, nearest first
-            var stream = new List<(double range, Vec3d at)>();
+            // the stream: every round of yours in the air at this moment, the newest (nearest the muzzle) first. They are
+            // joined in the order they were fired, which is the order they lie along the stream however hard you are
+            // turning. (Joined by how far ahead they are along the gun line now, the rounds fired early in a hard turn,
+            // which lie far out to one side, fell between the newer ones, and the ribbon zigzagged out to them and back.)
+            // Lined up, a round's range is how far ahead it is along the gun line, as the gunsight shows it; from the
+            // overview it is how far from you it really is, so nothing far out to the side is drawn.
+            var stream = new List<(double range, Vec3d at, int fired)>();
             foreach (var tr in gp.traces)
             {
                 if (tr.owner != 0 || tr.missile) continue;
                 var p = tr.At(f);
                 if (p == null) continue;
-                double r = Vec3d.Dot(p.Value - me.pos, gun);
+                double r = sv ? Vec3d.Dot(p.Value - me.pos, gun) : (p.Value - me.pos).Length;
                 if (r < (sv ? Mathf.Max(funnelMinFt, 350f) : funnelMinFt) || r > funnelMaxFt) continue;   // lined up, it starts past your ghost
-                stream.Add((r, p.Value));
+                stream.Add((r, p.Value, tr.startFrame));
             }
-            stream.Sort((x, y) => x.range.CompareTo(y.range));
+            stream.Sort((x, y) => x.fired != y.fired ? y.fired.CompareTo(x.fired) : x.range.CompareTo(y.range));
 
             // the ribbon: a wingspan wide across your wings, so a target whose wings fit across it is in the rounds' path
             double half = SpanFt(j) / 2;
@@ -336,7 +341,8 @@ namespace Ooda.Turn
             Vector3 shift = SightViewOn && view != null ? view.sightPos - UnityFrame.Pos(me.pos) : Vector3.zero;
             if (j >= 0 && ProjectionOn && read != null && read.target == j && read.pred != null && j < read.pred.Length && read.pred[j] != null) text += $"  {read.pred[j].chance[0] * 100:F0}%";
             var g = GuiPoint(UnityFrame.Pos(at) + shift);
-            if (g != null) Shadow(new Rect(g.Value.x + 16, g.Value.y + 8, 360, 20), text, tag);
+            // (from the overview it goes above the target: the board's words about it are under it)
+            if (g != null) Shadow(new Rect(g.Value.x + 16, g.Value.y + (SightViewOn ? 8 : -28), 360, 20), text, tag);
             // the less likely moves: their chance, and ON TARGET when your rounds are at them then
             if (j < 0 || !ProjectionOn || read == null || read.target != j || read.spread == null) return;
             var pr = read.pred[j];
