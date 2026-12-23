@@ -2269,6 +2269,7 @@ namespace Ooda.Turn
                 GUI.Label(new Rect(0, sh * 0.22f, sw, 30), notice, Centred(label, "notice", 18));
             NetGUI(sw, label);
             float hudY = DrawInitiativeBarGUI(sw);
+            topCentreBottom = hudY;
             DrawWhatIfAndTimerGUI(sw, hudY);
             // the first two turns of a fight, with the help closed: the one thing to do, and where the rest is
             if (!showHelp && !tutorial && !bot && !InitiativeOn && !WhatIfMode && planning && battle.turn < 2 && warning == null)
@@ -2406,10 +2407,12 @@ namespace Ooda.Turn
             var st = plan.StateAt(markT);
 
             string head = !plan.HasMarks
-                ? $"Timeline at {markT:F1} s: flying to the arrow. Change anything below to set it from this moment instead."
+                ? $"Timeline at {markT:F1} s: following the arrow. Move a slider to change course from this moment."
                 : at >= 0 ? $"Point at {markT:F1} s: bright settings change here, dim ones carry on from before."
                           : $"At {markT:F1} s (no point here): change anything to put a point here.";
-            GUI.Label(new Rect(px, py, pw, 22), head, small);
+            GUI.Label(new Rect(px, py, pw - 84, 22), head, small);
+            // with no points set the panel is only open because T (or the MFD's TIME) opened it: the same again closes it
+            if (!plan.HasMarks && GUI.Button(new Rect(px + pw - 78, py - 4, 78, 22), "Hide (T)")) showMoves = false;
 
             // the bar: ticks for points, the white slider, seconds under it
             movesRect = new Rect(px + 30, py + 22, pw - 60, 22);

@@ -301,9 +301,12 @@ namespace Ooda.Turn
             // Compact by default: your speed and the planned end of the turn, ammo, and one line on the bandit with who
             // has the energy. A click on the card opens the details (the bandit's speed and height, its damage), kept.
             bool detail = Ooda.App.Progress.HudDetail;
+            // In the Cloud Duel the board says how your speed stands against corner speed and who has the energy, so the
+            // compact card leaves both out (the energy line comes back with the details).
+            bool edgeLine = !cloudDuel || detail;
             float cardW = 412f;
             float y = 16f;
-            float cardH = 6f + 28f + 21f + (havePlanEnd ? 22f : 0f) + (ownRow ? 20f : 0f) + 23f + 6f + 20f + 22f
+            float cardH = 6f + 28f + 21f + (havePlanEnd ? 22f : 0f) + (ownRow ? 20f : 0f) + 23f + 6f + 20f + (edgeLine ? 22f : 10f)
                         + (detail ? 19f + 20f + 12f : 0f) + 8f;   // (the details end with a row as wide as the card: room under it for the "less")
             Rect card = new Rect(10, 10, cardW, cardH);
             guiRects.Add(card);
@@ -345,7 +348,8 @@ namespace Ooda.Turn
                 deltaStyle.normal.textColor = plan.overpull > 0 || endKias < me.numbers.stallKias * 1.15 ? ChessRed
                     : Math.Abs(endKias - corner) <= 35 ? ChessGold
                     : dKias >= 0 ? ChessGreen : ChessAmber;
-                GUI.Label(new Rect(20, y, cardW - 24f, 19), $"END {endKias:F0} KT ({dKias:+0;-0;0})  ·  {dAlt:+0;-0;0} FT  ·  CNR {corner:F0}", deltaStyle);
+                GUI.Label(new Rect(20, y, cardW - 24f, 19), cloudDuel ? $"END OF TURN  {endKias:F0} KT ({dKias:+0;-0;0})  ·  {dAlt:+0;-0;0} FT"
+                                    : $"END {endKias:F0} KT ({dKias:+0;-0;0})  ·  {dAlt:+0;-0;0} FT  ·  CNR {corner:F0}", deltaStyle);
                 y += 22f;
             }
 
@@ -403,8 +407,11 @@ namespace Ooda.Turn
             if (energyDiff >= EnergyEdgeFt) { edgeText = $"+ ENERGY EDGE (+{energyDiff:F0} FT He)"; edgeStyle.normal.textColor = ChessGreen; }
             else if (energyDiff <= -EnergyEdgeFt) { edgeText = $"- BANDIT ENERGY EDGE ({energyDiff:F0} FT He)"; edgeStyle.normal.textColor = ChessRed; }
             else { edgeText = "= EVEN ENERGY - POSITION DECIDES"; edgeStyle.normal.textColor = ChessAmber; }
-            GUI.Label(new Rect(20, y, cardW - 110f, 19), edgeText, edgeStyle);
-            y += 22f;
+            if (edgeLine)
+            {
+                GUI.Label(new Rect(20, y, cardW - 110f, 19), edgeText, edgeStyle);
+                y += 22f;
+            }
 
             if (detail) SystemsRow(new Rect(20, y, cardW - 24f, 14), Shown(focus), battle.Out(focus), themName);
             return card.yMax + 8f;

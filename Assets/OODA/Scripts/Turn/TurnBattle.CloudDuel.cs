@@ -159,20 +159,28 @@ namespace Ooda.Turn
 
         // ---------- on screen ----------
 
-        /// <summary>The duel's line at the top: what it is and the missile's state, with no word of a lock.</summary>
+        /// <summary>
+        /// The duel's one line, above the stick (and above the timeline, the overpull pill and last turn's miss report):
+        /// the missile's state and the key that changes it, with no word of a lock. Safe, it is a quiet reminder of the
+        /// keys; set to fire, it is bright. How many missiles and flares are left is on the card at the top left.
+        /// </summary>
         void CloudDuelGui(float sw, float sh)
         {
             if (!cloudDuel || battle == null || briefing || replaying || small == null) return;
             ChessboardGui(sw, sh);
             if (phase != Phase.Planning) return;
-            var s = Kept(small, "Duel.Top", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleCenter; g.wordWrap = false; });
-            s.normal.textColor = ChessCream;
-            int left = battle.missiles[0];
-            string msl = left <= 0 ? "no missiles left"
-                       : plan.missile ? $"missile fires at {plan.missileAt:F0} s (G to change)"
-                       : $"{left} missile{(left == 1 ? "" : "s")}, safe (G to set when it fires)";
-            string sun = Seeker.SunInCone(battle.sunDir, battle.planes[0].Forward) ? "   SUN IN THE SEEKER" : "";
-            Shadow(new Rect(sw / 2 - 320, sh - 236, 640, 20), $"CLOUD DUEL   {msl}   flares {battle.flares[0]}   I: infrared{sun}", s);
+            var s = Kept(small, "Duel.Line", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleCenter; g.wordWrap = false; g.fontSize = 14; });
+            bool sun = Seeker.SunInCone(battle.sunDir, battle.planes[0].Forward);
+            string text = battle.missiles[0] <= 0 ? "NO MISSILES LEFT"
+                        : plan.missile ? $"MISSILE FIRES {plan.missileAt:F0} s INTO THE TURN   ·   G: change   ·   I: see its heat"
+                        : "MISSILE SAFE   ·   G: set when it fires   ·   I: infrared";
+            if (sun && battle.missiles[0] > 0) text += "   ·   SUN IN THE SEEKER";
+            s.normal.textColor = plan.missile ? (sun ? ChessAmber : ChessGold) : ChessMuted;
+            float w = Mathf.Min(sw - 40f, s.CalcSize(new GUIContent(text)).x + 28f);
+            // one row above the overpull pill (DrawStickStatusBadge), which itself sits above last turn's miss report
+            float y = ctl.stickTop - (showMoves || plan.HasMarks ? 214 : 0) - 60f - (ghostReport != null ? 30f : 0f);
+            Fill(new Rect((sw - w) / 2f, y, w, 24f), new Color(0.06f, 0.08f, 0.05f, plan.missile ? 0.78f : 0.5f));
+            Shadow(new Rect((sw - w) / 2f, y + 1f, w, 22f), text, s);
         }
     }
 }

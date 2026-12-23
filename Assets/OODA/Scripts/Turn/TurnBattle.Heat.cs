@@ -337,15 +337,22 @@ namespace Ooda.Turn
 
         // ---------- on screen ----------
 
-        /// <summary>The IR view's mark, and the warning when a missile is tracking you, with what your flares will do.</summary>
+        /// <summary>
+        /// The IR view's mark, and the warning when a missile is tracking you, with what your flares will do. Both go
+        /// under the top-centre HUD (the OODA panel, the wave clock), never over it: the warning is the one thing on
+        /// screen that must be read at once, so it gets a row and a dark plate of its own, and few words.
+        /// </summary>
         void IrGui(float sw, float sh)
         {
             if (battle == null || briefing) return;
+            bool planningNow = !replaying && (phase == Phase.Planning || phase == Phase.Thinking);
+            float top = planningNow ? Mathf.Max(8f, topCentreBottom) : 8f;
             if (irView)
             {
                 var s = Kept(GUI.skin.label, "TurnBattle.Heat:336", gs_ => { gs_.fontSize = 18; gs_.fontStyle = FontStyle.Bold; gs_.alignment = TextAnchor.UpperCenter; });
                 s.normal.textColor = new Color(0.92f, 1f, 0.94f, 0.95f);
-                GUI.Label(new Rect(sw / 2 - 160, 8, 320, 26), "IR  WHITE HOT   (I to leave)", s);
+                GUI.Label(new Rect(sw / 2 - 160, top, 320, 26), "IR  WHITE HOT   (I to leave)", s);
+                top += 28f;
             }
             if (replaying || phase != Phase.Planning) return;
             // a seeker on you now
@@ -353,12 +360,17 @@ namespace Ooda.Turn
             foreach (var b in battle.bullets)
                 if (b is Missile ms && !ms.radar && ms.target == 0) nearest = Math.Min(nearest, (ms.pos - battle.planes[0].state.pos).Length);
             if (double.IsInfinity(nearest)) return;
-            var w = Kept(GUI.skin.label, "TurnBattle.Heat:346", gs_ => { gs_.fontSize = 20; gs_.fontStyle = FontStyle.Bold; gs_.alignment = TextAnchor.UpperCenter; });
+            var w = Kept(GUI.skin.label, "TurnBattle.Heat:346", gs_ => { gs_.fontSize = 20; gs_.fontStyle = FontStyle.Bold; gs_.alignment = TextAnchor.MiddleCenter; gs_.wordWrap = false; });
             w.normal.textColor = Mathf.Repeat(Time.unscaledTime, 0.8f) < 0.5f ? missileWarnColor : new Color(1f, 0.85f, 0.3f);
-            string what = battle.flares[0] <= 0 ? "no flares left: break hard across it, or throttle back"
-                        : plan.holdFlares ? "flares HELD (3 to let them go)"
-                        : $"flares on auto, {battle.flares[0]} left (3 holds them)";
-            GUI.Label(new Rect(sw / 2 - 330, irView ? 34 : 8, 660, 28), $"MISSILE ON YOU  {nearest:N0} ft:  {what}", w);
+            string what = battle.flares[0] <= 0 ? "NO FLARES: break across it"
+                        : plan.holdFlares ? "flares HELD (3 lets them go)"
+                        : $"flares auto, {battle.flares[0]} left";
+            string text = $"MISSILE ON YOU  {nearest:N0} ft  ·  {what}";
+            float ww = Mathf.Min(sw - 20f, w.CalcSize(new GUIContent(text)).x + 32f);
+            Rect plate = new Rect((sw - ww) / 2, top, ww, 30f);
+            Fill(plate, new Color(0.16f, 0.02f, 0.02f, 0.86f));
+            Fill(new Rect(plate.x, plate.y, plate.width, 2f), missileWarnColor);
+            GUI.Label(plate, text, w);
         }
     }
 }

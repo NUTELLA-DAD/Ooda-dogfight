@@ -229,6 +229,7 @@ namespace Ooda.Turn
                           : warn ? new Color(ChessAmber.r, ChessAmber.g, ChessAmber.b, 0.82f)
                           : new Color(0.54f, 0.62f, 0.34f, 0.85f);
             Rect bar = new Rect(bx, topY, bw, bh);
+            topCentreBottom = topY + bh + 6f;
             guiRects.Add(bar);
             DrawChessCard(bar);
             Fill(new Rect(bx + 2, topY + 2, (bw - 4) * frac, bh - 4), fillCol);

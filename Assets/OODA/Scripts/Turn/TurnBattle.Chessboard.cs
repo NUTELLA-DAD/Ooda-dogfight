@@ -13,12 +13,11 @@ namespace Ooda.Turn
     /// of your aircraft at corner speed: your best turn fits a 2 x 2 block. On it:
     /// - your tightest circles left and right at your speed now, green at corner speed, amber when faster (the circle
     ///   spills past the block), blue when slower (the circle hardly shrinks, but you go round slower);
-    /// - each enemy's circles in thin red, a line dropped from it to the board with how far above or below you it is,
-    ///   and its OODA score at its foot;
+    /// - each enemy's circles in thin red, and a line dropped from it to the board with how far above or below you it is;
     /// - a gold cross where your planned turn ends;
-    /// - what makes up your OODA initiative score (OodaScore.Factors), each where it comes from: Angles on the line to the
-    ///   enemy it is scored against, Energy on its drop line, and G-Strain, Damage and Sensor in a card at your foot,
-    ///   green when it helps you, red when it hurts, grey when it is even.
+    /// - what is helping or hurting your OODA initiative score, each where it comes from: Angles on the line to the
+    ///   enemy it is scored against, Energy on its drop line, and G-Strain, Damage and Sensor under your plane, green
+    ///   when it helps you, red when it hurts, and not written at all when it is even (the sum is in the OODA panel).
     /// The squares are a mesh of their own (one quad each, see-through, rebuilt each frame); the lines go through the
     /// battle's line pool like every other planning line.
     /// </summary>
@@ -197,83 +196,81 @@ namespace Ooda.Turn
 
         // ---------- the labels on the board ----------
 
-        /// <summary>What helps and what hurts your OODA score, where it comes from, and each enemy's score at its foot.</summary>
+        /// <summary>
+        /// The words on the board, each said once and where it belongs, with no box: under each enemy how far above or
+        /// below you it is; under your own plane how your speed stands against corner speed (what the circles' colour
+        /// means); and the parts of your OODA score that are helping or hurting now, each where it comes from (Angles on
+        /// the line to the enemy it is scored against, Energy on that enemy's drop line, and G-Strain, Damage and Sensor
+        /// under your plane). A part that is even is not written at all. The whole sum is in the OODA panel at the top.
+        /// </summary>
         void ChessboardGui(float sw, float sh)
         {
             if (!BoardShown || (phase != Phase.Planning && phase != Phase.Thinking)) return;
             var sc = OodaScoreOfLocal(0);
             var me = battle.planes[0];
             double z = me.AltFt;
-            var tag = Kept(small, "Board.Tag", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleCenter; g.wordWrap = false; g.fontSize = 12; });
 
-            // each enemy: its OODA score and how far above or below you, at its foot on the board
+            // each enemy: how far above or below you, at its foot on the board (its score is on the OODA scale)
             for (int j = 0; j < battle.Count; j++)
             {
                 if (battle.side[j] == battle.side[0] || battle.Out(j) || HiddenFromMe(j)) continue;
                 var e = battle.planes[j].state.pos;
                 var gp = GuiPoint(OnBoard(e.x, e.y, z));
                 if (gp == null) continue;
-                var es = OodaScoreOfLocal(j);
                 double dz = e.z - z;
-                string hgt = Math.Abs(dz) < 150 ? "level" : $"{Math.Abs(dz):N0} ft {(dz > 0 ? "above" : "below")}";
-                tag.normal.textColor = ChessRed;
-                Shadow(new Rect(gp.Value.x - 90, gp.Value.y + 6, 180, 16), es != null ? $"OODA {es.Value.score} · {hgt}" : hgt, tag);
+                BoardTag(gp.Value.x, gp.Value.y + 14, Math.Abs(dz) < 150 ? "LEVEL WITH YOU" : $"{Math.Abs(dz):N0} FT {(dz > 0 ? "ABOVE" : "BELOW")}", ChessRed, sw, sh);
+            }
+
+            // your own plane: your speed against corner speed, in the colour of your circles, then the parts of the
+            // score that come from you alone, only while they hurt or help
+            var foot = GuiPoint(UnityFrame.Pos(me.state.pos));
+            if (foot != null)
+            {
+                var fit = TurnGrid.FitOf(me.Kias, boardCornerKias);
+                double off = Math.Abs(me.Kias - boardCornerKias);
+                float ty = foot.Value.y + 26;
+                BoardTag(foot.Value.x, ty, fit == TurnGrid.Fit.Corner ? "AT CORNER SPEED" : $"{off:F0} KT {(fit == TurnGrid.Fit.Fast ? "OVER" : "UNDER")} CORNER",
+                         fit == TurnGrid.Fit.Corner ? circleCorner : fit == TurnGrid.Fit.Fast ? circleFast : circleSlow, sw, sh);
+                if (sc != null)
+                {
+                    var s = sc.Value;
+                    if (s.gStrain != 0) BoardTag(foot.Value.x, ty += BoardTagStep, $"G-STRAIN {Signed(s.gStrain)}", FactorColor(s.gStrain), sw, sh);
+                    if (s.health != 0) BoardTag(foot.Value.x, ty += BoardTagStep, $"DAMAGE {Signed(s.health)}", FactorColor(s.health), sw, sh);
+                    if (s.sensor != 0) BoardTag(foot.Value.x, ty += BoardTagStep, $"SENSOR {Signed(s.sensor)}", FactorColor(s.sensor), sw, sh);
+                }
             }
             if (sc == null) return;
-            var s = sc.Value;
 
-            // Angles on the line to the enemy it is scored against, at its middle
+            // Angles on the line to the enemy it is scored against, at its middle; Energy on that enemy's drop line,
+            // halfway up (your height and speed against theirs)
             int foe = OodaFoe();
-            if (foe >= 0 && !HiddenFromMe(foe))
+            if (foe < 0 || HiddenFromMe(foe)) return;
+            var fp = battle.planes[foe].state.pos;
+            if (sc.Value.angles != 0)
             {
-                var fp = battle.planes[foe].state.pos;
                 var mid = GuiPoint(OnBoard((me.state.pos.x + fp.x) / 2, (me.state.pos.y + fp.y) / 2, z));
-                if (mid != null)
-                {
-                    tag.normal.textColor = FactorColor(s.angles);
-                    Shadow(new Rect(mid.Value.x - 70, mid.Value.y - 18, 140, 16), $"ANGLES {Signed(s.angles)}", tag);
-                }
-                // Energy on the enemy's drop line, halfway up: your height and speed against theirs
-                var up = GuiPoint(UnityFrame.Pos(new Vec3d(fp.x, fp.y, (fp.z + z) / 2)));
-                if (up != null)
-                {
-                    tag.normal.textColor = FactorColor(s.energy);
-                    Shadow(new Rect(up.Value.x + 8, up.Value.y - 8, 150, 16), $"ENERGY {Signed(s.energy)}", tag);
-                }
+                if (mid != null) BoardTag(mid.Value.x, mid.Value.y - 10, $"ANGLES {Signed(sc.Value.angles)}", FactorColor(sc.Value.angles), sw, sh);
             }
-
-            // the whole score at your foot: all five, each green, red or grey, and how fast you are against corner speed
-            var foot = GuiPoint(UnityFrame.Pos(me.state.pos));
-            if (foot == null) return;
-            var fs = s.Factors();
-            float w = 172, rowH = 15, hgtCard = 24 + rowH * fs.Length + 18;
-            var card = new Rect(Mathf.Clamp(foot.Value.x + 40, 8, sw - w - 8), Mathf.Clamp(foot.Value.y - hgtCard / 2, 8, sh - hgtCard - 8), w, hgtCard);
-            Fill(card, new Color(0.06f, 0.07f, 0.05f, 0.72f * hudAlpha));
-            Fill(new Rect(card.x, card.y, card.width, 2), FactorColor(s.score - OodaInitiative.BaseScore));
-            var head = Kept(small, "Board.Head", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleLeft; g.wordWrap = false; g.fontSize = 12; });
-            head.normal.textColor = ChessCream;
-            GUI.Label(new Rect(card.x + 8, card.y + 4, w - 16, 16), $"YOUR OODA {s.score}  (base {OodaInitiative.BaseScore})", head);
-            var row = Kept(small, "Board.Row", g => { g.alignment = TextAnchor.MiddleLeft; g.wordWrap = false; g.fontSize = 12; });
-            var num = Kept(small, "Board.Num", g => { g.alignment = TextAnchor.MiddleRight; g.wordWrap = false; g.fontSize = 12; g.fontStyle = FontStyle.Bold; });
-            for (int k = 0; k < fs.Length; k++)
+            if (sc.Value.energy != 0)
             {
-                var f = fs[k];
-                float y = card.y + 22 + k * rowH;
-                // a little bar: where the value sits in what the factor can do, from its worst to its best
-                float bx = card.x + 82, bw = 50;
-                Fill(new Rect(bx, y + 6, bw, 3), new Color(1f, 1f, 1f, 0.12f));
-                float zero = Mathf.InverseLerp(f.min, f.max, 0), at = Mathf.InverseLerp(f.min, f.max, f.value);
-                float a0 = Mathf.Min(zero, at), a1 = Mathf.Max(zero, at);
-                Fill(new Rect(bx + bw * a0, y + 5, Mathf.Max(2, bw * (a1 - a0)), 5), FactorColor(f.value, 0.9f));
-                row.normal.textColor = f.value == 0 ? ChessMuted : ChessCream;
-                GUI.Label(new Rect(card.x + 8, y, 74, rowH), f.name, row);
-                num.normal.textColor = FactorColor(f.value);
-                GUI.Label(new Rect(card.x + w - 40, y, 32, rowH), f.value == 0 ? "0" : Signed(f.value), num);
+                var up = GuiPoint(UnityFrame.Pos(new Vec3d(fp.x, fp.y, (fp.z + z) / 2)));
+                if (up != null) BoardTag(up.Value.x + 60, up.Value.y, $"ENERGY {Signed(sc.Value.energy)}", FactorColor(sc.Value.energy), sw, sh);
             }
-            var fit = TurnGrid.FitOf(me.Kias, boardCornerKias);
-            row.normal.textColor = fit == TurnGrid.Fit.Corner ? circleCorner : fit == TurnGrid.Fit.Fast ? circleFast : circleSlow;
-            GUI.Label(new Rect(card.x + 8, card.y + 22 + fs.Length * rowH, w - 16, 16),
-                      $"{me.Kias:F0} kt · corner {boardCornerKias:F0} · {(fit == TurnGrid.Fit.Corner ? "AT CORNER" : fit == TurnGrid.Fit.Fast ? "FAST" : "SLOW")}", row);
+        }
+
+        /// <summary>The height of one line of words on the board, points: tags stacked under your plane are this far apart.</summary>
+        const float BoardTagStep = 17f;
+
+        /// <summary>
+        /// A few words on the board, centred on a point of the screen (points) and kept wholly on screen: a tag whose
+        /// point is at the edge slides in, never cut off.
+        /// </summary>
+        void BoardTag(float cx, float cy, string text, Color colour, float sw, float sh)
+        {
+            var tag = Kept(small, "Board.Tag2", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleCenter; g.wordWrap = false; g.fontSize = 13; g.clipping = TextClipping.Overflow; });
+            float w = tag.CalcSize(new GUIContent(text)).x + 10f;
+            tag.normal.textColor = colour;
+            Shadow(new Rect(Mathf.Clamp(cx - w / 2, 6f, Mathf.Max(6f, sw - w - 6f)), Mathf.Clamp(cy - 9f, 6f, Mathf.Max(6f, sh - 24f)), w, 18f), text, tag);
         }
     }
 }
