@@ -387,7 +387,7 @@ namespace Ooda.Turn.Core
     }
 
     /// <summary>Why a missile lost its target.</summary>
-    public enum MissileLoss { None, Seeker, Gone, Flare, Notch, Radar, Chaff, Well, Blink }
+    public enum MissileLoss { None, Seeker, Gone, Flare, Notch, Radar, Chaff, Well, Blink, Cloud, Sun, Nothing }
 
     /// <summary>
     /// Radar and radar missiles, for jets only (a warbird has no radar: CombatNumbers.radarRangeFt 0), kept arcade simple.

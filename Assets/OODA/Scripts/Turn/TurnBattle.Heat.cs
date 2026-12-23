@@ -219,6 +219,12 @@ namespace Ooda.Turn
                 {
                     bool live = r == null || k >= r.frames.Length || r.frames[k] == null;
                     var f = live ? default : r.frames[k][Mathf.Min(now, r.frames[k].Length - 1)];
+                    // the Cloud Duel: a cloud between your plane and this one hides its heat
+                    if (cloudDuel && k != 0 && k < battle.Count)
+                    {
+                        Vec3d eye = live || r.frames[0] == null ? battle.planes[0].state.pos : r.frames[0][Mathf.Min(now, r.frames[0].Length - 1)].pos;
+                        if (DuelHidesHeat(eye, live ? battle.planes[k].state.pos : f.pos)) continue;
+                    }
                     AircraftGlow(views[k], battle.combat[k], live ? battle.down[k] : f.down, live ? battle.planes[k].RocketBurning : f.rocket, !live && f.ram,
                                  live ? battle.planes[k].systems.RimeCold : f.rime >= Systems.RimeColdAt);
                 }

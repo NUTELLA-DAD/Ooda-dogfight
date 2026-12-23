@@ -53,6 +53,14 @@ namespace Ooda.Turn.Core
     public class Battle
     {
         public const double StepSec = 0.02;
+        /// <summary>
+        /// Heat-seekers by hand (the Cloud Duel; see Seeker): no lock is shown or waited for. A missile fired by hand
+        /// leaves when its plan says and takes what its narrow seeker sees then; every heat-seeker loses a target that a
+        /// cloud hides from it. Off (every other fight), they launch on a lock and see through cloud, as before.
+        /// </summary>
+        public bool manualSeekers;
+        /// <summary>Toward the sun (unit, world: x east, y north, z up), for the seekers; zero for no sun. Set by the scene.</summary>
+        public Vec3d sunDir;
         public const double CollisionFt = 25;
 
         public FlightModel[] planes = new FlightModel[0];
@@ -612,10 +620,31 @@ namespace Ooda.Turn.Core
                 for (int i = 0; i < n; i++)
                 {
                     if (!plans[i].missile || launched[i] || missiles[i] <= 0 || Out(i)) continue;
-                    int tgt = LockTarget(i, plans[i].missileTarget);
-                    if (tgt < 0) continue;
                     var m = planes[i];
-                    var ms = Missile.Make(i, side[i], tgt, m.state.pos + m.Forward * 20 - m.Up * 4, m.state.vel + m.Forward * 60, time + StepSec);
+                    Missile ms;
+                    if (plans[i].missileManual && manualSeekers)
+                    {
+                        // fired by hand: at its moment, whatever is ahead; the seeker takes what it sees then (see Seeker)
+                        if (k < steps && t + StepSec <= Math.Max(0, plans[i].missileAt) + 1e-9) continue;
+                        ms = Missile.Make(i, side[i], -1, m.state.pos + m.Forward * 20 - m.Up * 4, m.state.vel + m.Forward * 60, time + StepSec);
+                        var look = Seeker.Acquire(this, i, m.state.pos, m.Forward);
+                        if (look.took == Seeker.Took.Aircraft) { ms.target = look.index; ms.aimedAt = look.index; }
+                        else if (look.took == Seeker.Took.Flare) ms.decoy = look.index;
+                        else ms.lost = look.took == Seeker.Took.Sun ? MissileLoss.Sun : MissileLoss.Nothing;
+                    }
+                    else
+                    {
+                        int tgt = LockTarget(i, plans[i].missileTarget);
+                        if (tgt < 0) continue;
+                        if (manualSeekers)
+                        {
+                            // the AI's launch on its own judgment still goes through the same seeker: it takes what it sees
+                            var look = Seeker.Acquire(this, i, m.state.pos, m.Forward);
+                            if (look.took != Seeker.Took.Aircraft) continue;
+                            tgt = look.index;
+                        }
+                        ms = Missile.Make(i, side[i], tgt, m.state.pos + m.Forward * 20 - m.Up * 4, m.state.vel + m.Forward * 60, time + StepSec);
+                    }
                     bullets.Add(ms);
                     missiles[i]--; launched[i] = true;
                     cloakUntil[i] = Math.Min(cloakUntil[i], time);
@@ -721,6 +750,8 @@ namespace Ooda.Turn.Core
                             // a radar missile rides the shooter's radar: it goes dumb once that lets go of the target
                             if (ms.radar && ms.target >= 0 && !Illuminating(ms.owner, ms.target)) ms.Lose(MissileLoss.Radar);
                             bool ok = ms.target >= 0 && ms.target < n && !Out(ms.target);
+                            // by hand, a heat-seeker sees only what no cloud hides: a cloud between it and the target, and it is lost
+                            if (ok && manualSeekers && !ms.radar && CloudBetween(ms.pos, planes[ms.target].state.pos)) { ms.Lose(MissileLoss.Cloud); ok = false; }
                             ms.Step(ok ? planes[ms.target].state.pos : default, ok ? planes[ms.target].state.vel : default, ok, dt);
                         }
                     }

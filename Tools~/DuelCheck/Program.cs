@@ -1,0 +1,204 @@
+// Checks of the Cloud Duel prototype without Unity: the heat-seeker fired by hand (Turn/Core/Seeker.cs) takes the
+// hottest thing in its narrow cone at the moment it leaves and nothing else (no lock, no auto launch); cloud hides heat
+// from it, the sun blinds it, a flare can steal it; the missile leaves at the planned moment and hits a target it took
+// and misses one it didn't; the AI's own launches still work. Then the turn-circle chessboard (TurnGrid): each type's
+// corner speed and square, and the circles. Then the OODA score's factors, as the board shows them.
+// Usage: dotnet run   (exit code = failures)
+using System;
+using System.Linq;
+using Ooda.Flight.Core;
+using Ooda.Turn.Core;
+
+static class Program
+{
+    static int fails;
+    static void Check(bool ok, string what) { if (!ok) fails++; Console.WriteLine($"  {(ok ? "ok  " : "FAIL")} {what}"); }
+
+    static FlightModel At(AircraftNumbers n, Vec3d pos, double kias, double hdg, double throttle = 1) =>
+        new FlightModel(n, PointMass.Make(pos, Atmosphere.IasToTasKt(kias, pos.z), hdg)) { throttle = throttle };
+
+    /// <summary>A P-51 at the origin heading north, a Bf 109 at (x, y) ft heading hdg, at 10,000 ft over open sea (no cloud).</summary>
+    static Battle Pair(double x, double y, double hdg = Math.PI / 2, double throttle = 1, Vec3d? origin = null)
+    {
+        var o = origin ?? new Vec3d(0, 0, 10000);
+        var b = new Battle(At(AircraftNumbers.P51D(), o, 300, Math.PI / 2), CombatNumbers.P51D(),
+                           At(AircraftNumbers.Bf109G(), o + new Vec3d(x, y, 0), 280, hdg, throttle), CombatNumbers.Bf109G());
+        b.manualSeekers = true;
+        b.missiles[0] = b.missiles[1] = 2;
+        return b;
+    }
+
+    static int Main()
+    {
+        Console.WriteLine("The seeker at launch");
+        {
+            var b = Pair(0, 4000);
+            var look = Seeker.Acquire(b, 0, b.planes[0].state.pos, b.planes[0].Forward);
+            Check(look.took == Seeker.Took.Aircraft && look.index == 1, $"a 109 4,000 ft dead ahead, tail on: taken ({look})");
+            Check(Math.Abs(Seeker.Signal(1, Missile.MaxRangeFt) - 1) < 1e-9 && Math.Abs(Seeker.ReachFt(1) - Missile.MaxRangeFt) < 1e-6,
+                  "a full-throttle engine from astern shows signal 1 at 9,000 ft");
+            var off = Pair(4000 * Math.Sin(15 * Math.PI / 180), 4000 * Math.Cos(15 * Math.PI / 180));
+            look = Seeker.Acquire(off, 0, off.planes[0].state.pos, off.planes[0].Forward);
+            Check(look.took == Seeker.Took.Nothing, $"15 degrees off the nose (outside the {Seeker.ConeDeg} degree cone): nothing, where the auto launch would lock ({off.LockTarget(0)})");
+            var far = Pair(0, 11000);
+            look = Seeker.Acquire(far, 0, far.planes[0].state.pos, far.planes[0].Forward);
+            Check(look.took == Seeker.Took.Nothing, "11,000 ft ahead at full throttle: too faint");
+            var idle = Pair(0, 7000, throttle: 0);
+            double sIdle = Seeker.SignalOf(idle, 1, idle.planes[0].state.pos, idle.planes[0].Forward);
+            idle.planes[1].throttle = 1;
+            double sFull = Seeker.SignalOf(idle, 1, idle.planes[0].state.pos, idle.planes[0].Forward);
+            Check(sIdle < 1 && sFull >= 1, $"7,000 ft: at idle {sIdle:F2} (too faint), at full throttle {sFull:F2} (taken)");
+            var head = Pair(0, 4000, -Math.PI / 2);
+            double sHead = Seeker.SignalOf(head, 1, head.planes[0].state.pos, head.planes[0].Forward);
+            var head2 = Pair(0, 6000, -Math.PI / 2);
+            double sHead2 = Seeker.SignalOf(head2, 1, head2.planes[0].state.pos, head2.planes[0].Forward);
+            Check(sHead >= 1 && sHead2 < 1, $"head on, the engine shows a quarter: {sHead:F2} at 4,000 ft (taken), {sHead2:F2} at 6,000 ft (not)");
+            var close = Pair(0, 900);
+            look = Seeker.Acquire(close, 0, close.planes[0].state.pos, close.planes[0].Forward);
+            Check(look.took == Seeker.Took.Nothing, $"900 ft: inside the {Missile.MinRangeFt} ft arming range, nothing");
+        }
+
+        Console.WriteLine("\nThe sun and the flares");
+        {
+            var b = Pair(0, 4000);
+            b.sunDir = new Vec3d(0, 1, 0.1).Normalized;
+            var look = Seeker.Acquire(b, 0, b.planes[0].state.pos, b.planes[0].Forward);
+            Check(look.took == Seeker.Took.Sun, "the sun just over the target: the seeker takes the sun");
+            b.sunDir = new Vec3d(1, 0, 0.5).Normalized;
+            look = Seeker.Acquire(b, 0, b.planes[0].state.pos, b.planes[0].Forward);
+            Check(look.took == Seeker.Took.Aircraft, "the sun off to the side: the target again");
+            b.sunDir = new Vec3d(0, 1, -0.05).Normalized;
+            Check(!Seeker.SunInCone(b.sunDir, b.planes[0].Forward), "a sun under the horizon blinds nothing");
+            b.sunDir = default;
+            var f = Flare.Make(7, 1, 1, b.planes[1].state.pos + new Vec3d(0, -100, -20), b.planes[1].state.vel, 0);
+            f.age = 0.3;
+            b.bullets.Add(f);
+            look = Seeker.Acquire(b, 0, b.planes[0].state.pos, b.planes[0].Forward);
+            Check(look.took == Seeker.Took.Flare && look.index == 7, $"a fresh flare beside the target is hotter: the seeker takes the flare ({look})");
+        }
+
+        Console.WriteLine("\nCloud hides heat");
+        {
+            var a = Arenas.Get(Arenas.CloudIndex);
+            bool found = false; Vec3d sp = default, tp = default;
+            var c = a.CentreFt;
+            for (double dx = -30000; dx <= 30000 && !found; dx += 1500)
+                for (double dy = -30000; dy <= 30000 && !found; dy += 1500)
+                    for (double alt = 4000; alt <= 9000 && !found; alt += 1000)
+                    {
+                        var s = new Vec3d(c.x + dx, c.y + dy, alt);
+                        var t = s + new Vec3d(0, 4000, 0);
+                        if (Battle.CloudBetween(s, t) && !Battle.CloudBetween(s, s + new Vec3d(0, 300, 0)) && !Battle.CloudBetween(t, t - new Vec3d(0, 300, 0)))
+                        { found = true; sp = s; tp = t; }
+                    }
+            Check(found, "found a cloud between two points 4,000 ft apart over the Cloud Sea");
+            if (found)
+            {
+                var b = Pair(0, 4000, origin: sp);
+                var look = Seeker.Acquire(b, 0, b.planes[0].state.pos, b.planes[0].Forward);
+                Check(look.took == Seeker.Took.Nothing, $"a 109 tail on 4,000 ft ahead behind that cloud: nothing ({look})");
+                Check(b.LockTarget(0) == 1, "(the old auto launch sees through it: it would lock)");
+            }
+        }
+
+        Console.WriteLine("\nFired by hand");
+        {
+            // straight ahead at 4,000 ft, flares held, fired 1 s into the turn
+            var b = Pair(0, 4000);
+            var shot = new TurnPlan { aim = new Vec3d(0, 1, 0), throttle = 1, missile = true, missileManual = true, missileAt = 1.0 };
+            double launchAt = -1; int took = -2; bool hit = false;
+            for (int turn = 0; turn < 4; turn++)
+            {
+                var them = new TurnPlan { aim = b.planes[1].Forward, throttle = 1, holdFlares = true };
+                double t0 = b.time;
+                var r = b.Resolve(new TurnPlan?[] { turn == 0 ? shot : TurnPlan.Straight(b.planes[0]), them }, 3,
+                    onStep: (bb, k) => { foreach (var x in bb.bullets) if (x is Missile ms && launchAt < 0) { launchAt = ms.fireTime - t0; took = ms.target; } });
+                hit |= r.hits.Any(h => h.shooter == 0 && h.damage >= 5);
+            }
+            Check(Math.Abs(launchAt - 1.0) < 0.05, $"leaves at the planned moment: {launchAt:F2} s into the turn");
+            Check(took == 1, "its seeker took the 109");
+            Check(hit, "and it hits");
+            Check(b.missiles[0] == 1, "one missile spent");
+
+            // pointing 30 degrees away: it still goes (no lock to wait for) and flies on dumb
+            var w = Pair(4000 * Math.Sin(30 * Math.PI / 180), 4000 * Math.Cos(30 * Math.PI / 180));
+            double wl = -1; int wt = -2; MissileLoss why = MissileLoss.None; bool whit = false;
+            for (int turn = 0; turn < 4; turn++)
+            {
+                var them = new TurnPlan { aim = w.planes[1].Forward, throttle = 1, holdFlares = true };
+                var r = w.Resolve(new TurnPlan?[] { turn == 0 ? shot : TurnPlan.Straight(w.planes[0]), them }, 3,
+                    onStep: (bb, k) => { foreach (var x in bb.bullets) if (x is Missile ms && wl < 0) { wl = ms.fireTime; wt = ms.target; why = ms.lost; } });
+                whit |= r.hits.Any(h => h.shooter == 0 && h.damage >= 5);
+            }
+            Check(wl >= 0 && wt == -1 && why == MissileLoss.Nothing, $"30 degrees off: it leaves anyway, with nothing in its seeker ({why})");
+            Check(!whit, "and misses");
+
+            // the same plan in a battle without manual seekers launches as before (on a lock), not at the moment
+            var old = Pair(0, 4000); old.manualSeekers = false;
+            double ol = -1;
+            old.Resolve(new TurnPlan?[] { shot, new TurnPlan { aim = old.planes[1].Forward, throttle = 1, holdFlares = true } }, 3,
+                onStep: (bb, k) => { foreach (var x in bb.bullets) if (x is Missile ms && ol < 0) ol = ms.fireTime; });
+            Check(ol >= 0 && ol < 0.1, $"without the duel's rule the plan launches at once on the lock, as before ({ol:F2} s)");
+        }
+
+        Console.WriteLine("\nThe AI's launch, on its own judgment, through the same seeker");
+        {
+            var b = Pair(0, 4000);
+            var ai = new TurnPlan { aim = new Vec3d(0, 1, 0), throttle = 1, missile = true, missileTarget = 1 };
+            int took = -2;
+            b.Resolve(new TurnPlan?[] { ai, new TurnPlan { aim = b.planes[1].Forward, throttle = 1, holdFlares = true } }, 3,
+                onStep: (bb, k) => { foreach (var x in bb.bullets) if (x is Missile ms && took == -2) took = ms.target; });
+            Check(took == 1, "an AI launch with the 109 in its seeker goes, on it");
+            var off = Pair(4000 * Math.Sin(20 * Math.PI / 180), 4000 * Math.Cos(20 * Math.PI / 180));
+            bool any = false;
+            off.Resolve(new TurnPlan?[] { new TurnPlan { aim = new Vec3d(0, 1, 0), throttle = 1, missile = true, missileTarget = 1 }, new TurnPlan { aim = off.planes[1].Forward, throttle = 1, holdFlares = true } }, 0.5,
+                onStep: (bb, k) => { foreach (var x in bb.bullets) if (x is Missile) any = true; });
+            Check(!any, "20 degrees off (in the old lock cone, outside the seeker's): the AI holds its fire");
+        }
+
+        Console.WriteLine("\nThe duel's setup");
+        {
+            var s = CloudDuel.Setup().Resolved(new Random(3));
+            var a = Arenas.Get(s.arena);
+            var b = Scenarios.Dogfight(s, a.CentreFt, a.altFt, 300, 3000, true, a.axisDeg);
+            CloudDuel.Arm(b);
+            Check(Arenas.IsCloud(s.arena) && b.Count == 2, $"one on one over {a.name}, {Scenarios.Name(s.start)}");
+            Check(b.manualSeekers && b.missiles[0] == CloudDuel.Missiles && b.missiles[1] == CloudDuel.Missiles && b.flares[0] == CloudDuel.Flares,
+                  $"seekers by hand, {CloudDuel.Missiles} missiles and {CloudDuel.Flares} flares each");
+            Check(b.planes[0].numbers.name == AircraftNumbers.P51D().name && b.planes[1].numbers.name == AircraftNumbers.Bf109G().name, "a P-51 against a Bf 109");
+        }
+
+        Console.WriteLine("\nThe turn-circle chessboard");
+        {
+            foreach (var n in new[] { AircraftNumbers.P51D(), AircraftNumbers.Bf109G(), AircraftNumbers.SpitfireIX(), AircraftNumbers.Phantom() })
+            {
+                double ck = TurnGrid.CornerKias(n, 7500, out double sq);
+                double rate = TurnGrid.RateDps(n, ck, 7500);
+                Console.WriteLine($"  {n.name,-14} corner {ck:F0} KIAS at 7,500 ft, square {sq:F0} ft ({sq * Atmosphere.MPerFt:F0} m), {rate:F1} deg/s there");
+                Check(sq > 300 && sq < 4000 && ck > 150 && ck < 500, $"{n.name}: a sensible corner speed and square");
+                Check(TurnGrid.RadiusFt(n, ck + 80, 7500) > sq * 1.2, $"{n.name}: 80 kt fast, the circle spills out of the 2 x 2 block");
+                Check(TurnGrid.RateDps(n, ck - 60, 7500) < rate * 0.9, $"{n.name}: 60 kt slow, it turns slower");
+            }
+            var p = At(AircraftNumbers.P51D(), new Vec3d(0, 0, 7500), 300, Math.PI / 2);
+            Check(TurnGrid.Circles(p, out var l, out var r, out double rad), "the P-51's circles");
+            Check(Math.Abs((l - p.state.pos).Length - rad) < 1 && l.x < 0 && r.x > 0, $"heading north, left circle to the west, right to the east, {rad:F0} ft");
+            Check(TurnGrid.FitOf(300, 300) == TurnGrid.Fit.Corner && TurnGrid.FitOf(380, 300) == TurnGrid.Fit.Fast && TurnGrid.FitOf(220, 300) == TurnGrid.Fit.Slow, "fast, corner and slow");
+        }
+
+        Console.WriteLine("\nThe OODA factors on the board");
+        {
+            var b = Pair(0, 3000);   // on its six
+            var me = OodaInitiative.ScoreOf(b, 0);
+            var fs = me.Factors();
+            Check(fs.Length == 5 && fs.Select(x => x.name).SequenceEqual(new[] { "Angles", "Energy", "G-Strain", "Damage", "Sensor" }), "five factors, in order");
+            Check(fs[0].Helps && fs[0].value == me.angles, $"on its six: Angles helps (+{fs[0].value})");
+            Check(OodaInitiative.BaseScore + fs.Sum(x => x.value) == me.score || me.score == 100 || me.score == OodaInitiative.Step, $"they add up to the score ({me.score})");
+            var them = OodaInitiative.ScoreOf(b, 1).Factors();
+            Check(them[0].Hurts, $"for the 109, Angles hurts ({them[0].value})");
+            Check(fs.All(x => x.value >= x.min && x.value <= x.max), "each within its range");
+        }
+
+        Console.WriteLine(fails == 0 ? "\nAll good." : $"\n{fails} failed.");
+        return fails;
+    }
+}

@@ -21,6 +21,14 @@ namespace Ooda.Turn.Core
         public bool missile;
         public int missileTarget;  // aircraft index; -1 any (the one nearest the nose)
         /// <summary>
+        /// Fire the missile by hand (the Cloud Duel; see Seeker): with missile set, it leaves at missileAt seconds into the
+        /// turn whatever is ahead, and its seeker takes the hottest thing in its cone then. Off, it launches by itself the
+        /// first moment a target is in the lock cone, as above (the AI pilots fly that way).
+        /// </summary>
+        public bool missileManual;
+        /// <summary>When a missile fired by hand leaves, seconds into the turn (past the turn's end, at its last moment).</summary>
+        public double missileAt;
+        /// <summary>
         /// Fire one radar missile this turn, the first moment the radar is locked (Radar: the same target held in the cone for
         /// a whole turn). It then guides only while the radar keeps that target in its cone.
         /// </summary>

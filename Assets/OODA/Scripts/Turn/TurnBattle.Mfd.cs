@@ -102,7 +102,7 @@ namespace Ooda.Turn
             if (hasMissiles)
             {
                 if (rdr) Legend(new Rect(b1.center.x - 30, ly, 60, 14), sparrows > 0 ? $"RDR {sparrows}" : "RDR 0", plan.radarMissile, TextAnchor.MiddleCenter, plan.radarMissile ? MfdRed : MfdGreen);
-                else Legend(new Rect(b1.center.x - 30, ly, 60, 14), left > 0 ? $"ARM {left}" : "MSL 0", plan.missile, TextAnchor.MiddleCenter, plan.missile ? MfdRed : MfdGreen);
+                else Legend(new Rect(b1.center.x - 30, ly, 60, 14), left > 0 ? (cloudDuel && plan.missile ? $"AT {plan.missileAt:F0}S" : $"ARM {left}") : "MSL 0", plan.missile, TextAnchor.MiddleCenter, plan.missile ? MfdRed : MfdGreen);
             }
             Legend(new Rect(b2.center.x - 30, ly, 60, 14), "TIME", showMoves || plan.HasMarks, TextAnchor.MiddleCenter, MfdGreen);
             if (hasMissiles) Legend(new Rect(b3.center.x - 30, ly, 60, 14), "IR", irView, TextAnchor.MiddleCenter, MfdGreen);
@@ -144,6 +144,7 @@ namespace Ooda.Turn
             GUI.Label(r, predicted > 0 ? $"HITS {predicted}{sure}" : "NO HITS", st);
             string msl;
             if (missilesLeft <= 0) msl = "";
+            else if (cloudDuel) msl = plan.missile ? $"MSL AT {plan.missileAt:F0}S" : "MSL SAFE";   // by hand: no lock shown, no outcome previewed
             else if (plan.missile)
             {
                 var mt = preview?.traces.FirstOrDefault(tr => tr.missile && tr.owner == 0);

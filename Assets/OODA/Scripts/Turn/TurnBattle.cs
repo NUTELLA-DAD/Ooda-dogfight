@@ -190,6 +190,7 @@ namespace Ooda.Turn
             dogSetup = Ooda.UI.DogfightSetupScreen.Chosen.Copy();   // picked on the setup screen
             BotSetUp();
             TutorialSetUp();
+            CloudDuelSetUp();
             NetSetUp();
             NetBotSetUp();
             lines = new LinePool(transform, "Lines") { sizeAt = W };
@@ -466,6 +467,7 @@ namespace Ooda.Turn
             plan.wep = false;
             plan.marks = null;
             plan.missile = false; plan.radarMissile = false;
+            DuelNewTurn();
             plan.rocket = plan.brake = false;
             plan.mine = plan.ram = plan.cloak = plan.jam = false; plan.mineAt = 0;
             plan.bomb = false; plan.bombAt = 0;
@@ -726,9 +728,10 @@ namespace Ooda.Turn
             PortalsBegin();
             lines.Begin();
             if (phase == Phase.Playing) { using (mkPlayback.Auto()) Playback(); }
-            else if (phase == Phase.Planning || phase == Phase.Thinking) { using (mkPlanning.Auto()) DrawPlanning(); }
+            else if (phase == Phase.Planning || phase == Phase.Thinking) { using (mkPlanning.Auto()) { DrawPlanning(); ChessboardLines(); DrawDuelSeeker(); } }
             else { DrawLastPaths(last != null ? last.FrameCount - 1 : 0); RevealAll(); }
             lines.End();
+            ChessboardMesh(phase == Phase.Planning || phase == Phase.Thinking);
             tip.gameObject.SetActive((phase == Phase.Planning || phase == Phase.Thinking) && !plan.HasMarks && ArrowShown);
             if (phase != Phase.Planning && phase != Phase.Thinking)
             {
@@ -1190,7 +1193,7 @@ namespace Ooda.Turn
                     dirty = true;
                 }
                 if (Pressed(Key.F) || (pad != null && pad.rightShoulder.wasPressedThisFrame)) FireAtPredicted();
-                if (Pressed(Key.G)) ArmMissile(!plan.missile);
+                if (Pressed(Key.G)) { if (cloudDuel) CycleDuelMissile(); else ArmMissile(!plan.missile); }
                 ExtrasInput(kb, pad);
                 FunnelInput(kb, dt);
             }
@@ -1320,6 +1323,13 @@ namespace Ooda.Turn
         void ArmMissile(bool on)
         {
             if (on && battle.missiles[0] <= 0) on = false;
+            if (cloudDuel)
+            {
+                // by hand: the MFD's button sets it to fire 1 s into the turn, or safes it (G steps the moment)
+                duelLaunchStep = on ? 1 : -1;
+                ApplyDuelMissile();
+                return;
+            }
             plan.missile = on;
             plan.missileTarget = focus;
             dirty = true;
@@ -1385,7 +1395,7 @@ namespace Ooda.Turn
             var j = new PreviewJob { of = battle, turn = battle.turn, epoch = previewEpoch, turnSec = turnSec };
             j.sim = battle.Clone();
             j.sim.dispersion = false;
-            j.plans = WithLikeliest(plan);
+            j.plans = WithLikeliest(DuelPreviewPlan(plan));   // (the Cloud Duel's hand-fired missile isn't flown in the preview)
             j.notch = NotchWatch(j.sim, turnSec);
             // The gun line: the same turn with the trigger held all the way and the enemy unbreakable, so every chance shows
             var full = plan; full.burstStart = 0; full.burstEnd = turnSec; full.missile = false; full.radarMissile = false;
@@ -2114,6 +2124,7 @@ namespace Ooda.Turn
             if (!menuOpen || ev == EventType.Repaint || ev == EventType.Layout) BattleGUI(sw, sh);
             IrGui(sw, sh);
             RadarGui(sw, sh);
+            CloudDuelGui(sw, sh);
             if (menuOpen) MenuGUI(sw, sh);
         }
 
