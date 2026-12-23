@@ -705,6 +705,7 @@ namespace Ooda.Turn
             SoundUpdate();
             if (MenuUpdate()) return;   // Esc: the menu is open and the battle waits
             TickHudFade();
+            if (view != null) view.clearFraction = CockpitClearFraction();
             if (replaying) { ReplayUpdate(); return; }
             if (briefing) { UpdateBriefing(); return; }
             if (reading != null && reading.IsCompleted) FinishReading();

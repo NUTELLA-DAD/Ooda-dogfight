@@ -167,8 +167,7 @@ namespace Ooda.Turn
         void CloudDuelGui(float sw, float sh)
         {
             if (!cloudDuel || battle == null || briefing || replaying || small == null) return;
-            ChessboardGui(sw, sh);
-            if (phase != Phase.Planning) return;
+            if (phase != Phase.Planning) { ChessboardGui(sw, sh, Rect.zero); return; }
             var s = Kept(small, "Duel.Line", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleCenter; g.wordWrap = false; g.fontSize = 14; });
             bool sun = Seeker.SunInCone(battle.sunDir, battle.planes[0].Forward);
             string text = battle.missiles[0] <= 0 ? "NO MISSILES LEFT"
@@ -179,6 +178,7 @@ namespace Ooda.Turn
             float w = Mathf.Min(sw - 40f, s.CalcSize(new GUIContent(text)).x + 28f);
             // one row above the overpull pill (DrawStickStatusBadge), which itself sits above last turn's miss report
             float y = ctl.stickTop - MovesPanelLift - 60f - (ghostReport != null ? 30f : 0f);
+            ChessboardGui(sw, sh, new Rect((sw - w) / 2f, y, w, 24f));   // the board's words keep off this line
             Fill(new Rect((sw - w) / 2f, y, w, 24f), new Color(0.06f, 0.08f, 0.05f, plan.missile ? 0.78f : 0.5f));
             Shadow(new Rect((sw - w) / 2f, y + 1f, w, 22f), text, s);
         }

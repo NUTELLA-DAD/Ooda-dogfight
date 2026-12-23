@@ -203,9 +203,11 @@ namespace Ooda.Turn
         /// the line to the enemy it is scored against, Energy on that enemy's drop line, and G-Strain, Damage and Sensor
         /// under your plane). A part that is even is not written at all. The whole sum is in the OODA panel at the top.
         /// </summary>
-        void ChessboardGui(float sw, float sh)
+        void ChessboardGui(float sw, float sh, Rect keepClear)
         {
             if (!BoardShown || (phase != Phase.Planning && phase != Phase.Thinking)) return;
+            boardTagRects.Clear();
+            if (keepClear.width > 0) boardTagRects.Add(keepClear);
             var sc = OodaScoreOfLocal(0);
             var me = battle.planes[0];
             double z = me.AltFt;
@@ -261,16 +263,29 @@ namespace Ooda.Turn
         /// <summary>The height of one line of words on the board, points: tags stacked under your plane are this far apart.</summary>
         const float BoardTagStep = 17f;
 
+        /// <summary>Where this frame's tags (and the duel's line, which they keep off) already are, so no two are drawn on top of each other.</summary>
+        readonly List<Rect> boardTagRects = new List<Rect>(12);
+
         /// <summary>
         /// A few words on the board, centred on a point of the screen (points) and kept wholly on screen: a tag whose
-        /// point is at the edge slides in, never cut off.
+        /// point is at the edge slides in, never cut off. A tag that would lie over one already placed this frame moves
+        /// up, a line at a time, until it is clear (up, because the cockpit is below).
         /// </summary>
         void BoardTag(float cx, float cy, string text, Color colour, float sw, float sh)
         {
             var tag = Kept(small, "Board.Tag2", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleCenter; g.wordWrap = false; g.fontSize = 13; g.clipping = TextClipping.Overflow; });
             float w = tag.CalcSize(new GUIContent(text)).x + 10f;
             tag.normal.textColor = colour;
-            Shadow(new Rect(Mathf.Clamp(cx - w / 2, 6f, Mathf.Max(6f, sw - w - 6f)), Mathf.Clamp(cy - 9f, 6f, Mathf.Max(6f, sh - 24f)), w, 18f), text, tag);
+            var r = new Rect(Mathf.Clamp(cx - w / 2, 6f, Mathf.Max(6f, sw - w - 6f)), Mathf.Clamp(cy - 9f, 6f, Mathf.Max(6f, sh - 24f)), w, 18f);
+            for (int tries = 0; tries < 8; tries++)
+            {
+                bool clear = true;
+                foreach (var placed in boardTagRects)
+                    if (placed.Overlaps(r)) { r.y = placed.y - BoardTagStep - 1f; clear = false; }
+                if (clear || r.y < 6f) break;
+            }
+            boardTagRects.Add(r);
+            Shadow(r, text, tag);
         }
     }
 }
