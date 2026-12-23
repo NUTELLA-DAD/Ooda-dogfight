@@ -153,9 +153,13 @@ namespace Ooda.Turn
             return false;
         }
 
+        /// <summary>The whole-second rungs on the overview's arc this frame: where each is in the scene, and when its round was fired (s into the turn).</summary>
+        readonly List<(Vector3 at, float firedSec)> funnelMarks = new List<(Vector3, float)>(4);
+
         /// <summary>The funnel in the world (with the other planning lines): the ribbon, your outline and the target's, at the moment.</summary>
         void DrawFunnel()
         {
+            funnelMarks.Clear();
             if (!showSight || phase != Phase.Planning || gunPreview == null || battle.Out(0)) return;
             var gp = gunPreview;
             int j = FunnelTarget();
@@ -213,7 +217,24 @@ namespace Ooda.Turn
                 lines.Strip(rightEdge, wide, col, false, new Color(col.r, col.g, col.b, col.a * 0.6f));
                 // rungs across it every 500 ft (from your seat only the 1,000 ft ones, so they don't read as one bar)
                 if (!sv) lines.Line(left[0], rightEdge[0], 0.6f, col);
-                for (double tick = 500; tick < funnelMaxFt; tick += 500)
+                // from the overview the rungs mark time, not range: one across the arc at the round fired each half second
+                // of the turn, and at each whole second its moment written beside it (SightGUI), so the arc reads from
+                // the nose end (the rounds just fired) out to the far end (the rounds fired first)
+                if (!sv)
+                    for (int step = 0; step <= Mathf.RoundToInt((float)turnSec * 2); step++)
+                    {
+                        int want = Mathf.RoundToInt(step * 0.5f / (float)gp.dt), k = -1, off = 2;   // (within a frame of it, or no rung)
+                        for (int i = 0; i < stream.Count; i++)
+                        {
+                            int d = Math.Abs(stream[i].fired - want);
+                            if (d < off) { off = d; k = i; }
+                        }
+                        if (k < 0) continue;
+                        bool whole = step % 2 == 0;
+                        lines.Line(left[k], rightEdge[k], whole ? 0.7f : 0.4f, new Color(col.r, col.g, col.b, col.a * (whole ? 0.9f : 0.5f)));
+                        if (whole) funnelMarks.Add(((left[k] + rightEdge[k]) * 0.5f, step * 0.5f));
+                    }
+                for (double tick = 500; sv && tick < funnelMaxFt; tick += 500)
                 {
                     int k = stream.FindIndex(s => s.range >= tick);
                     if (k <= 0) continue;
@@ -366,6 +387,14 @@ namespace Ooda.Turn
                 string verdict = ShotVerdict(j, out bool haveShot);
                 name.normal.textColor = haveShot ? hitTracer : sightColor;
                 if (start != null) Shadow(new Rect(start.Value.x + 14, start.Value.y - 10, 460, 20), verdict, name);
+                // when each part of the arc was fired, at its whole-second rungs
+                var when = Derive(tag, "TurnBattle.Funnel:when");
+                when.normal.textColor = sightColor; when.fontSize = 11;
+                foreach (var mk in funnelMarks)
+                {
+                    var gm = GuiPoint(mk.at);
+                    if (gm != null) Shadow(new Rect(gm.Value.x + 8, gm.Value.y + 4, 120, 16), $"fired {mk.firedSec:F0} s", when);
+                }
             }
             Vector3 shift = SightViewOn && view != null ? view.sightPos - UnityFrame.Pos(me.pos) : Vector3.zero;
             if (j >= 0 && ProjectionOn && read != null && read.target == j && read.pred != null && j < read.pred.Length && read.pred[j] != null) text += $"  {read.pred[j].chance[0] * 100:F0}%";
