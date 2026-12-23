@@ -338,6 +338,15 @@ namespace Ooda.Turn
                 else text = $"{range:F0} ft";
             }
             if (!SightViewOn && !FunnelInOverview) return;   // the funnel and its labels show lined up, or in the overview with the timeline open
+            if (!SightViewOn)
+            {
+                // from the overview nothing else says what the green ribbon is: name it where it starts, off the nose
+                GunAxes(me, out var gunLine, out _, out _);
+                var start = GuiPoint(UnityFrame.Pos(me.pos + gunLine * funnelMinFt));
+                var name = Derive(tag, "TurnBattle.Funnel:name");
+                name.normal.textColor = hitNow ? hitTracer : sightColor;
+                if (start != null) Shadow(new Rect(start.Value.x + 14, start.Value.y - 10, 360, 20), $"YOUR BULLETS, {ArriveT:F1} s INTO THE TURN", name);
+            }
             Vector3 shift = SightViewOn && view != null ? view.sightPos - UnityFrame.Pos(me.pos) : Vector3.zero;
             if (j >= 0 && ProjectionOn && read != null && read.target == j && read.pred != null && j < read.pred.Length && read.pred[j] != null) text += $"  {read.pred[j].chance[0] * 100:F0}%";
             var g = GuiPoint(UnityFrame.Pos(at) + shift);
