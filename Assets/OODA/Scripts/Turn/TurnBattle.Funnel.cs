@@ -15,8 +15,8 @@ namespace Ooda.Turn
     /// behind, the ribbon narrows with range like a gunsight's funnel: when the target's wings fit across it, the rounds
     /// fired around then hit. The moment follows the mouse over the burst bar (a green mark shows it), or [ and ] while the
     /// timeline is shut, and starts each turn where your rounds first connect. The ribbon shows when the camera is lined
-    /// up behind your ghost (the mouse on the burst bar), and also in the overview while the timeline is open on the MFD,
-    /// since the timeline takes the place of the MFD's own little funnel. K hides the funnel; the old lead ring on the
+    /// up behind your ghost (the mouse on the burst bar), and in the overview all through planning, where it is the arc
+    /// of your rounds, named where it starts. K hides the funnel; the old lead ring on the
     /// target's path is a toggle now (L), off at first.
     /// </summary>
     public partial class TurnBattle
@@ -168,8 +168,8 @@ namespace Ooda.Turn
                     if (h.shooter == 0 && (h.target == j || j < 0)) first = Math.Min(first, h.fireTime - gp.startTime);
                 sightT = (float)(double.IsInfinity(first) ? turnSec / 2 : first);
             }
-            // lined up it is the gunsight's funnel. From the overview it is a long green ribbon off your ghost's nose, drawn
-            // there only while the timeline has the MFD's glass, where the little funnel otherwise is (FunnelInOverview)
+            // lined up it is the gunsight's funnel. From the overview it is the arc of your rounds off your ghost's nose,
+            // drawn all through planning (FunnelInOverview)
             if (!sv && !FunnelInOverview) return;
             int f = FunnelFrame();
             var me = gp.frames[0][f];
@@ -337,7 +337,7 @@ namespace Ooda.Turn
                 if (hitNow) { tag.normal.textColor = hitTracer; text = $"ON TARGET {range:F0} ft  (fired {fired:F2} s)"; }
                 else text = $"{range:F0} ft";
             }
-            if (!SightViewOn && !FunnelInOverview) return;   // the funnel and its labels show lined up, or in the overview with the timeline open
+            if (!SightViewOn && !FunnelInOverview) return;   // the funnel and its labels show while the funnel is on
             if (!SightViewOn)
             {
                 // from the overview nothing else says what the green ribbon is: name it where it starts, off the nose

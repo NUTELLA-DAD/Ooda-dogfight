@@ -162,18 +162,20 @@ namespace Ooda.Turn
         /// <summary>
         /// The duel's one line, above the stick (and above the timeline, the overpull pill and last turn's miss report):
         /// the missile's state and the key that changes it, with no word of a lock. Safe, it is a quiet reminder of the
-        /// keys; set to fire, it is bright. How many missiles and flares are left is on the card at the top left.
+        /// keys, shown only for a fight's first turns; set to fire (or with the sun in the seeker), it is bright and stays. How many missiles and flares are left is on the card at the top left.
         /// </summary>
         void CloudDuelGui(float sw, float sh)
         {
             if (!cloudDuel || battle == null || briefing || replaying || small == null) return;
             if (phase != Phase.Planning) { ChessboardGui(sw, sh, Rect.zero); return; }
+            bool sun = Seeker.SunInCone(battle.sunDir, battle.planes[0].Forward) && battle.missiles[0] > 0;
+            // safe, with nothing to warn of, the line is only a reminder of the keys: it shows for the first turns, then goes
+            if (!plan.missile && !sun && battle.turn >= HintTurns) { ChessboardGui(sw, sh, Rect.zero); return; }
             var s = Kept(small, "Duel.Line", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleCenter; g.wordWrap = false; g.fontSize = 14; });
-            bool sun = Seeker.SunInCone(battle.sunDir, battle.planes[0].Forward);
             string text = battle.missiles[0] <= 0 ? "NO MISSILES LEFT"
                         : plan.missile ? $"MISSILE FIRES {plan.missileAt:F0} s INTO THE TURN   ·   G: change   ·   I: see its heat"
                         : "MISSILE SAFE   ·   G: set when it fires   ·   I: infrared";
-            if (sun && battle.missiles[0] > 0) text += "   ·   SUN IN THE SEEKER";
+            if (sun) text += "   ·   SUN IN THE SEEKER";
             s.normal.textColor = plan.missile ? (sun ? ChessAmber : ChessGold) : ChessMuted;
             float w = Mathf.Min(sw - 40f, s.CalcSize(new GUIContent(text)).x + 28f);
             // one row above the overpull pill (DrawStickStatusBadge), which itself sits above last turn's miss report

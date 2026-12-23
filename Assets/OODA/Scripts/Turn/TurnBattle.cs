@@ -885,6 +885,12 @@ namespace Ooda.Turn
             return c;
         }
 
+        /// <summary>
+        /// Reminders of what a control does (the stick's caption, the Cloud Duel's missile keys) show for this many turns
+        /// at the start of a fight, then go: by then they are only something else to read past.
+        /// </summary>
+        const int HintTurns = 2;
+
         /// <summary>The throttle lever on the left and the stick in the middle, the pedals under it. No warnings: the stick shakes.</summary>
         void DrawGauge(float sw, float sh)
         {
@@ -907,7 +913,8 @@ namespace Ooda.Turn
             if (!manualBomber && !planning && phase != Phase.Playing)   // planning and playing, the quadrant beside it says the throttle
                 Shadow(new Rect(left.x, left.y - 18, left.width, 20), gaugeWep ? $"Throttle {gaugeThrottle * 100:F0}%  {WepName}" : $"Throttle {gaugeThrottle * 100:F0}%", cap);
             bool steer = planning && !plan.HasMarks;
-            Shadow(new Rect(mid.x - 40, ctl.stickTop + 1, mid.width + 80, 20), steer ? "Stick: drag to steer" : "Stick", cap);   // over the lights along the dash
+            // the stick's caption, over the lights along the dash: only for the first turns of a fight, while it is news
+            if (steer && battle.turn < HintTurns) Shadow(new Rect(mid.x - 40, ctl.stickTop + 1, mid.width + 80, 20), "Stick: drag to steer", cap);
             if (!manualBomber) guiRects.Add(left);
             guiRects.Add(mid);
             stickRect = mid;

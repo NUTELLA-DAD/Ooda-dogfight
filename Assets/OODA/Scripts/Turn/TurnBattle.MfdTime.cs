@@ -25,10 +25,11 @@ namespace Ooda.Turn
         float MovesPanelLift => (showMoves || plan.HasMarks) && IsManualBomber(0) ? 214f : 0f;
 
         /// <summary>
-        /// The gun funnel is drawn in the big overview too, not only lined up behind your ghost: while the timeline has
-        /// the MFD's glass, the funnel that was on it moves out into the world.
+        /// The gun funnel is drawn in the big overview too, all through planning, not only lined up behind your ghost:
+        /// the arc of your rounds off your ghost's nose is the thing you aim with, and with the timeline on the MFD's
+        /// glass the overview is the only place it shows. K turns the funnel off.
         /// </summary>
-        bool FunnelInOverview => showSight && phase == Phase.Planning && MfdTimePage;
+        bool FunnelInOverview => showSight && phase == Phase.Planning;
 
         // The TIME page's sizes, in points.
         const float TimeRowMin = 12f, TimeRowMax = 20f;   // a row is between these heights, by the glass's room

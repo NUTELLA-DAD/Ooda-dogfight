@@ -31,7 +31,7 @@ namespace Ooda.Turn
         public Color circleCorner = new Color(0.45f, 0.96f, 0.52f, 0.95f);
         public Color circleFast = new Color(1f, 0.74f, 0.2f, 0.95f);
         public Color circleSlow = new Color(0.45f, 0.75f, 1f, 0.95f);
-        public Color circleEnemy = new Color(1f, 0.32f, 0.26f, 0.7f);
+        public Color circleEnemy = new Color(1f, 0.32f, 0.26f, 0.45f);   // fainter than yours: they are for reference, yours are for flying
 
         GameObject boardObj;
         Mesh boardMesh;

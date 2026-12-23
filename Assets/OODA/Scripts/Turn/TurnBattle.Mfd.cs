@@ -145,6 +145,7 @@ namespace Ooda.Turn
             if (preview != null) foreach (var h in preview.hits) { if (h.shooter == 0) predicted++; if (h.target == 0) theirs++; }
             var st = Derive(mfdText, "gun");
             st.normal.textColor = MfdGreen;
+            st.alignment = TextAnchor.MiddleLeft;   // (a kept style: it comes back as the last frame left it, right-aligned)
             GUI.Label(r, "GUN", st);
             string sure = confidencePct >= 0 ? $" {confidencePct}%" : confidenceHits >= 0 ? $" {confidenceHits}/{confidenceOf}" : "";
             st.alignment = TextAnchor.MiddleCenter;
