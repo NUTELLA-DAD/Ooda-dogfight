@@ -286,6 +286,25 @@ namespace Ooda.Turn
             return false;
         }
 
+        /// <summary>
+        /// The one line that answers "do I have a shot, and if not, what do I change", written on the arc of your rounds in
+        /// the overview. With a burst set that hits: how many hits. With none set but a shot there to take this turn (the
+        /// trigger held all turn would connect): when to fire, and the key. Otherwise: no shot, and what to do about it.
+        /// </summary>
+        string ShotVerdict(int target, out bool haveShot)
+        {
+            int planned = 0;
+            if (preview != null) foreach (var h in preview.hits) if (h.shooter == 0) planned++;
+            double first = double.PositiveInfinity;
+            if (gunPreview != null)
+                foreach (var h in gunPreview.hits)
+                    if (h.shooter == 0 && (h.target == target || target < 0)) first = Math.Min(first, h.fireTime - gunPreview.startTime);
+            haveShot = planned > 0 || !double.IsInfinity(first);
+            if (planned > 0) return $"YOUR BULLETS: FIRING, {planned} HIT{(planned == 1 ? "" : "S")}";
+            if (haveShot) return $"YOUR BULLETS: SHOT AT {first:F1} s  ·  F FIRES";
+            return "YOUR BULLETS: NO SHOT  ·  STEER THIS ARC ONTO THE BANDIT";
+        }
+
         /// <summary>On the screen: the moment from the burst bar, its mark, the label by the target, and the K and L toggles.</summary>
         void SightGUI(float sw, float sh)
         {
@@ -344,8 +363,9 @@ namespace Ooda.Turn
                 GunAxes(me, out var gunLine, out _, out _);
                 var start = GuiPoint(UnityFrame.Pos(me.pos + gunLine * funnelMinFt));
                 var name = Derive(tag, "TurnBattle.Funnel:name");
-                name.normal.textColor = hitNow ? hitTracer : sightColor;
-                if (start != null) Shadow(new Rect(start.Value.x + 14, start.Value.y - 10, 360, 20), $"YOUR BULLETS, {ArriveT:F1} s INTO THE TURN", name);
+                string verdict = ShotVerdict(j, out bool haveShot);
+                name.normal.textColor = haveShot ? hitTracer : sightColor;
+                if (start != null) Shadow(new Rect(start.Value.x + 14, start.Value.y - 10, 460, 20), verdict, name);
             }
             Vector3 shift = SightViewOn && view != null ? view.sightPos - UnityFrame.Pos(me.pos) : Vector3.zero;
             if (j >= 0 && ProjectionOn && read != null && read.target == j && read.pred != null && j < read.pred.Length && read.pred[j] != null) text += $"  {read.pred[j].chance[0] * 100:F0}%";

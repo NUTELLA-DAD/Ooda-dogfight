@@ -1733,10 +1733,16 @@ namespace Ooda.Turn
             {
                 if (tr.owner != 0 && (!showProjection || (!PredictorOn && !WhatIfMode && !InitiativeOn) && FromEnemy(tr.owner)) || HiddenFromMe(tr.owner) || JammedFrom(tr.owner) || tr.shell) continue;   // the enemies' (and flak's) only with the predictor or Initiative/What-If; heavy flak: no tracer
                 if (tr.missile) { DrawPreviewTrace(tr, tr.radar && tr.owner != 0 ? new Color(1f, 0.35f, 0.3f, 0.85f) : new Color(1f, 1f, 1f, 0.8f), 1.0f, 0.3f); continue; }
+                // your own rounds that miss are not drawn one by one while the funnel's arc is in the overview: a line for
+                // each round of a burst in a turn is a fan across the sky, saying again what the arc says in one stroke
+                // (rounds only: a mine, a gravity well and the other specials keep their paths)
+                bool round = !(tr.chaff || tr.mine || tr.well || tr.magnet || tr.bubble || tr.snow || tr.flip || tr.shell);
+                if (tr.owner == 0 && round && !tr.hit && FunnelInOverview) continue;
                 DrawPreviewTrace(tr, OutcomeColor(tr, MagnetTint(tr, TracerColor(tr.owner))), (tr.hit ? 0.5f : 0.35f) * (tr.magnet ? 1.5f : 1f), tr.hit ? 0.5f : tr.magnet ? 0.3f : 0.1f);   // magnet rounds a little bolder
             }
             // The gun line: where a burst would go, faint, until a burst is set
-            if (showGunLine && !sightView && gunPreview != null && plan.burstEnd == plan.burstStart)
+            // (not with the funnel's arc in the overview, which is the same rounds drawn as one line)
+            if (showGunLine && !sightView && !FunnelInOverview && gunPreview != null && plan.burstEnd == plan.burstStart)
                 foreach (var tr in gunPreview.traces)
                 {
                     if (tr.owner != 0 || tr.missile) continue;
