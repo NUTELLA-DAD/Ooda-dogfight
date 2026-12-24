@@ -672,7 +672,7 @@ namespace Ooda.Turn.Core
         /// <summary>Fire across the part of the turn whose rounds would hit the projected target, if any.</summary>
         void PlanBurst(Battle sub, ref TurnPlan plan, double turnSec)
         {
-            if (sub.ammo[0] <= 0) return;
+            if (sub.gunHeatLimit ? sub.time < sub.gunLockUntil[0] : sub.ammo[0] <= 0) return;
             var test = plan;
             test.burstStart = 0; test.burstEnd = turnSec;
             var sim = sub.Clone();
@@ -695,6 +695,13 @@ namespace Ooda.Turn.Core
             if (last < first) return;
             plan.burstStart = Math.Max(0, first - 0.15);
             plan.burstEnd = Math.Min(turnSec, last + 0.15);
+            // guns that overheat: never a burst that would cook them, keeping a tenth of a second in hand
+            if (sub.gunHeatLimit)
+            {
+                double room = GunHeat.FullSec - sub.gunHeat[0] - 0.1;
+                if (room <= 0.2) { plan.burstEnd = plan.burstStart; return; }
+                plan.burstEnd = Math.Min(plan.burstEnd, plan.burstStart + room);
+            }
         }
     }
 

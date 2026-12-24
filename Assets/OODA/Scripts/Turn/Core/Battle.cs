@@ -73,6 +73,12 @@ namespace Ooda.Turn.Core
         public int[] number = new int[0];             // 1 the lead to 4
         public Order[] orders = new Order[0];         // what each one does when nobody plans its turn
         public double[] ammo = new double[0];        // seconds of trigger left
+        /// <summary>
+        /// Guns that never run dry but overheat (the Cloud Duel; see GunHeat). gunHeat is each one's heat in seconds of fire
+        /// stored (0 cold, GunHeat.FullSec overheated), and gunLockUntil the battle time an overheated set is usable again.
+        /// </summary>
+        public bool gunHeatLimit;
+        public double[] gunHeat = new double[0], gunLockUntil = new double[0];
         public int[] missiles = new int[0];          // missiles left
         public int[] flares = new int[0];            // flares left
         /// <summary>Radar missiles and chaff left (see Radar); jets only.</summary>
@@ -146,6 +152,7 @@ namespace Ooda.Turn.Core
             Array.Resize(ref number, n + 1);
             Array.Resize(ref orders, n + 1); orders[n] = Order.AutoFight;
             Array.Resize(ref ammo, n + 1); ammo[n] = c.ammoSec;
+            Array.Resize(ref gunHeat, n + 1); Array.Resize(ref gunLockUntil, n + 1);
             Array.Resize(ref missiles, n + 1); missiles[n] = c.missiles;
             Array.Resize(ref flares, n + 1); flares[n] = c.flares;
             Array.Resize(ref radarMissiles, n + 1); radarMissiles[n] = c.radarRangeFt > 0 ? c.radarMissiles : 0;
@@ -263,7 +270,7 @@ namespace Ooda.Turn.Core
             void S<T>(T[] arr) { var t = arr[a]; arr[a] = arr[b]; arr[b] = t; }
             int Map(int i) => i == a ? b : i == b ? a : i;
             side = (int[])side.Clone(); combat = (CombatNumbers[])combat.Clone();   // new arrays: clones share these two
-            S(planes); S(combat); S(side); S(routes); S(flightOf); S(number); S(orders); S(ammo); S(missiles); S(flares); S(radarMissiles); S(chaff); S(radarTrack); S(trackSec); S(balloonMines); S(heatBlades); S(stealths); S(jammers); S(wells); S(slowBombs); S(blinks); S(mirrors); S(mirrorUntil); S(grapples); S(snowClouds); S(lanes); S(flips); S(portals); S(jammedUntil); S(ramOn); S(cloakUntil); S(down); S(crashed); S(hitObstacle); S(fireClock);
+            S(planes); S(combat); S(side); S(routes); S(flightOf); S(number); S(orders); S(ammo); S(gunHeat); S(gunLockUntil); S(missiles); S(flares); S(radarMissiles); S(chaff); S(radarTrack); S(trackSec); S(balloonMines); S(heatBlades); S(stealths); S(jammers); S(wells); S(slowBombs); S(blinks); S(mirrors); S(mirrorUntil); S(grapples); S(snowClouds); S(lanes); S(flips); S(portals); S(jammedUntil); S(ramOn); S(cloakUntil); S(down); S(crashed); S(hitObstacle); S(fireClock);
             foreach (var bl in bullets)
             {
                 if (bl.owner >= 0) bl.owner = Map(bl.owner);
@@ -322,7 +329,7 @@ namespace Ooda.Turn.Core
         public double HeatOf(int i, Vec3d eye)
         {
             if (Iced(i)) return 0;   // cased in ice (see Loadout) or rimed (a snow cloud): nothing for a seeker to see
-            double h = Heat.Of(planes[i], combat[i], eye);
+            double h = Heat.Of(planes[i], combat[i], eye, manualSeekers);   // the Cloud Duel sees heat by its sharper angle rule
             return ramOn[i] ? h + Specials.BladeHeat : h;
         }
 
@@ -345,6 +352,7 @@ namespace Ooda.Turn.Core
             c.flightOf = (int[])flightOf.Clone(); c.number = (int[])number.Clone(); c.orders = (Order[])orders.Clone();
             c.flights = flights.ConvertAll(f => f.Copy());
             c.ammo = (double[])ammo.Clone(); c.missiles = (int[])missiles.Clone(); c.flares = (int[])flares.Clone();
+            c.gunHeat = (double[])gunHeat.Clone(); c.gunLockUntil = (double[])gunLockUntil.Clone();
             c.radarMissiles = (int[])radarMissiles.Clone(); c.chaff = (int[])chaff.Clone(); c.radarTrack = (int[])radarTrack.Clone(); c.trackSec = (double[])trackSec.Clone();
             c.balloonMines = (int[])balloonMines.Clone(); c.heatBlades = (int[])heatBlades.Clone(); c.stealths = (int[])stealths.Clone(); c.jammers = (int[])jammers.Clone(); c.wells = (int[])wells.Clone(); c.slowBombs = (int[])slowBombs.Clone(); c.blinks = (int[])blinks.Clone(); c.mirrors = (int[])mirrors.Clone(); c.mirrorUntil = (double[])mirrorUntil.Clone(); c.grapples = (int[])grapples.Clone(); c.snowClouds = (int[])snowClouds.Clone(); c.lanes = (int[])lanes.Clone(); c.flips = (int[])flips.Clone(); c.portals = (int[])portals.Clone(); c.jammedUntil = (double[])jammedUntil.Clone();
             c.ramOn = (bool[])ramOn.Clone(); c.cloakUntil = (double[])cloakUntil.Clone();
@@ -377,6 +385,26 @@ namespace Ooda.Turn.Core
                 foreach (var f in modelFields) f.SetValue(keepPlanes[i], f.GetValue(c.planes[i]));
             planes = keepPlanes;
             frameStore = null;
+        }
+
+        /// <summary>A step of firing with gunHeatLimit: the guns warm by the seconds fired, and lock for GunHeat.LockSec when full.</summary>
+        void HeatGuns(int i, double fired)
+        {
+            gunHeat[i] += fired;
+            if (gunHeat[i] < GunHeat.FullSec) return;
+            gunHeat[i] = GunHeat.FullSec;
+            gunLockUntil[i] = time + StepSec + GunHeat.LockSec;
+        }
+
+        /// <summary>
+        /// A step off the trigger with gunHeatLimit: the guns cool at GunHeat.CoolRate seconds of heat a second; overheated,
+        /// they cool from full to cold across the lock instead, so they come back cold.
+        /// </summary>
+        void CoolGuns(int i)
+        {
+            double end = time + StepSec;
+            if (end < gunLockUntil[i]) gunHeat[i] = GunHeat.FullSec * (gunLockUntil[i] - end) / GunHeat.LockSec;
+            else gunHeat[i] = Math.Max(0, gunHeat[i] - StepSec * GunHeat.CoolRate);
         }
 
         /// <summary>The direction the guns point: the nose, which sits the angle of attack above the flight path.</summary>
@@ -614,17 +642,19 @@ namespace Ooda.Turn.Core
                     strike.Bombardiers(this, plans, time + StepSec);
                 }
 
-                // Guns: a packet each packetSec of trigger while there is ammunition.
+                // Guns: a packet each packetSec of trigger while there is ammunition (or, with gunHeatLimit, while they aren't overheated).
                 // Manual-turret bombers (Bomber Defense) fire strictly along the player's aimed gunnerAim up to turretRangeFt (really short range).
                 for (int i = 0; i < n; i++)
                 {
                     var cn = combat[i];
                     bool turret = cn.manualTurret;
                     bool want = turret ? plans[i].FiresGunner(t) : plans[i].Fires(t);
-                    if (Out(i) || ramOn[i] || !want || ammo[i] <= 0) { fireClock[i] = 0; continue; }   // the blade's heat keeps the guns cold
+                    bool dry = gunHeatLimit ? time < gunLockUntil[i] : ammo[i] <= 0;
+                    if (Out(i) || ramOn[i] || !want || dry) { fireClock[i] = 0; if (gunHeatLimit) CoolGuns(i); continue; }   // the blade's heat keeps the guns cold
                     firing[i] = true;
                     cloakUntil[i] = Math.Min(cloakUntil[i], time);   // the muzzle flash shows you
-                    ammo[i] = Math.Max(0, ammo[i] - StepSec * clock[i]);   // slowed, the guns fire slower too
+                    if (gunHeatLimit) HeatGuns(i, StepSec * clock[i]);
+                    else ammo[i] = Math.Max(0, ammo[i] - StepSec * clock[i]);   // slowed, the guns fire slower too
                     fireClock[i] -= StepSec * clock[i];
                     while (fireClock[i] <= 0)
                     {
@@ -1740,6 +1770,7 @@ namespace Ooda.Turn.Core
             int n = keep.Length;
             c.planes = new FlightModel[n]; c.combat = new CombatNumbers[n]; c.side = new int[n]; c.routes = new Route[n];
             c.ammo = new double[n]; c.missiles = new int[n]; c.flares = new int[n]; c.down = new bool[n];
+            c.gunHeat = new double[n]; c.gunLockUntil = new double[n];
             c.radarMissiles = new int[n]; c.chaff = new int[n]; c.radarTrack = new int[n]; c.trackSec = new double[n];
             c.balloonMines = new int[n]; c.heatBlades = new int[n]; c.stealths = new int[n]; c.jammers = new int[n]; c.wells = new int[n]; c.portals = new int[n]; c.flips = new int[n]; c.lanes = new int[n]; c.snowClouds = new int[n]; c.grapples = new int[n]; c.slowBombs = new int[n]; c.blinks = new int[n]; c.mirrors = new int[n]; c.mirrorUntil = new double[n]; c.jammedUntil = new double[n]; c.ramOn = new bool[n]; c.cloakUntil = new double[n]; c.crashed = new bool[n]; c.hitObstacle = new bool[n]; c.fireClock = new double[n];
             var map = new Dictionary<int, int>();
@@ -1748,6 +1779,7 @@ namespace Ooda.Turn.Core
                 int i = keep[j]; map[i] = j;
                 c.planes[j] = planes[i].Clone(); c.combat[j] = combat[i]; c.side[j] = side[i]; c.routes[j] = routes[i]?.Copy();
                 c.ammo[j] = ammo[i]; c.missiles[j] = missiles[i]; c.flares[j] = flares[i];
+                c.gunHeat[j] = gunHeat[i]; c.gunLockUntil[j] = gunLockUntil[i];
                 c.radarMissiles[j] = radarMissiles[i]; c.chaff[j] = chaff[i]; c.trackSec[j] = trackSec[i];
                 c.balloonMines[j] = balloonMines[i]; c.heatBlades[j] = heatBlades[i]; c.stealths[j] = stealths[i]; c.jammers[j] = jammers[i]; c.wells[j] = wells[i]; c.slowBombs[j] = slowBombs[i]; c.blinks[j] = blinks[i]; c.mirrors[j] = mirrors[i]; c.mirrorUntil[j] = mirrorUntil[i]; c.grapples[j] = grapples[i]; c.snowClouds[j] = snowClouds[i]; c.lanes[j] = lanes[i]; c.flips[j] = flips[i]; c.portals[j] = portals[i]; c.jammedUntil[j] = jammedUntil[i]; c.ramOn[j] = ramOn[i]; c.cloakUntil[j] = cloakUntil[i];
                 c.down[j] = down[i]; c.crashed[j] = crashed[i]; c.hitObstacle[j] = hitObstacle[i]; c.fireClock[j] = fireClock[i];

@@ -457,6 +457,17 @@ namespace Ooda.Turn.Core
     /// The seeker's lock range grows with the square root of the heat it sees (an inverse-square sensor); a flare is hotter
     /// than an engine, so it can pull the seeker off, the more likely the cooler the aircraft looks. The IR view draws the same numbers.
     /// </summary>
+    /// <summary>
+    /// Guns that never run out but overheat (the Cloud Duel, Battle.gunHeatLimit). Each second on the trigger adds a second
+    /// of heat; FullSec of it overheats them. Off the trigger they cool at CoolRate (a third: three seconds off for each one
+    /// fired), so short bursts can go on all fight but holding the trigger through most of a 15 s stretch cooks them.
+    /// Overheated, they are dead for LockSec (five turns) and come back cold.
+    /// </summary>
+    public static class GunHeat
+    {
+        public const double FullSec = 5, CoolRate = 1.0 / 3, LockSec = 15;
+    }
+
     public static class Heat
     {
         public const double FlareHeat = 1.6, FlareBurnSec = 3.5;
@@ -483,12 +494,30 @@ namespace Ooda.Turn.Core
             return (c.heatIdle + (c.heatFull - c.heatIdle) * t) * (wep ? c.heatWep : 1) + (rocket ? 2 : 0);
         }
 
-        /// <summary>An aircraft's heat as seen from eye.</summary>
-        public static double Of(FlightModel m, CombatNumbers c, Vec3d eye)
+        /// <summary>
+        /// The Cloud Duel's heat by angle, sharper than Aspect: the whole rear cone, out to HotConeDeg off the tail (the 4:30
+        /// to 7:30 positions behind), sees the full exhaust heat, so the rear quarters are as hot as dead astern; from there it
+        /// falls away fast to ColdShare at ColdFromDeg off the tail (45° off the nose) and ahead. Abeam (3 or 9 o'clock) about
+        /// half shows. So where you sit matters: from the rear quarters you can shoot a cool plane, and nose-on it barely shows.
+        /// </summary>
+        public const double HotConeDeg = 45, ColdFromDeg = 135, ColdShare = 0.15;
+
+        /// <param name="fwd">The aircraft's nose (unit).</param><param name="toEye">From the aircraft toward the seeker (unit).</param>
+        public static double DuelAspect(Vec3d fwd, Vec3d toEye)
+        {
+            double offTail = Math.Acos(Math.Max(-1, Math.Min(1, -Vec3d.Dot(fwd, toEye)))) * 180 / Math.PI;
+            if (offTail <= HotConeDeg) return 1;
+            if (offTail >= ColdFromDeg) return ColdShare;
+            double c = Math.Cos((offTail - HotConeDeg) / (ColdFromDeg - HotConeDeg) * Math.PI / 2);
+            return ColdShare + (1 - ColdShare) * c * c;
+        }
+
+        /// <summary>An aircraft's heat as seen from eye (by DuelAspect when duel is set, else Aspect).</summary>
+        public static double Of(FlightModel m, CombatNumbers c, Vec3d eye, bool duel = false)
         {
             Vec3d r = eye - m.state.pos;
             double len = r.Length;
-            double asp = len < 1 ? 1 : Aspect(m.Forward, r * (1 / len));
+            double asp = len < 1 ? 1 : duel ? DuelAspect(m.Forward, r * (1 / len)) : Aspect(m.Forward, r * (1 / len));
             return Engine(c, m.throttle, m.wepOn, m.RocketBurning) * asp;
         }
 

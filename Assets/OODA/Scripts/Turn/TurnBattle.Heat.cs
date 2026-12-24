@@ -346,7 +346,7 @@ namespace Ooda.Turn
             if ((irCamPos - t.position).sqrMagnitude < 12f * 12f) return;   // the one you sit in (the cockpit view): its glow would fill the screen
             Vector3 toCam = (irCamPos - t.position).normalized;
             Vec3d fwd = UnityFrame.Dir(t.forward), eye = UnityFrame.Dir(toCam);
-            double aspect = Heat.Aspect(fwd, eye);
+            double aspect = IrInColour ? Heat.DuelAspect(fwd, eye) : Heat.Aspect(fwd, eye);
             // the airframe is warm all over: a faint glow the size of the plane, so it shows as a shape
             float span = v.Model.numbers != null && v.Model.numbers.name != null && v.Model.numbers.name.Contains("B-17") ? 16f : 6f;
             if (IrInColour) Glow(t.position, span + Vector3.Distance(irCamPos, t.position) * 0.003f, 0.22f, ColourHues[0]);   // a cold blue shape

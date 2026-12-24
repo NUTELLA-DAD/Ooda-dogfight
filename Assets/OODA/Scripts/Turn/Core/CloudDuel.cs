@@ -29,6 +29,7 @@ namespace Ooda.Turn.Core
         public static void Arm(Battle b)
         {
             b.manualSeekers = true;
+            b.gunHeatLimit = true;   // guns never run dry, but overheat (GunHeat)
             for (int i = 0; i < b.Count; i++)
             {
                 if (b.combat[i].manualTurret) continue;

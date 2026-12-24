@@ -83,7 +83,8 @@ namespace Ooda.Turn
 
             // what you have left to shoot, bottom left: the guns' seconds, missiles and flares, then the missile's state
             var left = Kept(small, "DuelHud.Left", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleLeft; g.wordWrap = false; g.fontSize = 14; });
-            string have = $"GUN {battle.ammo[0]:F1} s";
+            Color gunColour = ChessCream;
+            string have = battle.gunHeatLimit ? GunHeatWords(out gunColour) : $"GUN {battle.ammo[0]:F1} s";
             if (battle.combat[0].missiles > 0) have += $"   ·   MSL {battle.missiles[0]}";
             if (battle.combat[0].flares > 0) have += $"   ·   FLR {battle.flares[0]}";
             bool sun = battle.missiles[0] > 0 && Seeker.SunInCone(battle.sunDir, me.Forward);
@@ -96,13 +97,34 @@ namespace Ooda.Turn
             float bh = msl != null ? 46f : 26f;
             var block = new Rect(HudTapeInset, ctl.stickTop - HudTapeAboveStick + 26f, bw, bh);
             Fill(block, new Color(0.06f, 0.08f, 0.05f, HudPlateAlpha));
-            left.normal.textColor = battle.ammo[0] > 0 ? ChessCream : ChessRed;
+            left.normal.textColor = battle.gunHeatLimit ? gunColour : battle.ammo[0] > 0 ? ChessCream : ChessRed;
             Shadow(new Rect(block.x + 10f, block.y + 3f, bw, 20f), have, left);
             if (msl != null)
             {
                 left.normal.textColor = plan.missile ? (sun ? ChessAmber : ChessGold) : ChessMuted;
                 Shadow(new Rect(block.x + 10f, block.y + 23f, bw, 20f), msl, left);
             }
+        }
+
+        /// <summary>
+        /// The guns' heat in words, for guns that overheat instead of running dry (GunHeat): how hot they are, a warning if
+        /// the burst you have planned would cook them, or how long they stay dead once they have. The colour goes cream to
+        /// amber as they warm, red when overheated.
+        /// </summary>
+        string GunHeatWords(out Color colour)
+        {
+            double heat = battle.gunHeat[0], lockLeft = battle.gunLockUntil[0] - battle.time;
+            if (lockLeft > 0)
+            {
+                colour = ChessRed;
+                return $"GUNS OVERHEATED  {lockLeft:F0} s";
+            }
+            int pct = Mathf.RoundToInt((float)(heat / GunHeat.FullSec * 100));
+            bool planningNow = !replaying && (phase == Phase.Planning || phase == Phase.Thinking);
+            double burst = planningNow && plan.burstEnd > plan.burstStart ? plan.burstEnd - plan.burstStart : 0;
+            colour = heat >= GunHeat.FullSec * 0.6 ? ChessAmber : ChessCream;
+            if (burst > 0 && heat + burst >= GunHeat.FullSec) { colour = ChessRed; return $"GUN HEAT {pct}%   THIS BURST OVERHEATS ({GunHeat.LockSec:F0} s)"; }
+            return $"GUN HEAT {pct}%";
         }
 
         /// <summary>

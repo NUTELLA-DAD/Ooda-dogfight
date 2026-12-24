@@ -3,7 +3,8 @@
 // from it, the sun blinds it, a flare can steal it; the missile leaves at the planned moment and hits a target it took
 // and misses one it didn't; the AI's own launches still work. Live flares popped during the playout, flying a turn again
 // from a snapshot (Battle.Restore) frame for frame, and their odds. Then the turn-circle chessboard (TurnGrid): each type's
-// corner speed and square, and the circles. Then the OODA score's factors, as the board shows them.
+// corner speed and square, and the circles. Then the OODA score's factors, as the board shows them. Then the colour heat
+// scale and its flare odds, guns that overheat instead of running dry (GunHeat), and the duel's heat by angle (Heat.DuelAspect).
 // Usage: dotnet run   (exit code = failures)
 using System;
 using System.Linq;
@@ -49,11 +50,11 @@ static class Program
             idle.planes[1].throttle = 1;
             double sFull = Seeker.SignalOf(idle, 1, idle.planes[0].state.pos, idle.planes[0].Forward);
             Check(sIdle < 1 && sFull >= 1, $"7,000 ft: at idle {sIdle:F2} (too faint), at full throttle {sFull:F2} (taken)");
-            var head = Pair(0, 4000, -Math.PI / 2);
+            var head = Pair(0, 3000, -Math.PI / 2);
             double sHead = Seeker.SignalOf(head, 1, head.planes[0].state.pos, head.planes[0].Forward);
-            var head2 = Pair(0, 6000, -Math.PI / 2);
+            var head2 = Pair(0, 4500, -Math.PI / 2);
             double sHead2 = Seeker.SignalOf(head2, 1, head2.planes[0].state.pos, head2.planes[0].Forward);
-            Check(sHead >= 1 && sHead2 < 1, $"head on, the engine shows a quarter: {sHead:F2} at 4,000 ft (taken), {sHead2:F2} at 6,000 ft (not)");
+            Check(sHead >= 1 && sHead2 < 1, $"head on, the engine barely shows (Heat.ColdShare): {sHead:F2} at 3,000 ft (taken), {sHead2:F2} at 4,500 ft (not)");
             var close = Pair(0, 900);
             look = Seeker.Acquire(close, 0, close.planes[0].state.pos, close.planes[0].Forward);
             Check(look.took == Seeker.Took.Nothing, $"900 ft: inside the {Missile.MinRangeFt} ft arming range, nothing");
@@ -297,6 +298,58 @@ static class Program
             }
             Console.WriteLine($"  ten mashed in the last second: saved {savedHot} of {triesHot} glowing blazing red (WEP), {savedCool} of {triesCool} glowing green (idle)");
             Check(savedCool > savedHot, "glowing green, the same flares save you more often than glowing blazing red");
+        }
+
+        Console.WriteLine("\nGuns that overheat instead of running dry");
+        {
+            int Shots(TurnResult r) => r.traces.Count(tr => tr.owner == 0 && !tr.missile);
+            TurnPlan?[] Fire(bool fire) => new TurnPlan?[]
+            {
+                new TurnPlan { aim = new Vec3d(0, 1, 0), throttle = 1, burstStart = 0, burstEnd = fire ? 3 : 0 },
+                new TurnPlan { aim = new Vec3d(0, 1, 0), throttle = 1 },
+            };
+            var b = Pair(0, 3000); b.gunHeatLimit = true;
+            double ammo0 = b.ammo[0];
+            var r1 = b.Resolve(Fire(true), 3);
+            Check(Math.Abs(b.gunHeat[0] - 3) < 0.05 && b.ammo[0] == ammo0 && Shots(r1) > 0, $"3 s on the trigger: heat {b.gunHeat[0]:0.0} of {GunHeat.FullSec} s, no ammunition spent");
+            var r2 = b.Resolve(Fire(true), 3);
+            Check(b.gunLockUntil[0] > b.time + GunHeat.LockSec - 1.5, $"2 s more: overheated, dead until {b.gunLockUntil[0] - b.time:0.0} s from now");
+            int during = 0;
+            b.Resolve(Fire(true), 3);   // rounds fired before it cooked are still flying through this turn
+            for (int t = 0; t < 3; t++) during += Shots(b.Resolve(Fire(true), 3));
+            Check(during == 0, "overheated: nothing fires through the lock, trigger held or not");
+            Console.WriteLine($"  heat after four turns of the lock: {b.gunHeat[0]:0.0} s");
+            int after = 0;
+            for (int t = 0; t < 2; t++) after += Shots(b.Resolve(Fire(true), 3));
+            Check(after > 0, "after 15 s they fire again, and they came back cold");
+
+            var c = Pair(0, 3000); c.gunHeatLimit = true;
+            c.Resolve(Fire(true), 3); c.Resolve(Fire(false), 3);
+            Check(Math.Abs(c.gunHeat[0] - 2) < 0.05, $"3 s firing then 3 s off: cooled to {c.gunHeat[0]:0.0} s (a third of the rate it warms)");
+            var d = Pair(0, 3000); d.gunHeatLimit = true; int bursts = 0;
+            for (int t = 0; t < 20; t++) bursts += Shots(d.Resolve(new TurnPlan?[] { new TurnPlan { aim = new Vec3d(0, 1, 0), throttle = 1, burstStart = 0, burstEnd = t % 4 == 0 ? 3 : 0 }, new TurnPlan { aim = new Vec3d(0, 1, 0), throttle = 1 } }, 3));
+            Check(d.gunLockUntil[0] == 0, $"a 3 s burst every fourth turn, one minute: never overheats (heat {d.gunHeat[0]:0.0} s)");
+            var e = Pair(0, 3000);
+            e.Resolve(Fire(true), 3);
+            Check(e.ammo[0] < ammo0 && e.gunHeat[0] == 0, "other modes still count ammunition, and their guns never heat");
+        }
+
+        Console.WriteLine("\nHeat by angle in the duel");
+        {
+            Vec3d nose = new Vec3d(0, 1, 0);
+            Vec3d From(double offTailDeg) { double a = offTailDeg * Math.PI / 180; return new Vec3d(Math.Sin(a), -Math.Cos(a), 0); }
+            var mc = CombatNumbers.P51D(); double full = Heat.Engine(mc, 1, false, false);
+            foreach (var (deg, clock) in new[] { (0.0, "6"), (30.0, "5"), (45.0, "4:30"), (60.0, "4"), (90.0, "3"), (135.0, "1:30"), (180.0, "12") })
+            {
+                double h = full * Heat.DuelAspect(nose, From(deg));
+                Console.WriteLine($"  from {clock,-5} o'clock ({deg,3:0}° off the tail): {Heat.DuelAspect(nose, From(deg)):0.00} of the heat, a full-throttle P-51 reads {Heat.ColourName(h)} (the old rule: {Heat.Aspect(nose, From(deg)):0.00})");
+            }
+            Check(Heat.DuelAspect(nose, From(45)) == 1 && Heat.DuelAspect(nose, From(30)) == 1, "the rear quarters (4 to 5 o'clock) are as hot as dead astern");
+            Check(Heat.DuelAspect(nose, From(90)) < 0.65 && Heat.DuelAspect(nose, From(180)) < 0.2 && Heat.DuelAspect(nose, From(45)) > Heat.Aspect(nose, From(45)),
+                  "abeam about half, nose-on barely shows; hotter in the quarters than the old rule");
+            var q = Pair(0, 3000); q.manualSeekers = true;
+            Vec3d eye = q.planes[0].state.pos - q.planes[0].Forward * 1000 + q.planes[0].Right * 1000;   // 45° off its tail
+            Check(Math.Abs(q.HeatOf(0, eye) - Heat.Engine(q.combat[0], q.planes[0].throttle, q.planes[0].wepOn, false)) < 1e-6, "the duel's seekers see heat by the duel's rule");
         }
 
         Console.WriteLine(fails == 0 ? "\nAll good." : $"\n{fails} failed.");
