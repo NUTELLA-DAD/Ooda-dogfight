@@ -31,8 +31,8 @@ namespace Ooda.Turn
         {
             if (SetReady(s)) return false;
             Notice(PendingSet != null
-                ? $"Changing to {WeaponSets.Name(PendingSet.Value)} this turn: nothing fires. F5 round to {WeaponSets.Name(LiveSet)} to call it off."
-                : $"{WeaponSets.Name(s)} isn't live ({WeaponSets.Name(LiveSet)} is). F5 to change: it takes a whole turn.");
+                ? $"Changing to {WeaponSets.Name(PendingSet.Value)} this turn: nothing fires. Click {WeaponSets.Name(LiveSet)} (or F5 round to it) to call it off."
+                : $"{WeaponSets.Name(s)} isn't live ({WeaponSets.Name(LiveSet)} is). Click its button (or F5) to change: it takes a whole turn.");
             return true;
         }
 
@@ -68,10 +68,10 @@ namespace Ooda.Turn
                 colour = ChessAmber;
                 s = $"CHANGING {WeaponSets.Name(LiveSet)} > {WeaponSets.Name(PendingSet.Value)}: NOTHING FIRES THIS TURN";
             }
-            else s = $"LIVE: {WeaponSets.Name(LiveSet)}   (F5: change, a whole turn)";
+            else s = null;   // (your live set is the gold-framed weapon button, TurnBattle.WeaponButtons.cs: no words for it here)
             int foe = OodaFoe();
             if (foe >= 0 && foe < battle.weaponSet.Length && !battle.Out(foe) && !HiddenFromMe(foe))
-                s += $"   ·   BANDIT: {WeaponSets.Name(battle.weaponSet[foe])}";
+                s = (s == null ? "" : s + "   ·   ") + $"BANDIT HAS {WeaponSets.Name(battle.weaponSet[foe])} LIVE";
             return s;
         }
     }

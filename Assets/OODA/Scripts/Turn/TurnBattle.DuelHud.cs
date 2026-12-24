@@ -49,7 +49,8 @@ namespace Ooda.Turn
             Color fitColour = fit == TurnGrid.Fit.Corner ? circleCorner : fit == TurnGrid.Fit.Fast ? circleFast : circleSlow;
 
             // the tapes stand in the clear sky between the top panels and the cockpit, centred in it
-            float top = 96f, bottom = Mathf.Max(top + 120f, ctl.stickTop - HudTapeAboveStick);
+            WeaponButtonsGui();   // the four weapon sets, under the corner card (TurnBattle.WeaponButtons.cs)
+            float top = Mathf.Max(96f, WeaponButtonsBottom + 30f), bottom = Mathf.Max(top + 120f, ctl.stickTop - HudTapeAboveStick);
             float h = Mathf.Min(HudTapeMaxH, bottom - top), y = (top + bottom - h) / 2f;
 
             // speed, down the left edge: corner speed, and where the plan leaves you
