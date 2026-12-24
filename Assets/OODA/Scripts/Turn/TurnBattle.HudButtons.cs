@@ -7,19 +7,19 @@ namespace Ooda.Turn
     /// The head-up display's other buttons, on the Cloud Duel's lean screen. Beside the weapon buttons on the weapons
     /// screen (TurnBattle.MfdStores.cs), and drawn like them (a green rectangle with a small picture and a word), are
     /// the flare button and the speed brake button; they take the place of the old switch boxes. Over the panel at the bottom centre, MAX PULL, ACT! (fly the turn: the A
-    /// of OODA) and an orange ARM / FIRE button for whichever weapon is live stand in a row, ACT! in the middle of the
-    /// screen. The three have the display's green and orange instead of the detailed view's gold, olive and red.
+    /// of OODA) and an ARM / FIRE button for whichever weapon is live stand in a row, ACT! in the middle of the
+    /// screen. The three are green outlines (ARM / FIRE solid amber once armed) instead of the detailed view's gold, olive and red.
     /// </summary>
     public partial class TurnBattle
     {
         /// <summary>The ARM / FIRE button's width (points).</summary>
         const float HudArmW = 190f;
-        /// <summary>The orange of ARM / FIRE: a weapon is a thing to be careful with, and it is not the bandit's red.</summary>
+        /// <summary>The amber of ARM / FIRE once armed: something will fire this turn, which needs your eye (it is not the bandit's red).</summary>
         static readonly Color HudOrange = new Color(1f, 0.52f, 0.10f, 1f);
 
         GUIStyle hudGoBtn, hudPlainBtn, hudArmBtn, hudArmedBtn;
 
-        /// <summary>The three bottom buttons' looks, made once: ACT! solid green, MAX PULL a green outline, ARM / FIRE orange (solid once armed).</summary>
+        /// <summary>The three bottom buttons' looks, made once: thin green outlines, ACT! faintly filled, ARM / FIRE solid amber once armed.</summary>
         void EnsureHudButtonStyles()
         {
             if (hudGoBtn != null) return;
@@ -33,16 +33,19 @@ namespace Ooda.Turn
                 s.normal.textColor = s.hover.textColor = s.active.textColor = text;
                 return s;
             }
-            hudGoBtn = Make(chessFlyBtn, 22, new Color(HudGreen.r, HudGreen.g, HudGreen.b, 0.92f), ink, Color.Lerp(HudGreen, Color.white, 0.35f), ink);
-            hudPlainBtn = Make(chessFlyBtn, 14, plate, HudGreen, new Color(0.08f, 0.26f, 0.12f, 0.9f), HudGreen);
-            hudArmBtn = Make(chessFlyBtn, 14, new Color(0.16f, 0.07f, 0.01f, 0.8f), HudOrange, new Color(0.36f, 0.16f, 0.02f, 0.9f), HudOrange);
+            Color clear = new Color(0.02f, 0.06f, 0.03f, 0.22f), hot = new Color(0.1f, 0.34f, 0.16f, 0.6f);
+            // ACT! is the one filled button (faintly): it is where every turn ends. The others are outlines.
+            hudGoBtn = Make(chessFlyBtn, 22, new Color(HudGreen.r * 0.25f, HudGreen.g * 0.45f, HudGreen.b * 0.3f, 0.55f), HudGreen, new Color(0.16f, 0.5f, 0.24f, 0.8f), HudGreen);
+            hudPlainBtn = Make(chessFlyBtn, 14, clear, HudGreen, hot, HudGreen);
+            // ARM / FIRE is green like the rest until something will fire this turn; then it is solid amber, since that needs your eye
+            hudArmBtn = Make(chessFlyBtn, 14, clear, HudGreen, hot, HudGreen);
             hudArmedBtn = Make(chessFlyBtn, 14, HudOrange, new Color(0.25f, 0.1f, 0f, 1f), Color.Lerp(HudOrange, Color.white, 0.3f), new Color(0.2f, 0.07f, 0f, 1f));
         }
 
         /// <summary>
         /// ARM / FIRE, right of ACT!: one button for the weapon that is live. With the guns it sets the burst on the
         /// moments the preview says would hit (and takes it off again); with a missile it arms it or makes it safe.
-        /// Orange outline while safe, solid orange once something will fire this turn.
+        /// A green outline while safe, solid amber once something will fire this turn.
         /// </summary>
         void HudArmFireButton(Rect r)
         {

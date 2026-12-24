@@ -15,7 +15,8 @@ namespace Ooda.Turn
     /// are shooting with; under the height tape, the bandit's range, turn and live weapon, and the MAX PULL and FLY
     /// TURN buttons. Nothing sits in the screen's corners, and nothing about either plane floats in the world; what
     /// stays out there only means something at a place (the enemy's cone, your path, the gun funnel and its verdict).
-    /// Green is the colour of it all; amber and red are kept for warnings and for the bandit. F6 (or a click on the
+    /// It is drawn as a real fighter's is, in thin green lines and figures on the sky with a slight glow (TurnBattle.HudStroke.cs).
+    /// Green is the colour of it all; amber and red are kept for what needs attention and for the bandit. F6 (or a click on the
     /// detailed view's corner card) swaps this for the detailed view: the card, the words under the planes, no cluster.
     /// </summary>
     public partial class TurnBattle
@@ -97,10 +98,14 @@ namespace Ooda.Turn
             if (haveEnd) hudMarks.Add(new HudMark { value = preview.frames[0][preview.FrameCount - 1].pos.z, word = "END", colour = HudGreen });
             HudTape(heightTape, me.AltFt, HudFtSpan * heightTape.height / HudTapeSpanH, HudFtTick, "FT", HudGreen, true);
 
+            // across the top, under the OODA panel: the heading tape (TurnBattle.HudStroke.cs)
+            HudHeadingTape(sw / 2f, topCentreBottom + 14f, (Math.Atan2(me.Forward.x, me.Forward.y) * 180 / Math.PI + 360) % 360);
+
             // your turn: the rate, the radius, and how much wider than your tightest (the first row under the speed tape)
             double rate = TurnGrid.RateDps(me.numbers, me.Kias, me.AltFt, me.systems.LiftFactor);
             double radius = TurnGrid.RadiusFt(me.numbers, me.Kias, me.AltFt, me.systems.LiftFactor);
-            string turn = $"TURNS {rate:F0}°/S";
+            // (the G is what the plan asks for at the turn's start; a real head-up display has it by the speed)
+            string turn = $"G {plan.StateAt(0).g:F1}  ·  {rate:F0}°/S";
             if (!double.IsInfinity(radius) && boardSquareFt > 0)
             {
                 double wider = (radius / boardSquareFt - 1) * 100;
@@ -130,7 +135,7 @@ namespace Ooda.Turn
             for (int k = 0; k < hudRows.Count; k++)
             {
                 left.normal.textColor = hudRows[k].colour;
-                Shadow(new Rect(speedTape.x, speedTape.yMax + 14f + k * HudRowH, 320f, HudRowH), hudRows[k].text, left);
+                HudWords(new Rect(speedTape.x, speedTape.yMax + 14f + k * HudRowH, 320f, HudRowH), hudRows[k].text, left);
             }
 
             // under the height tape: the bandit, while your radar gives it. Its range, its turn rate and the weapon it has
@@ -149,7 +154,7 @@ namespace Ooda.Turn
             for (int k = 0; k < hudRows.Count; k++)
             {
                 right.normal.textColor = hudRows[k].colour;
-                Shadow(new Rect(heightTape.xMax - 320f, heightTape.yMax + 14f + k * HudRowH, 320f, HudRowH), hudRows[k].text, right);
+                HudWords(new Rect(heightTape.xMax - 320f, heightTape.yMax + 14f + k * HudRowH, 320f, HudRowH), hudRows[k].text, right);
             }
         }
 
@@ -190,11 +195,15 @@ namespace Ooda.Turn
             var word = rightEdge
                 ? Kept(small, "DuelHud.WordRight", g => { g.fontStyle = FontStyle.Bold; g.wordWrap = false; g.fontSize = 12; g.clipping = TextClipping.Overflow; g.alignment = TextAnchor.MiddleRight; })
                 : Kept(small, "DuelHud.WordLeft", g => { g.fontStyle = FontStyle.Bold; g.wordWrap = false; g.fontSize = 12; g.clipping = TextClipping.Overflow; g.alignment = TextAnchor.MiddleLeft; });
-            Fill(r, new Color(0.06f, 0.08f, 0.05f, HudPlateAlpha));
+            // no plate: the scale is a line down the side toward the middle of the screen, with its ticks and numbers
+            // outside it, straight on the sky
             float perUnit = r.height / (float)(2 * span);
-            float inner = rightEdge ? r.x : r.xMax;   // the side toward the middle of the screen: the ticks stand on it
-            num.normal.textColor = HudDim;
-            num.alignment = rightEdge ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+            float inner = rightEdge ? r.x : r.xMax;   // the side toward the middle of the screen: the scale's line
+            HudLine(new Rect(inner - 0.5f, r.y, 1f, r.height), HudDim);
+            var numSide = rightEdge
+                ? Kept(small, "DuelHud.NumRight", g => { g.wordWrap = false; g.fontSize = 11; g.clipping = TextClipping.Overflow; g.alignment = TextAnchor.MiddleLeft; })
+                : Kept(small, "DuelHud.NumLeft", g => { g.wordWrap = false; g.fontSize = 11; g.clipping = TextClipping.Overflow; g.alignment = TextAnchor.MiddleRight; });
+            numSide.normal.textColor = HudGreen;
             int first = (int)Math.Ceiling((value - span) / tick), last = (int)Math.Floor((value + span) / tick);
             for (int k = first; k <= last; k++)
             {
@@ -203,29 +212,32 @@ namespace Ooda.Turn
                 float ty = r.center.y - (float)(v - value) * perUnit;
                 bool numbered = k % 2 == 0;
                 float len = numbered ? 10f : 5f;
-                Fill(new Rect(rightEdge ? inner : inner - len, ty - 0.5f, len, 1f), HudDim);
+                HudLine(new Rect(rightEdge ? inner : inner - len, ty - 0.5f, len, 1f), HudDim);
                 // the number, unless the box in the middle is over it
-                if (numbered && Mathf.Abs(ty - r.center.y) > 16f) GUI.Label(new Rect(r.x + 4f, ty - 8f, r.width - 18f, 16f), v.ToString("N0"), num);
+                if (numbered && Mathf.Abs(ty - r.center.y) > 18f)
+                    HudWords(rightEdge ? new Rect(inner + 14f, ty - 8f, r.width - 14f, 16f) : new Rect(r.x, ty - 8f, r.width - 14f, 16f), v.ToString("N0"), numSide);
             }
-            // the value now, in a box across the middle, and the unit over the top
-            var mid = new Rect(r.x - 2f, r.center.y - 13f, r.width + 4f, 26f);
-            Fill(mid, new Color(0.06f, 0.08f, 0.05f, 0.9f));
-            Fill(new Rect(mid.x, mid.y, mid.width, 1f), valueColour); Fill(new Rect(mid.x, mid.yMax - 1f, mid.width, 1f), valueColour);
+            // the value now, in a box across the middle with a point toward the scale, and the unit over the top
+            var mid = new Rect(rightEdge ? inner + 8f : r.x - 10f, r.center.y - 13f, r.width + 2f, 26f);
+            Fill(mid, new Color(0.02f, 0.06f, 0.03f, 0.35f));
+            HudBox(mid, valueColour);
+            HudLine(new Rect(rightEdge ? inner : mid.xMax, r.center.y - 0.5f, 8f, 1f), valueColour);
             box.normal.textColor = valueColour;
-            GUI.Label(mid, value.ToString("N0"), box);
+            HudWords(mid, value.ToString("N0"), box);
             num.alignment = TextAnchor.MiddleCenter;
+            num.normal.textColor = HudDim;
             GUI.Label(new Rect(r.x, r.y - 16f, r.width, 16f), unit, num);
             // the marks, on the side toward the middle; a second mark that would sit on the first moves down a line
             float lastY = float.NegativeInfinity;
             foreach (var m in hudMarks)
             {
                 float my = Mathf.Clamp(r.center.y - (float)(m.value - value) * perUnit, r.y, r.yMax);
-                Fill(new Rect(rightEdge ? inner - 8f : inner, my - 1.5f, 8f, 3f), m.colour);
+                HudLine(new Rect(rightEdge ? inner - 8f : inner, my - 1f, 8f, 2f), m.colour);
                 float wy = Mathf.Abs(my - lastY) < 15f ? lastY + 15f : my;
                 lastY = wy;
                 word.normal.textColor = m.colour;
                 string text = $"{m.word} {(m.value - value).ToString("+#,0;-#,0;0")}";
-                Shadow(new Rect(rightEdge ? inner - 12f - 160f : inner + 12f, wy - 9f, 160f, 18f), text, word);
+                HudWords(new Rect(rightEdge ? inner - 12f - 160f : inner + 12f, wy - 9f, 160f, 18f), text, word);
             }
         }
     }

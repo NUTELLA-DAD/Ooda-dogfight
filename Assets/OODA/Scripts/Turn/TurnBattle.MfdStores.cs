@@ -20,20 +20,15 @@ namespace Ooda.Turn
         /// <summary>Flares go by themselves in the Cloud Duel (the screen's AUTO), instead of by hand.</summary>
         bool duelAutoFlares;
 
-        /// <summary>The whole weapons screen in r: the bezel, the glass, and the buttons on it.</summary>
+        /// <summary>The whole weapons screen in r: the glass in its thin green line, and the buttons on it.</summary>
         void StoresMfd(Rect r)
         {
             if (r.width <= 0 || battle.Out(0)) return;
             if (mfdText == null) return;   // (the gun screen makes the glass's styles; it is drawn in the same frame)
             guiRects.Add(r);
-            Fill(r, MfdBezelEdge);
-            Fill(new Rect(r.x + 2, r.y + 2, r.width - 4, r.height - 4), MfdBezel);
-            foreach (var (sx, sy) in new[] { (r.x + 7, r.y + 7), (r.xMax - 11, r.y + 7), (r.x + 7, r.yMax - 11), (r.xMax - 11, r.yMax - 11) })
-            { Fill(new Rect(sx, sy, 4, 4), MfdOsbDark); Fill(new Rect(sx + 1, sy + 1, 2, 2), MfdBezelEdge); }
+            MfdThinGlass(r);
             float rim = Mathf.Clamp(r.height * 0.09f, 20f, 30f);
             Rect glass = new Rect(r.x + rim, r.y + rim, r.width - 2 * rim, r.height - 2 * rim);
-            Fill(new Rect(glass.x - 2, glass.y - 2, glass.width + 4, glass.height + 4), MfdOsbDark);
-            Fill(glass, MfdGlass);
 
             var st = Derive(mfdText, "stores.head");
             st.wordWrap = false;

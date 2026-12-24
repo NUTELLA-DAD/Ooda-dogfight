@@ -67,13 +67,11 @@ namespace Ooda.Turn
         /// <summary>Where ACT! (fly the turn) goes on the lean screen: in the middle of the screen, over the panel. MAX PULL is on its left, ARM / FIRE on its right.</summary>
         Rect DuelHudActionsRect(float sw) => new Rect(sw / 2 - HudFlyW / 2, ctl.lights.y - HudActionH - 8, HudFlyW, HudActionH);
 
-        /// <summary>A panel of the head-up display: a faint dark-green plate with a thin green edge.</summary>
+        /// <summary>A panel of the head-up display: a thin green outline with only a breath of dark inside it, so the sky shows through.</summary>
         static void HudFrame(Rect r)
         {
-            Fill(r, new Color(0.03f, 0.1f, 0.05f, 0.38f));
-            Color e = HudDim;
-            Fill(new Rect(r.x, r.y, r.width, 1), e); Fill(new Rect(r.x, r.yMax - 1, r.width, 1), e);
-            Fill(new Rect(r.x, r.y, 1, r.height), e); Fill(new Rect(r.xMax - 1, r.y, 1, r.height), e);
+            Fill(r, new Color(0.02f, 0.06f, 0.03f, 0.14f));
+            HudBox(r, HudDim);
         }
 
         /// <summary>A ring of dots (the pad's rings: IMGUI has no circles).</summary>
@@ -94,8 +92,7 @@ namespace Ooda.Turn
         void DrawHudControls(float sw, float sh)
         {
             bool planning = phase == Phase.Planning;
-            HudFrame(hudPanel);
-            guiRects.Add(hudPanel);
+            guiRects.Add(hudPanel);   // (no frame round the whole panel: the two screens and the stick stand by themselves on the sky)
             Vector2 stick = Vector2.zero; float over = 0, throttle = (float)plan.throttle; bool wep = plan.wep;
             if (player != null && !battle.Out(0) && (planning || phase == Phase.Thinking || phase == Phase.Playing))
                 GaugeInput(out stick, out over, out throttle, out wep);
@@ -108,7 +105,9 @@ namespace Ooda.Turn
             HudFrame(t);
             bool hot = wep || (!Jet && throttle >= 0.995f);
             float fill = (t.height - 4) * Mathf.Clamp01(throttle);
-            Fill(new Rect(t.x + 2, t.yMax - 2 - fill, t.width - 4, fill), hot ? ChessAmber : new Color(HudGreen.r, HudGreen.g, HudGreen.b, 0.75f));
+            Fill(new Rect(t.x + 2, t.yMax - 2 - fill, t.width - 4, fill), new Color(HudGreen.r, HudGreen.g, HudGreen.b, 0.6f));
+            // war emergency power (a piston engine's last notch) is the top of the bar, in amber: it costs the engine
+            if (hot) Fill(new Rect(t.x + 2, t.y + 2, t.width - 4, (t.height - 4) * 0.08f), ChessAmber);
             for (int k = 1; k < 4; k++) Fill(new Rect(t.x, t.yMax - 2 - (t.height - 4) * k / 4f, 6, 1), HudDim);   // quarter marks
 
             // the stick pad

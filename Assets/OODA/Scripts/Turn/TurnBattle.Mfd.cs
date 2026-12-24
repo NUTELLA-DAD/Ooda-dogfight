@@ -37,16 +37,21 @@ namespace Ooda.Turn
                 mfdSmall = new GUIStyle(mfdText) { fontSize = 10, fontStyle = FontStyle.Normal };
             }
             guiRects.Add(r);
-            // the bezel and its screws
-            Fill(r, MfdBezelEdge);
-            Fill(new Rect(r.x + 2, r.y + 2, r.width - 4, r.height - 4), MfdBezel);
-            foreach (var (sx, sy) in new[] { (r.x + 7, r.y + 7), (r.xMax - 11, r.y + 7), (r.x + 7, r.yMax - 11), (r.xMax - 11, r.yMax - 11) })
-            { Fill(new Rect(sx, sy, 4, 4), MfdOsbDark); Fill(new Rect(sx + 1, sy + 1, 2, 2), MfdBezelEdge); }
-            // the bezel round the glass, where the push buttons sit: thinner on a smaller MFD, so the glass keeps its room
             float rim = Mathf.Clamp(r.height * 0.09f, 20f, 30f);
             Rect glass = new Rect(r.x + rim, r.y + rim, r.width - 2 * rim, r.height - 2 * rim);
-            Fill(new Rect(glass.x - 2, glass.y - 2, glass.width + 4, glass.height + 4), MfdOsbDark);
-            Fill(glass, MfdGlass);
+            bool thin = HudControlsOn;
+            if (thin) MfdThinGlass(r);   // the lean display: dark glass in a thin green line, no brass (below)
+            else
+            {
+                // the bezel and its screws
+                Fill(r, MfdBezelEdge);
+                Fill(new Rect(r.x + 2, r.y + 2, r.width - 4, r.height - 4), MfdBezel);
+                foreach (var (sx, sy) in new[] { (r.x + 7, r.y + 7), (r.xMax - 11, r.y + 7), (r.x + 7, r.yMax - 11), (r.xMax - 11, r.yMax - 11) })
+                { Fill(new Rect(sx, sy, 4, 4), MfdOsbDark); Fill(new Rect(sx + 1, sy + 1, 2, 2), MfdBezelEdge); }
+                // the bezel round the glass, where the push buttons sit: thinner on a smaller MFD, so the glass keeps its room
+                Fill(new Rect(glass.x - 2, glass.y - 2, glass.width + 4, glass.height + 4), MfdOsbDark);
+                Fill(glass, MfdGlass);
+            }
 
             // the push buttons: four along the bottom, three down the left; the label for each is on the glass beside it
             int left = battle.missiles[0];
@@ -60,9 +65,13 @@ namespace Ooda.Turn
             }
             bool Button(Rect b, bool enabled)
             {
-                Fill(b, MfdOsbDark);
-                Fill(new Rect(b.x + 1, b.y + 1, b.width - 2, b.height - 2), enabled ? MfdOsb : new Color(MfdOsb.r * 0.6f, MfdOsb.g * 0.6f, MfdOsb.b * 0.6f, 1f));
-                Fill(new Rect(b.x + 1, b.yMax - 4, b.width - 2, 3), new Color(0, 0, 0, 0.35f));
+                if (thin) HudBox(b, enabled ? MfdGreen : new Color(MfdGreen.r, MfdGreen.g, MfdGreen.b, 0.35f));   // a small green key
+                else
+                {
+                    Fill(b, MfdOsbDark);
+                    Fill(new Rect(b.x + 1, b.y + 1, b.width - 2, b.height - 2), enabled ? MfdOsb : new Color(MfdOsb.r * 0.6f, MfdOsb.g * 0.6f, MfdOsb.b * 0.6f, 1f));
+                    Fill(new Rect(b.x + 1, b.yMax - 4, b.width - 2, 3), new Color(0, 0, 0, 0.35f));
+                }
                 if (controlsLocked) return false;
                 bool was = GUI.enabled; GUI.enabled = was && enabled;
                 bool hit = GUI.Button(b, GUIContent.none, GUIStyle.none);
@@ -174,6 +183,13 @@ namespace Ooda.Turn
             else if (rdr) { RadarHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14)); RadarScope(scope); }
             else { MfdHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14), left); MfdFunnel(scope); }
             clicked?.Invoke();
+        }
+
+        /// <summary>A screen of the lean display: dark glass you can just see the sky through, in a thin green line with a glow.</summary>
+        static void MfdThinGlass(Rect r)
+        {
+            Fill(r, new Color(0.01f, 0.04f, 0.02f, 0.72f));
+            HudBox(r, HudDim);
         }
 
         /// <summary>The line across the top of the glass: GUN, the hits on the bright ghost, the missile's state.</summary>
