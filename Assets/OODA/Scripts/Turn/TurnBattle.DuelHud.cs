@@ -9,8 +9,8 @@ namespace Ooda.Turn
     /// <summary>
     /// The Cloud Duel's head-up display: your own numbers at fixed places round the edge of the overview, so your eyes
     /// stay on the fight in the middle. A speed tape down the left edge (with marks for corner speed and for the speed
-    /// the plan ends the turn at), a height tape down the right (with marks for the bandit's height and the plan's), one
-    /// line for your turn at the bottom centre, and one small block for what you have left to shoot at the bottom left.
+    /// the plan ends the turn at), a height tape down the right (with marks for the bandit's height and the plan's), and one
+    /// small block at the bottom left: your turn, then what you have left to shoot.
     /// Nothing about your own plane floats in the world any more; what stays out there only means something at a place
     /// (the enemy's cone and its words, your path, the gun funnel and its verdict). The detailed view (a click on the
     /// corner card) goes back to the card and the words under your plane, without the tapes.
@@ -21,8 +21,10 @@ namespace Ooda.Turn
 
         /// <summary>The tapes: how wide and how tall at most (points), and how far in from the screen's edge.</summary>
         const float HudTapeW = 58f, HudTapeMaxH = 280f, HudTapeInset = 16f;
-        /// <summary>How far above the stick's top the tapes stop (points), leaving room for the buttons and words down there.</summary>
+        /// <summary>How far above the stick's top the tapes stop (points), leaving room for the block of rows and the buttons down there.</summary>
         const float HudTapeAboveStick = 150f;
+        /// <summary>The block at the bottom left: how far its foot is above the stick's top, and the height of one of its rows (points).</summary>
+        const float HudBlockAboveStick = 34f, HudRowH = 20f;
         /// <summary>The speed tape shows this many knots either side of your speed, a tick every HudKtTick, a number every second tick.</summary>
         const double HudKtSpan = 100, HudKtTick = 20;
         /// <summary>The height tape shows this many feet either side of your height, a tick every HudFtTick, a number every second tick.</summary>
@@ -63,8 +65,8 @@ namespace Ooda.Turn
             if (haveEnd) hudMarks.Add(new HudMark { value = preview.frames[0][preview.FrameCount - 1].pos.z, word = "END", colour = ChessGold });
             HudTape(new Rect(sw - HudTapeInset - HudTapeW, y, HudTapeW, h), me.AltFt, HudFtSpan, HudFtTick, "FT", ChessCream, true);
 
-            // your turn, one line at the bottom centre: the rate, the radius, and how much wider than your tightest
-            var line = Kept(small, "DuelHud.Line", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleCenter; g.wordWrap = false; g.fontSize = 14; });
+            // your turn, the first row of the block at the bottom left: the rate, the radius, and how much wider than
+            // your tightest. (It was a line at the bottom centre, where the notch meter and the lock ring's words are.)
             double rate = TurnGrid.RateDps(me.numbers, me.Kias, me.AltFt, me.systems.LiftFactor);
             double radius = TurnGrid.RadiusFt(me.numbers, me.Kias, me.AltFt, me.systems.LiftFactor);
             string turn = $"TURNS {rate:F0}°/S";
@@ -73,13 +75,7 @@ namespace Ooda.Turn
                 double wider = (radius / boardSquareFt - 1) * 100;
                 turn += $"   ·   RADIUS {radius:N0} FT{(wider < TightestWithinPct ? "" : $" (+{wider:F0}%)")}";
             }
-            line.normal.textColor = fitColour;
-            float tw = line.CalcSize(new GUIContent(turn)).x + 28f;
-            // one row above the overpull pill (DrawStickStatusBadge), which itself sits above last turn's miss report
-            var turnRect = new Rect((sw - tw) / 2f, ctl.stickTop - MovesPanelLift - 60f - (ghostReport != null ? 30f : 0f), tw, 24f);
-            ChessboardGui(sw, sh, turnRect);   // the board's words keep off this line
-            Fill(turnRect, new Color(0.06f, 0.08f, 0.05f, HudPlateAlpha));
-            Shadow(new Rect(turnRect.x, turnRect.y + 1f, turnRect.width, 22f), turn, line);
+            ChessboardGui(sw, sh, Rect.zero);
 
             // what you have left to shoot, bottom left: the guns' seconds, missiles and flares, then the missile's state
             var left = Kept(small, "DuelHud.Left", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleLeft; g.wordWrap = false; g.fontSize = 14; });
@@ -87,25 +83,36 @@ namespace Ooda.Turn
             string have = battle.gunHeatLimit ? GunHeatWords(out gunColour) : $"GUN {battle.ammo[0]:F1} s";
             if (battle.combat[0].missiles > 0) have += $"   ·   MSL {battle.missiles[0]}{(battle.missiles[0] > 0 && battle.IrLocked(0) ? " · LOCKED" : "")}";
             if (battle.combat[0].flares > 0) have += $"   ·   FLR {battle.flares[0]}";
-            if (battle.dopplerRadar) have += DuelRadarWords();   // radar on or off, radar missiles, chaff, the HARM (TurnBattle.DuelRadar)
+            // the radar's words get a row of their own: on or off, radar missiles, chaff, the HARM (TurnBattle.DuelRadar)
+            string radar = battle.dopplerRadar ? DuelRadarWords().TrimStart(' ', '·') : null;
+            if (string.IsNullOrEmpty(radar)) radar = null;
             bool sun = battle.missiles[0] > 0 && Seeker.SunInCone(battle.sunDir, me.Forward);
             string msl = battle.combat[0].missiles <= 0 ? null
                        : battle.missiles[0] <= 0 ? "NO MISSILES LEFT"
                        : plan.missile ? $"MISSILE FIRES {plan.missileAt:F0} s IN  (G)"
                        : battle.turn < HintTurns ? "MISSILE SAFE  (G: arm · I: infrared)" : "MISSILE SAFE  (G)";
             if (msl != null && sun) msl += "   ·   SUN IN SEEKER";
-            float bw = Mathf.Max(left.CalcSize(new GUIContent(have)).x, msl != null ? left.CalcSize(new GUIContent(msl)).x : 0f) + 20f;
-            float bh = msl != null ? 46f : 26f;
-            var block = new Rect(HudTapeInset, ctl.stickTop - HudTapeAboveStick + 26f, bw, bh);
+            // the rows, top to bottom, each with its colour; the block stands on a line just over the cockpit and grows upward
+            hudRows.Clear();
+            hudRows.Add((turn, fitColour));
+            hudRows.Add((have, battle.gunHeatLimit ? gunColour : battle.ammo[0] > 0 ? ChessCream : ChessRed));
+            if (radar != null) hudRows.Add((radar, ChessCream));
+            if (msl != null) hudRows.Add((msl, plan.missile ? (sun ? ChessAmber : ChessGold) : ChessMuted));
+            float bw = 0f;
+            foreach (var row in hudRows) bw = Mathf.Max(bw, left.CalcSize(new GUIContent(row.text)).x);
+            bw += 20f;
+            float bh = hudRows.Count * HudRowH + 6f;
+            var block = new Rect(HudTapeInset, ctl.stickTop - HudBlockAboveStick - bh, bw, bh);
             Fill(block, new Color(0.06f, 0.08f, 0.05f, HudPlateAlpha));
-            left.normal.textColor = battle.gunHeatLimit ? gunColour : battle.ammo[0] > 0 ? ChessCream : ChessRed;
-            Shadow(new Rect(block.x + 10f, block.y + 3f, bw, 20f), have, left);
-            if (msl != null)
+            for (int k = 0; k < hudRows.Count; k++)
             {
-                left.normal.textColor = plan.missile ? (sun ? ChessAmber : ChessGold) : ChessMuted;
-                Shadow(new Rect(block.x + 10f, block.y + 23f, bw, 20f), msl, left);
+                left.normal.textColor = hudRows[k].colour;
+                Shadow(new Rect(block.x + 10f, block.y + 3f + k * HudRowH, bw, HudRowH), hudRows[k].text, left);
             }
         }
+
+        /// <summary>The rows of the block at the bottom left this frame: the words and their colour.</summary>
+        readonly List<(string text, Color colour)> hudRows = new List<(string, Color)>(4);
 
         /// <summary>
         /// The guns' heat in words, for guns that overheat instead of running dry (GunHeat): how hot they are, a warning if
@@ -137,7 +144,10 @@ namespace Ooda.Turn
         {
             var num = Kept(small, "DuelHud.Num", g => { g.wordWrap = false; g.fontSize = 11; g.clipping = TextClipping.Overflow; });
             var box = Kept(small, "DuelHud.Box", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleCenter; g.wordWrap = false; g.fontSize = 16; g.clipping = TextClipping.Overflow; });
-            var word = Kept(small, "DuelHud.Word", g => { g.fontStyle = FontStyle.Bold; g.wordWrap = false; g.fontSize = 12; g.clipping = TextClipping.Overflow; });
+            // (a style for each side: the shadow under the words is a kept copy of the style, so its side must never change)
+            var word = rightEdge
+                ? Kept(small, "DuelHud.WordRight", g => { g.fontStyle = FontStyle.Bold; g.wordWrap = false; g.fontSize = 12; g.clipping = TextClipping.Overflow; g.alignment = TextAnchor.MiddleRight; })
+                : Kept(small, "DuelHud.WordLeft", g => { g.fontStyle = FontStyle.Bold; g.wordWrap = false; g.fontSize = 12; g.clipping = TextClipping.Overflow; g.alignment = TextAnchor.MiddleLeft; });
             Fill(r, new Color(0.06f, 0.08f, 0.05f, HudPlateAlpha));
             float perUnit = r.height / (float)(2 * span);
             float inner = rightEdge ? r.x : r.xMax;   // the side toward the middle of the screen: the ticks stand on it
@@ -164,7 +174,6 @@ namespace Ooda.Turn
             num.alignment = TextAnchor.MiddleCenter;
             GUI.Label(new Rect(r.x, r.y - 16f, r.width, 16f), unit, num);
             // the marks, on the side toward the middle; a second mark that would sit on the first moves down a line
-            word.alignment = rightEdge ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
             float lastY = float.NegativeInfinity;
             foreach (var m in hudMarks)
             {
