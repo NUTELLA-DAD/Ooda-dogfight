@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 namespace Ooda.EditorTools
 {
     /// <summary>OODA > Build Boot Screen: <c>Scenes/Boot.unity</c>, a camera and the <see cref="LoadingScreen"/> (the Lost
-    /// Wingman Rejoin Co. logo, then the OODA and FURBALL logos side by side) that loads the title, made first in the build. Build Title and Build
+    /// Wingman Rejoin Co. film, the OODA and FURBALL logos side by side, and the legal lines) that loads the title, made first in the build. Build Title and Build
     /// Windows Game run it too, so the game always opens on it. The scene you have open stays open.</summary>
     public static class BootSceneBuilder
     {
