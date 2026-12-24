@@ -8,8 +8,9 @@ using UnityEngine.InputSystem;
 namespace Ooda.Turn
 {
     /// <summary>
-    /// The Cloud Duel (a prototype of the trimmed-down game): Cloud Duel under More on the title screen, or -cloudduel on the
-    /// command line, opens a one on one in the Cloud Sea, your P-51 against a Bf 109, two heat-seekers and six flares each
+    /// The Cloud Duel, now the game's normal play: Play on the title screen flies the player's picked fight by its rules
+    /// (planes, side sizes, arena from the quick setup list; CloudDuel.Rules). -cloudduel on the command line still opens the
+    /// original fixed one on one in the Cloud Sea, your P-51 against a Bf 109, two heat-seekers and six flares each
     /// (Turn/Core CloudDuel). The missile is yours to fire by hand: G steps when in the turn it leaves (0, 1, 2 or 3 s, then
     /// safe). Locked (hold the bandit in the seeker's cone a second: TurnBattle.IrLock.cs) it goes for the lock; unlocked
     /// it takes whatever is hottest ahead then. The MFD never says LOCK and the preview doesn't fly it: you judge the shot. A ring ahead of your ghost at that moment shows the seeker's cone (Seeker.ConeDeg), and a red mark
@@ -21,6 +22,9 @@ namespace Ooda.Turn
     {
         /// <summary>Set by the title screen before loading the battle: open the Cloud Duel.</summary>
         public static bool CloudDuelRequested;
+        /// <summary>Set with CloudDuelRequested by the title's Play: fly the player's own setup by the duel's rules (CloudDuel.Rules)
+        /// rather than the fixed P-51 against a Bf 109 over the Cloud Sea that -cloudduel opens.</summary>
+        public static bool CloudDuelKeepsSetup;
         static bool cloudDuelArgRead;
 
         bool cloudDuel;
@@ -41,11 +45,13 @@ namespace Ooda.Turn
         {
             var args = Environment.GetCommandLineArgs();
             if (!cloudDuelArgRead && Array.IndexOf(args, "-cloudduel") >= 0) { cloudDuelArgRead = true; CloudDuelRequested = true; }
-            if (!CloudDuelRequested || bot || tutorial) return;
+            bool keep = CloudDuelKeepsSetup;
+            CloudDuelKeepsSetup = false;
+            if (!CloudDuelRequested || bot || tutorial) { CloudDuelRequested = false; return; }
             CloudDuelRequested = false;
             cloudDuel = true;
             mission = Mission.Dogfight;
-            dogSetup = CloudDuel.Setup();
+            dogSetup = keep ? CloudDuel.Rules(dogSetup) : CloudDuel.Setup();   // Play: the picked fight; -cloudduel: the fixed one
         }
 
         /// <summary>A dogfight battle just built: in the duel, seekers by hand and the duel's missiles and flares.</summary>
