@@ -454,6 +454,38 @@ static class Program
             c.Resolve(new TurnPlan?[] { P(N, pops: new[] { 0.2, 0.4 }), P(N) }, 1);
             Check(c.chaff[0] == ch - 2 && c.flares[0] == fl, $"Space with a radar missile on you pops chaff, not flares (chaff {ch} to {c.chaff[0]}, flares {fl} to {c.flares[0]})");
             Check(Radar.LiveChaffChance(true, 500, 1000) > 2 * Radar.LiveChaffChance(false, 500, 1000), "chaff works far better in the notch");
+
+            // a radar missile rides its launcher's radar to the end: switch it off (as a HARM forces) and the missile is blind
+            foreach (int shooter in new[] { 0, 1 })
+            {
+                int target = 1 - shooter;
+                Battle Shot()
+                {
+                    var q = shooter == 0 ? Duel(0, 9000, Math.PI / 2) : Duel(0, -9000, Math.PI / 2);   // the target ahead of the shooter, running away
+                    q.radarTrack[shooter] = target; q.trackSec[shooter] = 3;
+                    var pl = new TurnPlan?[2]; pl[shooter] = P(N, radarMissile: true); pl[target] = P(N);
+                    q.Resolve(pl, 0.5);
+                    return q;
+                }
+                Missile Fox(Battle q) => q.bullets.OfType<Missile>().FirstOrDefault(mm => mm.radar && !mm.arm && mm.owner == shooter);
+                var on = Shot(); var dark = on.Clone();
+                bool launched = Fox(on) != null && Fox(on).target == target;
+                var keep = new TurnPlan?[2]; keep[shooter] = P(N); keep[target] = P(N);
+                var offPl = new TurnPlan?[2]; offPl[shooter] = P(N, radarOff: true); offPl[target] = P(N);
+                bool guidedAll = true; bool hit = false;
+                for (int t = 0; t < 5 && !hit; t++)
+                {
+                    var rr = on.Resolve(keep, 3);
+                    hit |= rr.hits.Any(hh => hh.shooter == shooter && hh.target == target && hh.damage >= 5);
+                    var f = Fox(on);
+                    if (!hit && f != null && !f.Tracking) guidedAll = false;
+                }
+                dark.Resolve(offPl, 0.2);
+                var fd = Fox(dark);
+                string who = shooter == 0 ? "yours" : "the enemy's";
+                Check(launched && guidedAll && hit, $"{who}: its radar kept on, the radar missile guides all the way in and hits");
+                Check(fd == null || (!fd.Tracking && fd.lost == MissileLoss.Radar), $"{who}: radar switched off, the missile in the air goes blind at once ({fd?.lost})");
+            }
         }
 
         Console.WriteLine(fails == 0 ? "\nAll good." : $"\n{fails} failed.");
