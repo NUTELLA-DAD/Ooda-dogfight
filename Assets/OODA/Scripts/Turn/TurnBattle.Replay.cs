@@ -88,7 +88,7 @@ namespace Ooda.Turn
                 t.missilesAfter[map[i]] = battle.missiles[i];
             }
             foreach (var tr in last.traces)
-                r.traces.Add(new Trace { owner = tr.owner >= 0 && tr.owner < n ? map[tr.owner] : tr.owner, startFrame = tr.startFrame, points = tr.points, hit = tr.hit, missile = tr.missile, shell = tr.shell, burst = tr.burst, radar = tr.radar, magnet = tr.magnet, age0 = tr.age0, bounceAt = tr.bounceAt, bouncer = tr.bouncer >= 0 && tr.bouncer < n ? map[tr.bouncer] : tr.bouncer });
+                r.traces.Add(new Trace { owner = tr.owner >= 0 && tr.owner < n ? map[tr.owner] : tr.owner, startFrame = tr.startFrame, points = tr.points, hit = tr.hit, missile = tr.missile, shell = tr.shell, burst = tr.burst, radar = tr.radar, arm = tr.arm, magnet = tr.magnet, age0 = tr.age0, bounceAt = tr.bounceAt, bouncer = tr.bouncer >= 0 && tr.bouncer < n ? map[tr.bouncer] : tr.bouncer });
             foreach (var tr in last.flares)
                 r.flares.Add(new Trace { owner = tr.owner >= 0 && tr.owner < n ? map[tr.owner] : tr.owner, startFrame = tr.startFrame, points = tr.points, age0 = tr.age0 });
             foreach (var tr in last.chaff)

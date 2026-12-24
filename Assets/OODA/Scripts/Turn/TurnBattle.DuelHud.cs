@@ -87,6 +87,7 @@ namespace Ooda.Turn
             string have = battle.gunHeatLimit ? GunHeatWords(out gunColour) : $"GUN {battle.ammo[0]:F1} s";
             if (battle.combat[0].missiles > 0) have += $"   ·   MSL {battle.missiles[0]}{(battle.missiles[0] > 0 && battle.IrLocked(0) ? " · LOCKED" : "")}";
             if (battle.combat[0].flares > 0) have += $"   ·   FLR {battle.flares[0]}";
+            if (battle.dopplerRadar) have += DuelRadarWords();   // radar on or off, radar missiles, chaff, the HARM (TurnBattle.DuelRadar)
             bool sun = battle.missiles[0] > 0 && Seeker.SunInCone(battle.sunDir, me.Forward);
             string msl = battle.combat[0].missiles <= 0 ? null
                        : battle.missiles[0] <= 0 ? "NO MISSILES LEFT"

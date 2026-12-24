@@ -270,6 +270,19 @@ namespace Ooda.Turn.Core
                 best.radarTarget = them;
                 if (battle.radarMissiles[me] > 0 && battle.routes[me] == null && !best.cloak && battle.InRadarCone(me, them)) best.radarMissile = true;
             }
+            // the Wild Weasel: a HARM at an enemy radar that is on, and its own radar off while a HARM rides it in (unless its own radar missile still needs it)
+            if (battle.dopplerRadar)
+            {
+                if (battle.harms[me] > 0 && battle.routes[me] == null && battle.RadarEmitting(them)) best.harm = true;
+                bool harmOnMe = false, myMissileUp = false;
+                foreach (var b in battle.bullets)
+                    if (b is Missile hm && hm.Tracking)
+                    {
+                        if (hm.arm && hm.target == me) harmOnMe = true;
+                        if (hm.radar && !hm.arm && hm.owner == me) myMissileUp = true;
+                    }
+                if (harmOnMe && !myMissileUp) { best.radarOff = true; best.radarMissile = false; }
+            }
             return best;
         }
 

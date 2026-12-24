@@ -184,7 +184,8 @@ namespace Ooda.Turn
             if (Pressed(Key.Digit3) || Pressed(Key.Numpad3)) ToggleFlares();
             if (!IsManualBomber(0))
             {
-                if (Pressed(Key.J)) ArmRadarMissile(!plan.radarMissile);
+                if (Pressed(Key.J)) { if (cloudDuel && kb.shiftKey.isPressed) ToggleDuelRadar(); else ArmRadarMissile(!plan.radarMissile); }
+                if (cloudDuel && Pressed(Key.K)) ArmHarm(!plan.harm);   // the duel's HARM (TurnBattle.DuelRadar)
                 if (Pressed(Key.U)) ToggleRadarPage();
             }
             SpecialsInput(kb);

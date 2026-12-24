@@ -35,6 +35,13 @@ namespace Ooda.Turn.Core
         public bool radarMissile;
         /// <summary>Who the radar should track (aircraft index) when they are in its cone; anyone else it keeps or picks itself.</summary>
         public int radarTarget;
+        /// <summary>Radar switched off this turn (Battle.radarOn): it sees nothing and locks nothing, but a HARM can't home on it.</summary>
+        public bool radarOff;
+        /// <summary>
+        /// Fire an anti-radiation missile (a HARM, see Radar.Harm*) this turn, the first moment an enemy radar that is
+        /// switched on is inside its cone and range. It homes on that radar while it stays on.
+        /// </summary>
+        public bool harm;
         /// <summary>Hold the flares (and the chaff) this turn. By default they go by themselves, a pair at each missile that closes in.</summary>
         public bool holdFlares;
         /// <summary>

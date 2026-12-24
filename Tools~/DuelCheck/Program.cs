@@ -4,7 +4,8 @@
 // and misses one it didn't; the AI's own launches still work. Live flares popped during the playout, flying a turn again
 // from a snapshot (Battle.Restore) frame for frame, and their odds. Then the turn-circle chessboard (TurnGrid): each type's
 // corner speed and square, and the circles. Then the OODA score's factors, as the board shows them. Then the colour heat
-// scale and its flare odds, guns that overheat instead of running dry (GunHeat), and the duel's heat by angle (Heat.DuelAspect).
+// scale and its flare odds, guns that overheat instead of running dry (GunHeat), the duel's heat by angle (Heat.DuelAspect),
+// the heat-seeker's lock, and radar for every plane: the Doppler notch, radar on and off, the HARM and chaff on Space.
 // Usage: dotnet run   (exit code = failures)
 using System;
 using System.Linq;
@@ -393,6 +394,66 @@ static class Program
             var rd = d.Resolve(Straight(2), 3);
             var shot = rd.traces.FirstOrDefault(tr => tr.missile && tr.owner == 0);
             Check(shot != null && d.bullets.OfType<Missile>().Any(mm => mm.owner == 0 && mm.aimedAt == 1), "fired 2 s in, locked: the missile goes for the Bf 109");
+        }
+
+        Console.WriteLine("\nRadar for every plane, the Doppler notch, and the HARM");
+        {
+            Battle Duel(double x, double y, double hdg)
+            {
+                var b = Pair(x, y, hdg);
+                CloudDuel.Arm(b);
+                return b;
+            }
+            TurnPlan P(Vec3d aim, bool radarMissile = false, bool harm = false, bool radarOff = false, double[] pops = null) =>
+                new TurnPlan { aim = aim, throttle = 1, radarMissile = radarMissile, radarTarget = 1, harm = harm, radarOff = radarOff, liveFlares = pops != null, flareTimes = pops };
+            Vec3d N = new Vec3d(0, 1, 0), E = new Vec3d(1, 0, 0);
+            var a = Duel(0, 8000, Math.PI / 2);
+            Check(a.combat[0].radarRangeFt == Radar.DuelRangeFt && a.combat[1].radarRangeFt == Radar.DuelRangeFt && a.radarMissiles[0] == Radar.DuelMissiles && a.chaff[0] == Radar.DuelChaff && a.harms[1] == Radar.DuelHarms && a.dopplerRadar,
+                  $"both warbirds carry a radar ({Radar.DuelRangeFt:N0} ft), {Radar.DuelMissiles} radar missiles, {Radar.DuelChaff} chaff and {Radar.DuelHarms} HARM");
+            Check(CombatNumbers.P51D().radarRangeFt == 0, "only in the duel: the P-51's own numbers still have no radar");
+            a.Resolve(new TurnPlan?[] { P(N), P(N) }, 3);
+            a.Resolve(new TurnPlan?[] { P(N), P(N) }, 0.2);
+            Check(a.Locked(0) && a.radarTrack[0] == 1, $"a Bf 109 8,000 ft ahead running away: tracked and locked after 3 s ({a.trackSec[0]:0.0} s)");
+
+            var beam = Duel(0, 8000, 0);   // heading east: square across the beam
+            beam.Resolve(new TurnPlan?[] { P(N), P(E) }, 3);
+            Check(beam.radarTrack[0] == -1, "one crossing square in front (beaming it) isn't seen at all");
+
+            var notch = Duel(0, 8000, 0);
+            notch.radarTrack[0] = 1; notch.trackSec[0] = 3;
+            var rn = notch.Resolve(new TurnPlan?[] { P(N), P(E) }, 1.5);
+            Check(notch.radarTrack[0] == -1, $"locked, then it turns square across the beam: lost after {Radar.NotchHoldSec} s in the notch");
+
+            var off = Duel(0, 8000, Math.PI / 2);
+            off.Resolve(new TurnPlan?[] { P(N, radarOff: true), P(N) }, 3);
+            Check(off.radarTrack[0] == -1 && !off.RadarEmitting(0), "radar off: it tracks nothing");
+
+            Check(Radar.ShotMaxFt(600) == 18000 && Radar.ShotMaxFt(-600) == 10000, "a radar missile reaches 18,000 ft at a target coming on, 10,000 ft at one running away");
+
+            // the HARM: at a radar that's on; switch it off and it's lost
+            var h = Duel(0, 12000, -Math.PI / 2);   // head-on, its radar on
+            h.Resolve(new TurnPlan?[] { P(N, harm: true), P(-1 * N) }, 0.5);
+            var harm = h.bullets.OfType<Missile>().FirstOrDefault(mm => mm.arm && mm.owner == 0);
+            Check(harm != null && harm.target == 1 && h.harms[0] == 0, "a HARM goes at the Bf 109's radar, on, 12,000 ft ahead");
+            var h2 = h.Clone();
+            h.Resolve(new TurnPlan?[] { P(N), P(-1 * N, radarOff: true) }, 1.5);
+            var hOff = h.bullets.OfType<Missile>().FirstOrDefault(mm => mm.arm && mm.owner == 0);
+            Check(hOff == null || hOff.lost == MissileLoss.Radar, $"the Bf 109 switches its radar off: the HARM is lost after {Radar.HarmMemorySec} s ({hOff?.lost})");
+            h2.Resolve(new TurnPlan?[] { P(N), P(E) }, 1.5);   // it beams instead, radar still on
+            var hBeam = h2.bullets.OfType<Missile>().FirstOrDefault(mm => mm.arm && mm.owner == 0);
+            Check(hBeam == null || hBeam.Tracking || hBeam.lost == MissileLoss.None, "beaming doesn't shake a HARM: only switching off does");
+            var noHarm = Duel(0, 12000, -Math.PI / 2);
+            noHarm.Resolve(new TurnPlan?[] { P(N, harm: true), P(-1 * N, radarOff: true) }, 3);
+            Check(noHarm.harms[0] == 1, "no radar on out there: the HARM stays on the rail");
+
+            // the one key: chaff at a radar missile, not a flare
+            var c = Duel(0, -6000, Math.PI / 2);   // the 109 6,000 ft behind, its radar locked on you
+            c.radarTrack[1] = 0; c.trackSec[1] = 3;
+            c.Resolve(new TurnPlan?[] { P(N), P(N, radarMissile: true) }, 0.3);
+            int fl = c.flares[0], ch = c.chaff[0];
+            c.Resolve(new TurnPlan?[] { P(N, pops: new[] { 0.2, 0.4 }), P(N) }, 1);
+            Check(c.chaff[0] == ch - 2 && c.flares[0] == fl, $"Space with a radar missile on you pops chaff, not flares (chaff {ch} to {c.chaff[0]}, flares {fl} to {c.flares[0]})");
+            Check(Radar.LiveChaffChance(true, 500, 1000) > 2 * Radar.LiveChaffChance(false, 500, 1000), "chaff works far better in the notch");
         }
 
         Console.WriteLine(fails == 0 ? "\nAll good." : $"\n{fails} failed.");

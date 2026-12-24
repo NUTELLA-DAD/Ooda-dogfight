@@ -30,11 +30,19 @@ namespace Ooda.Turn.Core
         {
             b.manualSeekers = true;
             b.gunHeatLimit = true;   // guns never run dry, but overheat (GunHeat)
+            b.dopplerRadar = true;   // every plane a Doppler radar, radar missiles and a HARM (Radar.DuelRangeFt)
+            b.combat = (CombatNumbers[])b.combat.Clone();
             for (int i = 0; i < b.Count; i++)
             {
                 if (b.combat[i].manualTurret) continue;
                 b.missiles[i] = Missiles;
                 b.flares[i] = Flares;
+                var c = b.combat[i].Copy();
+                c.radarRangeFt = Radar.DuelRangeFt; c.radarMissiles = Radar.DuelMissiles; c.chaff = Radar.DuelChaff;
+                b.combat[i] = c;
+                b.radarMissiles[i] = Radar.DuelMissiles;
+                b.chaff[i] = Radar.DuelChaff;
+                b.harms[i] = Radar.DuelHarms;
             }
         }
     }

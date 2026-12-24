@@ -562,6 +562,7 @@ namespace Ooda.Turn
             crashedBefore = (bool[])battle.crashed.Clone();
             ChessBeforeTurn();
             lastOverpull = plan.overpull;
+            if (cloudDuel && plans != null && plans.Length > 0 && plans[0] is TurnPlan rp) { rp.radarOff = duelRadarOff; plans[0] = rp; }   // the radar switch (TurnBattle.DuelRadar)
             LiveFlaresBeforeTurn(plans);   // the Cloud Duel: your flares go live, and the turn can be flown again (TurnBattle.LiveFlares)
             last = Online ? net.seating.ResolveInWireOrder(battle, plans, turnSec, true) : battle.Resolve(plans, turnSec, true);
             RecordTurn();
@@ -2164,6 +2165,7 @@ namespace Ooda.Turn
             CloudDuelGui(sw, sh);
             LiveFlaresGui(sw, sh);
             IrLockGui(sw, sh);
+            NotchMeterGui(sw, sh);
             if (menuOpen) MenuGUI(sw, sh);
         }
 

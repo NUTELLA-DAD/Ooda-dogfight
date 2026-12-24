@@ -77,7 +77,7 @@ namespace Ooda.Turn
             previewNotch = new bool[steps + 1];
             notchBest = 0; notchBreakAt = -1; notchBreakBy = MissileLoss.None; notchMissileEnd = null;
             notchWatched.Clear();
-            foreach (var b in sim.bullets) if (b is Missile ms && ms.radar && ms.target == 0) notchWatched.Add((ms.owner, ms.fireTime));
+            foreach (var b in sim.bullets) if (b is Missile ms && ms.radar && !ms.arm && ms.target == 0) notchWatched.Add((ms.owner, ms.fireTime));
             notchThreat = notchWatched.Count > 0;
             if (!notchThreat) return null;
             return (b, k) =>
@@ -181,9 +181,10 @@ namespace Ooda.Turn
             float y = irView ? 62 : 36;
             var w = Kept(GUI.skin.label, "TurnBattle.Radar:182", gs_ => { gs_.fontSize = 20; gs_.fontStyle = FontStyle.Bold; gs_.alignment = TextAnchor.UpperCenter; gs_.wordWrap = false; });
             bool blink = Mathf.Repeat(Time.unscaledTime, 0.8f) < 0.5f;
+            if (DuelHarmWarning(sw, y, w, blink)) return;   // a HARM riding your radar in comes first (TurnBattle.DuelRadar)
             double nearest = double.PositiveInfinity;
             foreach (var b in battle.bullets)
-                if (b is Missile ms && ms.radar && ms.target == 0) nearest = Math.Min(nearest, (ms.pos - battle.planes[0].state.pos).Length);
+                if (b is Missile ms && ms.radar && !ms.arm && ms.target == 0) nearest = Math.Min(nearest, (ms.pos - battle.planes[0].state.pos).Length);
             if (!double.IsInfinity(nearest))
             {
                 string turn = notchBreakAt >= 0
@@ -214,7 +215,9 @@ namespace Ooda.Turn
             {
                 w.fontSize = 17;
                 w.normal.textColor = spikeColor;
-                GUI.Label(new Rect(sw / 2 - 420, y, 840, 26), $"RADAR SPIKE: a radar is tracking you, locked in {Math.Max(0, Radar.LockSec - tracked):F1} s if you stay in its cone", w);
+                GUI.Label(new Rect(sw / 2 - 420, y, 840, 26), battle.dopplerRadar
+                    ? $"RADAR SPIKE: locked in {Math.Max(0, Radar.LockSec - tracked):F1} s. Fly square across its nose (the notch) to fade from it"
+                    : $"RADAR SPIKE: a radar is tracking you, locked in {Math.Max(0, Radar.LockSec - tracked):F1} s if you stay in its cone", w);
             }
         }
 
@@ -236,7 +239,7 @@ namespace Ooda.Turn
             if (battle.radarMissiles[0] > 0 && plan.radarMissile)
             {
                 Trace mt = null;
-                if (preview != null) foreach (var tr in preview.traces) if (tr.radar && tr.owner == 0 && tr.startFrame > 0) { mt = tr; break; }
+                if (preview != null) foreach (var tr in preview.traces) if (tr.radar && !tr.arm && tr.owner == 0 && tr.startFrame > 0) { mt = tr; break; }
                 msl = mt == null ? "RDR WAIT" : mt.hit ? "RDR HIT" : "RDR AWAY";
             }
             st.alignment = TextAnchor.MiddleRight;

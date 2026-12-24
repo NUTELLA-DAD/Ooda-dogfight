@@ -97,6 +97,8 @@ namespace Ooda.Turn
             duelLaunchStep = -1;
             plan.missile = false;
             plan.missileManual = true;
+            plan.radarOff = duelRadarOff;   // the radar switch stays where you left it (TurnBattle.DuelRadar)
+            plan.harm = false;
             if (battle != null) DuelSun(battle);
         }
 

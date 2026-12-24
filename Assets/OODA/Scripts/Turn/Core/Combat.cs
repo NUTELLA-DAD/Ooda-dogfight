@@ -302,6 +302,13 @@ namespace Ooda.Turn.Core
         /// shooter holds the target in its cone, and it is beaten by the notch and by chaff, never by flares.
         /// </summary>
         public bool radar;
+        /// <summary>
+        /// An anti-radiation missile (a HARM; flies as a radar missile): it homes on its target's radar emissions while that
+        /// radar is on, so the notch and chaff mean nothing to it; switch the radar off for Radar.HarmMemorySec and it is lost.
+        /// </summary>
+        public bool arm;
+        /// <summary>How long its target's radar has been off (a HARM).</summary>
+        public double offSec;
         /// <summary>Who it was fired at (kept after it loses them, unlike target).</summary>
         public int aimedAt = -1;
         /// <summary>How long its target has held the notch (flown square across the missile's line of sight) without a break.</summary>
@@ -357,7 +364,7 @@ namespace Ooda.Turn.Core
                 Vec3d r = targetPos - pos;
                 double range = Math.Max(1, r.Length);
                 bool notched = false;
-                if (radar && target >= 0)
+                if (radar && !arm && target >= 0)
                 {
                     // the notch: the target flying square across the line of sight shows no closing speed; held long enough, it is gone
                     notchSec = Radar.Beaming(targetVel, r) ? notchSec + dt : 0;
@@ -426,6 +433,38 @@ namespace Ooda.Turn.Core
 
         /// <summary>The chance one chaff bundle breaks a radar missile off a target that is (or isn't) in the notch.</summary>
         public static double ChaffBreak(bool notching) => notching ? ChaffChanceNotching : ChaffChance;
+
+        // ---------- the Cloud Duel's radar (Battle.dopplerRadar) ----------
+
+        /// <summary>
+        /// The duel gives every plane a radar (DuelRangeFt, the F-4's APQ-120 figure) and radar missiles. Its radar is a
+        /// Doppler radar: it sees a target by its speed toward or away from it, so a target flying square across its beam
+        /// (within NotchBandDeg) fades into the clutter; held there for NotchHoldSec, the radar loses it and its missile with
+        /// it. The track builds toward a lock only while the target sits within LockConeDeg of the nose (it searches the
+        /// whole ConeDeg). A radar missile goes only inside ShotMaxFt: farther at a target coming at you than one running away.
+        /// </summary>
+        public const double DuelRangeFt = 30000, LockConeDeg = 20;
+        public const int DuelMissiles = 2, DuelChaff = 20, DuelHarms = 1;
+
+        /// <summary>The farthest a radar missile is fired, ft: 18,000 at a target closing 500 ft/s or more, 10,000 at one running away as fast.</summary>
+        public static double ShotMaxFt(double closingFps) => 14000 + 4000 * Math.Max(-1, Math.Min(1, closingFps / 500));
+
+        /// <summary>
+        /// The HARM (an anti-radiation missile; the Wild Weasel's weapon): it goes at an enemy radar that is switched on inside
+        /// HarmConeDeg of the nose and HarmRangeFt (farther than a radar missile: it homes on the radar's own signal), and
+        /// rides that signal in. The notch and chaff don't touch it. The radar's one answer is to switch off: HarmMemorySec
+        /// dark and the HARM has nothing left to follow.
+        /// </summary>
+        public const double HarmConeDeg = 30, HarmRangeFt = 24000, HarmMemorySec = 1.0;
+
+        /// <summary>A live chaff bundle's chance on a radar missile (Cloud Duel): far better in the notch, best in its last second (as a live flare's).</summary>
+        public static double LiveChaffChance(bool notching, double rangeFt, double closingFps)
+        {
+            if (closingFps <= 1) return 0;
+            double toGo = rangeFt / closingFps;
+            double near = toGo <= Heat.LiveFlareFullSec ? 1 : toGo >= Heat.LiveFlareZeroSec ? 0 : (Heat.LiveFlareZeroSec - toGo) / (Heat.LiveFlareZeroSec - Heat.LiveFlareFullSec);
+            return Heat.LiveFlareShare * near * ChaffBreak(notching);
+        }
     }
 
     /// <summary>A bundle of chaff: a cloud of foil that blooms behind a jet, hangs and falls. It hits nothing; see Radar.</summary>
@@ -669,6 +708,7 @@ namespace Ooda.Turn.Core
         public bool hit;
         public bool missile;      // a missile's smoke trail rather than a tracer
         public bool radar;        // that missile is radar guided
+        public bool arm;          // that missile is a HARM, homing on a radar (radar is set too)
         public bool chaff;        // a chaff cloud (kept in TurnResult.chaff)
         public bool mine;         // a balloon mine's drift (kept in TurnResult.mines); hit: it went off
         public bool well;         // a gravity well's drift (kept in TurnResult.wells)
