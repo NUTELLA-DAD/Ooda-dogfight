@@ -483,8 +483,13 @@ namespace Ooda.Turn
             // the record: fights against the AI, and with a friend against it (not versus, where one of you always loses)
             if (Online && net != null && net.setup != null && net.setup.versus) return;
             bool won = outcome.Contains("win"), draw = outcome.Contains("draw");
+            int xpBefore = Ooda.App.PlayerHangar.Xp, rankBefore = Ooda.App.PlayerHangar.Rank;
             Ooda.App.Progress.FightFlown(won, draw);
             debrief += $"\nYour record: {Ooda.App.Progress.Wins} won, {Ooda.App.Progress.Losses} lost" + (Ooda.App.Progress.Draws > 0 ? $", {Ooda.App.Progress.Draws} drawn" : "");
+            // the hangar's experience: what this fight earned, and a promotion if it brought one (Turn/Core/Hangar.cs)
+            int rankNow = Ooda.App.PlayerHangar.Rank;
+            debrief += $"   ·   +{Ooda.App.PlayerHangar.Xp - xpBefore} XP, {Hangar.Ranks[rankNow].name}";
+            if (rankNow > rankBefore) debrief += $"\nPromoted to {Hangar.Ranks[rankNow].name}! New in the hangar: {Hangar.NextUnlocks(rankNow - 1)}";
         }
 
         void FightOver()

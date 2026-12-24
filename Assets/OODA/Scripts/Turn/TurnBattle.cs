@@ -348,6 +348,7 @@ namespace Ooda.Turn
                 var roster = views[i].GetComponent<PilotRoster>();
                 if (roster != null) roster.Use(dogPilots != null && i < dogPilots.Length ? dogPilots[i] : PilotKind.Usual);
             }
+            PaintPlayer();   // your plane in your paint from the hangar (TurnBattle.Paint)
             if (scenePlayer && player != null)
             {
                 if (playerPilot != null) playerPilot.hideHead = false;

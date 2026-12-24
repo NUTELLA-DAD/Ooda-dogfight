@@ -151,6 +151,7 @@ namespace Ooda.EditorTools
             TestWorldBuilder.AddPilotControls(pilot);
             PilotCast.AddRoster(root, pilot, usual);   // the other pilots too, hidden
             extra?.Invoke(root, model);
+            PaintLayout.Bake(root, body);   // where its parts are, for the player's paint (measured from the vertices here, where they can be read)
 
             var saved = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
             Object.DestroyImmediate(root);

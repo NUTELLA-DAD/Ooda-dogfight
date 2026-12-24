@@ -70,6 +70,9 @@ namespace Ooda.UI
             if (cam == null) cam = Camera.main;
             setup.stage.craftPrefabs = craftPrefabs != null && craftPrefabs.Length > 0 ? craftPrefabs : new[] { fighterPrefab };
             setup.stage.bomberPrefabs = bomberPrefabs != null && bomberPrefabs.Length > 0 ? bomberPrefabs : new[] { bomberPrefab };
+            hangar.stage.craftPrefabs = setup.stage.craftPrefabs;
+            hangar.stage.bomberPrefabs = setup.stage.bomberPrefabs;
+            HangarScreen.Reconcile();   // the player's own plane and pilot lead the dogfight (and a lead their rank hasn't unlocked gives way)
             if (terrain == null) terrain = Terrain.activeTerrain;
             cam.farClipPlane = 30000f;
             BuildPath();
@@ -140,7 +143,8 @@ namespace Ooda.UI
         void Update()
         {
             if (along.Count == 0) return;   // skipped straight to the battle (-dogfight): no route was laid out
-            Ooda.Audio.GameAudio.Engine(setup.open ? 0.12f : 0.4f, 0.55f, false, setup.open ? 0.2f : 0.6f);   // the formation's engines and the wind, quieter on the airfield
+            bool onApron = setup.open || hangar.open;
+            Ooda.Audio.GameAudio.Engine(onApron ? 0.12f : 0.4f, 0.55f, false, onApron ? 0.2f : 0.6f);   // the formation's engines and the wind, quieter on the airfield
             float speed = kias * 0.5144f * 1.04f;   // true airspeed at the valley's height, m/s
             distance += speed * Time.deltaTime;
             if (distance > along[along.Count - 1] - 200f) distance = 0;   // round again from the start
@@ -158,16 +162,18 @@ namespace Ooda.UI
             }
 
             clock += Time.deltaTime;
-            if (clock > shotSec && !setup.open) StartShot(shot + 1);
+            if (clock > shotSec && !onApron) StartShot(shot + 1);
             setup.Tick(cam, Time.deltaTime);   // the briefing's airfield: built while it is open, and it holds the camera then
+            hangar.Tick(cam, Time.deltaTime);  // the hangar's showroom, the same way
             if (missions.open) missions.Tick(Time.deltaTime);
-            if (!setup.open) PlaceCamera(p, flat, r);
+            if (!onApron) PlaceCamera(p, flat, r);
 
             if (LobbyUpdate()) return;   // the online panel is open: it takes the keys
             var kb = Keyboard.current;
             var pad = Gamepad.current;
             if (missions.open) { MissionKeys(missions.Keys()); return; }   // the mission briefing, after the squadron briefing's Ready
             if (setup.open) { SetupKeys(setup.Keys()); return; }   // the dogfight's briefing has the keys while it is up
+            if (hangar.open) { HangarKeys(hangar.Keys()); return; }   // and the hangar while it is
             if (settingsOpen) { if (kb != null && (kb.escapeKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame) || pad != null && pad.buttonEast.wasPressedThisFrame) settingsOpen = false; return; }
             if (moreModesOpen) { if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) moreModesOpen = false; return; }
             if (offerOpen)   // training offered: Enter or T takes it, Esc goes back to the title
@@ -181,6 +187,7 @@ namespace Ooda.UI
             // C (pad X) opens the squadron briefing to change the fight; M (pad Y) the other modes
             if ((kb != null && kb.cKey.wasPressedThisFrame) || (pad != null && pad.buttonWest.wasPressedThisFrame)) { Customize(); return; }
             if ((kb != null && kb.mKey.wasPressedThisFrame) || (pad != null && pad.buttonNorth.wasPressedThisFrame)) { moreModesOpen = true; return; }
+            if ((kb != null && kb.hKey.wasPressedThisFrame) || (pad != null && pad.selectButton.wasPressedThisFrame)) { OpenHangar(); return; }
             pick = 2;   // Play is always the dogfight: the other missions are picked by name under More
             // the dogfight's sides: up and down yours, page up and down (or the bumpers) theirs (the briefing sets the rest)
             {
@@ -327,6 +334,17 @@ namespace Ooda.UI
             }
         }
 
+        /// <summary>The hangar: the player's own plane, pilot and paint (HangarScreen).</summary>
+        readonly HangarScreen hangar = new HangarScreen();
+
+        public void OpenHangar() => hangar.Open();
+
+        void HangarKeys(HangarScreen.Result r)
+        {
+            if (r == HangarScreen.Result.Back) hangar.open = false;
+            else if (r == HangarScreen.Result.Fly) { hangar.open = false; pick = 2; Play(); }   // into the dogfight in the plane just picked
+        }
+
         /// <summary>The map table on the squadron briefing's apron, opened on demand when changing the arena.</summary>
         readonly MissionSelectScreen missions = new MissionSelectScreen();
 
@@ -458,10 +476,11 @@ namespace Ooda.UI
             var unscaled = GUI.matrix;
             // a dip to black between the shots
             float fade = Mathf.Max(Mathf.InverseLerp(fadeSec, 0f, clock), Mathf.InverseLerp(shotSec - fadeSec, shotSec, clock));
-            if (fade > 0 && !setup.open) { GUI.color = new Color(1, 1, 1, fade); GUI.DrawTexture(new Rect(0, 0, sw, sh), black); GUI.color = Color.white; }
+            if (fade > 0 && !setup.open && !hangar.open) { GUI.color = new Color(1, 1, 1, fade); GUI.DrawTexture(new Rect(0, 0, sw, sh), black); GUI.color = Color.white; }
 
             if (missions.open) { MissionKeys(missions.Draw(sw, sh)); return; }
             if (setup.open) { SetupKeys(setup.Draw(sw, sh)); return; }
+            if (hangar.open) { HangarKeys(hangar.Draw(sw, sh)); return; }
             // the title's own text and buttons are laid out for a 1600 x 900 screen and scaled up on a bigger one, as the battle's are
             float k = Mathf.Clamp(Mathf.Min(sh / 900f, sw / 1600f), 1f, 2.5f);
             GUI.matrix = unscaled * Matrix4x4.Scale(new Vector3(k, k, 1));
@@ -494,12 +513,15 @@ namespace Ooda.UI
 
             int lessons = Ooda.App.Progress.LessonsDone;
             string training = lessons == 0 ? "Training" : lessons < Tutorial.Count ? $"Training {lessons + 1}/{Tutorial.Count}" : "Training ✓";
-            float secW = 200, secGap = 14, secX = (sw - (3 * secW + 2 * secGap)) / 2, secY = heroY + playH + 16;
-            if (GUI.Button(new Rect(secX, secY, secW, 46), "Customize", button)) Customize();
-            if (GUI.Button(new Rect(secX + (secW + secGap), secY, secW, 46), training, lessons < Tutorial.Count ? picked : button)) PlayTutorial();
-            if (GUI.Button(new Rect(secX + 2 * (secW + secGap), secY, secW, 46), "More...", button)) moreModesOpen = true;
+            float secW = 200, secGap = 14, secX = (sw - (4 * secW + 3 * secGap)) / 2, secY = heroY + playH + 16;
+            // the hangar: the player's own plane, pilot and paint, with a nudge when a new rank has opened something
+            bool newRank = Ooda.App.PlayerHangar.NewRank;
+            if (GUI.Button(new Rect(secX, secY, secW, 46), newRank ? "Hangar  ★ New!" : "Hangar", newRank ? picked : button)) OpenHangar();
+            if (GUI.Button(new Rect(secX + (secW + secGap), secY, secW, 46), "Customize", button)) Customize();
+            if (GUI.Button(new Rect(secX + 2 * (secW + secGap), secY, secW, 46), training, lessons < Tutorial.Count ? picked : button)) PlayTutorial();
+            if (GUI.Button(new Rect(secX + 3 * (secW + secGap), secY, secW, 46), "More...", button)) moreModesOpen = true;
 
-            Shadowed(new Rect(0, secY + 58, sw, 24), "Enter: play   ·   C: customize   ·   T: training   ·   M: more modes", hint);
+            Shadowed(new Rect(0, secY + 58, sw, 24), "Enter: play   ·   H: hangar   ·   C: customize   ·   T: training   ·   M: more modes", hint);
         }
 
         static void Shadowed(Rect r, string text, GUIStyle style)

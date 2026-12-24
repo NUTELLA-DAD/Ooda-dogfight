@@ -168,6 +168,7 @@ namespace Ooda.EditorTools
             var livery = root.AddComponent<PlaneLivery>();
             livery.standard = body;
             livery.others = Liveries.Select(n => TestWorldBuilder.Textured("Phantom_" + n, $"{Dir}/Phantom_{n}_BaseColor.jpg", CamoMetalTex, toon: true)).ToArray();
+            PaintLayout.Bake(root, body);   // where its parts are, for the player's paint
         }
 
         const string TurnPrefabPath = "Assets/OODA/Prefabs/PhantomTurn.prefab";
