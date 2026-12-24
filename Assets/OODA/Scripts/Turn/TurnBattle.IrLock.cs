@@ -33,6 +33,12 @@ namespace Ooda.Turn
         static readonly Color LockRed = new Color(1f, 0.22f, 0.18f, 1f);
         static readonly Color LockAmber = new Color(1f, 0.72f, 0.2f, 1f);
         static readonly Color LockGrey = new Color(0.72f, 0.75f, 0.78f, 0.85f);
+        // On the lean screen the seeker's display is the head-up display's green like the rest: bright green for a lock
+        // or a lock to be had, dim green for none. (Amber stays for the sun in the seeker; the detailed view keeps red.)
+        Color IrLocked => DuelHudOn ? HudGreen : LockRed;
+        Color IrCan => DuelHudOn ? HudGreen : LockAmber;
+        Color IrNone => DuelHudOn ? HudDim : LockGrey;
+        Color IrPlain => DuelHudOn ? HudGreen : ChessCream;
 
         Texture2D ringTex;
 
@@ -105,15 +111,15 @@ namespace Ooda.Turn
             {
                 float r = Mathf.Clamp(Vector2.Distance(c, e), 14f, sh * 0.3f);
                 bool sun = f.irStatus == Seeker.Status.Sun;
-                ScreenRing(c, r, sun ? LockAmber : new Color(0.92f, 0.95f, 0.9f, 0.7f));
+                ScreenRing(c, r, sun ? LockAmber : DuelHudOn ? new Color(HudGreen.r, HudGreen.g, HudGreen.b, 0.8f) : new Color(0.92f, 0.95f, 0.9f, 0.7f));
                 Vector2 lp = c + new Vector2(r * 0.75f + 10f, -r * 0.75f - 6f);
                 var lightRect = new Rect(lp.x, lp.y, 14f, 14f);
                 bool blinkOn = Mathf.Repeat(Time.unscaledTime, 0.25f) < 0.13f;
-                Color lc = f.irLight == Seeker.Light.Steady ? LockRed : f.irLight == Seeker.Light.Flash && blinkOn ? LockAmber : new Color(0.15f, 0.15f, 0.15f, 0.8f);
+                Color lc = f.irLight == Seeker.Light.Steady ? IrLocked : f.irLight == Seeker.Light.Flash && blinkOn ? IrCan : new Color(0.15f, 0.15f, 0.15f, 0.8f);
                 Fill(new Rect(lightRect.x - 2, lightRect.y - 2, 18f, 18f), new Color(0, 0, 0, 0.55f));
                 Fill(lightRect, lc);
                 var tag = Kept(small, "IrLock.Tag", g => { g.fontSize = 10; g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.UpperLeft; g.wordWrap = false; });
-                tag.normal.textColor = f.irLight == Seeker.Light.Off ? ChessMuted : lc.a > 0.9f ? lc : LockAmber;
+                tag.normal.textColor = f.irLight == Seeker.Light.Off ? (DuelHudOn ? HudDim : ChessMuted) : lc.a > 0.9f ? lc : IrCan;
                 Shadow(new Rect(lightRect.xMax + 5f, lightRect.y, 60f, 16f), sun ? "SUN" : "LOCK", tag);
             }
 
@@ -126,7 +132,7 @@ namespace Ooda.Turn
             float baseR = 18f;
             float t = Mathf.Clamp01((float)(f.irLockTarget == j ? f.irLockSec / Seeker.LockSec : 0));
             float rr = can ? Mathf.Lerp(baseR * 2.4f, baseR, t) : baseR * 1.4f;
-            Color rc = locked ? LockRed : can ? LockAmber : LockGrey;
+            Color rc = locked ? IrLocked : can ? IrCan : IrNone;
             ScreenRing(b, rr, rc);
             if (locked) { ScreenRing(b, rr - 2f, rc); ScreenRing(b, rr - 4f, rc); }   // solid: three rings deep
             string word = locked ? "SHOOT" : f.irStatus switch
@@ -153,14 +159,14 @@ namespace Ooda.Turn
             if (f.irReachFt > Missile.MinRangeFt)
             {
                 float top = Y(f.irReachFt), bottom = Y(Missile.MinRangeFt);
-                Fill(new Rect(bar.x, top, bar.width, bottom - top), new Color(LockAmber.r, LockAmber.g, LockAmber.b, 0.75f));
-                Fill(new Rect(bar.x - 3f, top - 1f, bar.width + 6f, 2f), LockAmber);
-                Fill(new Rect(bar.x - 3f, bottom - 1f, bar.width + 6f, 2f), LockAmber);
+                { Color band = IrCan; Fill(new Rect(bar.x, top, bar.width, bottom - top), new Color(band.r, band.g, band.b, 0.75f)); }
+                Fill(new Rect(bar.x - 3f, top - 1f, bar.width + 6f, 2f), IrCan);
+                Fill(new Rect(bar.x - 3f, bottom - 1f, bar.width + 6f, 2f), IrCan);
             }
             float my = Y(f.irRangeFt);
-            Fill(new Rect(bar.x - 5f, my - 1.5f, bar.width + 10f, 3f), Color.white);
+            Fill(new Rect(bar.x - 5f, my - 1.5f, bar.width + 10f, 3f), DuelHudOn ? HudGreen : Color.white);
             var num = Kept(small, "IrLock.Num", g => { g.fontSize = 10; g.alignment = TextAnchor.MiddleLeft; g.wordWrap = false; });
-            num.normal.textColor = ChessCream;
+            num.normal.textColor = IrPlain;
             Shadow(new Rect(bar.xMax + 7f, my - 8f, 80f, 16f), $"{f.irRangeFt / 1000:0.0}k ft", num);
         }
     }
