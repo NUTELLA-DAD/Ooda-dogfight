@@ -5,7 +5,7 @@ namespace Ooda.Turn
 {
     /// <summary>
     /// The Cloud Duel's weapon sets (WeaponSets in the core): one set live at a time, guns, heat-seekers, radar missiles or
-    /// the HARM. Z picks the next set (Shift+Z the one before); the change takes the whole coming turn, in which nothing of
+    /// the HARM. F5 picks the next set (Shift+F5 the one before; every letter key is taken, Z by the rudder and S by the stick); the change takes the whole coming turn, in which nothing of
     /// yours fires, and the new set is live from the turn after. Pressing round to the live set again calls the change off.
     /// </summary>
     public partial class TurnBattle
@@ -31,12 +31,12 @@ namespace Ooda.Turn
         {
             if (SetReady(s)) return false;
             Notice(PendingSet != null
-                ? $"Changing to {WeaponSets.Name(PendingSet.Value)} this turn: nothing fires. Z round to {WeaponSets.Name(LiveSet)} to call it off."
-                : $"{WeaponSets.Name(s)} isn't live ({WeaponSets.Name(LiveSet)} is). Z to change: it takes a whole turn.");
+                ? $"Changing to {WeaponSets.Name(PendingSet.Value)} this turn: nothing fires. F5 round to {WeaponSets.Name(LiveSet)} to call it off."
+                : $"{WeaponSets.Name(s)} isn't live ({WeaponSets.Name(LiveSet)} is). F5 to change: it takes a whole turn.");
             return true;
         }
 
-        /// <summary>Z: the next weapon set (step -1 the one before). Changing drops whatever you had armed this turn.</summary>
+        /// <summary>F5: the next weapon set (step -1 the one before). Changing drops whatever you had armed this turn.</summary>
         void CycleWeaponSet(int step)
         {
             if (!DuelSets || battle.Out(0)) return;
@@ -52,7 +52,7 @@ namespace Ooda.Turn
                 plan.switchTo = 1 + (int)to;
                 plan.burstStart = plan.burstEnd = 0; plan.missile = false; plan.radarMissile = false; plan.harm = false;
                 duelLaunchStep = -1;
-                Notice($"Changing to {WeaponSets.Name(to)}: a whole turn with nothing firing, live from the next. Z again for the next set.");
+                Notice($"Changing to {WeaponSets.Name(to)}: a whole turn with nothing firing, live from the next. F5 again for the next set.");
             }
             dirty = true;
         }
@@ -68,7 +68,7 @@ namespace Ooda.Turn
                 colour = ChessAmber;
                 s = $"CHANGING {WeaponSets.Name(LiveSet)} > {WeaponSets.Name(PendingSet.Value)}: NOTHING FIRES THIS TURN";
             }
-            else s = $"LIVE: {WeaponSets.Name(LiveSet)}   (Z: change, a whole turn)";
+            else s = $"LIVE: {WeaponSets.Name(LiveSet)}   (F5: change, a whole turn)";
             int foe = OodaFoe();
             if (foe >= 0 && foe < battle.weaponSet.Length && !battle.Out(foe) && !HiddenFromMe(foe))
                 s += $"   ·   BANDIT: {WeaponSets.Name(battle.weaponSet[foe])}";
