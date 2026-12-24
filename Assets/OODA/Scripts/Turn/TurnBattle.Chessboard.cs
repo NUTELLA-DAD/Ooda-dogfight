@@ -263,6 +263,7 @@ namespace Ooda.Turn
             for (int j = 0; j < battle.Count; j++)
             {
                 if (battle.side[j] == battle.side[0] || battle.Out(j) || HiddenFromMe(j)) continue;
+                if (DuelHudOn) continue;   // the lean screen says all this in its head-up display, under the height tape
                 var e = battle.planes[j].state.pos;
                 // under its foot on the board in the detailed view (which draws the line down to it), under the plane itself otherwise
                 var gp = GuiPoint(Ooda.App.Progress.HudDetail ? OnBoard(e.x, e.y, z) : UnityFrame.Pos(e));

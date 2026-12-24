@@ -312,6 +312,8 @@ namespace Ooda.Turn
             // shoot, so the card is down to the plane's name and the turn.)
             bool nowRow = !lean, foeRow = !lean;
             havePlanEnd &= !lean;
+            // The lean screen has no corner card at all: the head-up display says everything (F6 brings the card back).
+            if (lean) return 10f;
             float cardW = 412f;
             float y = 16f;
             float cardH = 6f + 28f + (nowRow ? 21f : 0f) + (havePlanEnd ? 22f : 0f) + (ownRow ? 20f : 0f) + (lean ? 0f : 23f) + (foeRow ? 6f + 20f : 0f) + (edgeLine ? 22f : 12f)
@@ -470,6 +472,8 @@ namespace Ooda.Turn
                 float anchorY = hasSwitches ? Mathf.Min(ctl.switchRow.y, ctl.weapons.y) : ctl.weapons.y;
                 float flyY = anchorY - flyH - 10f;
                 if (flyY < 60f) flyY = 60f;
+                // the Cloud Duel's lean screen keeps the corners clear: the two buttons go in under the height tape
+                if (DuelHudOn) { var act = DuelHudActionsRect(sw); flyW = act.width; flyX = act.x; flyY = act.y + 40f; }
                 Rect flyRect = new Rect(flyX, flyY, flyW, flyH);
                 guiRects.Add(flyRect);
                 bool was = GUI.enabled;
