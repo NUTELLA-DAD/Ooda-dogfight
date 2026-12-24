@@ -249,6 +249,7 @@ namespace Ooda.Turn
                         break;
                 }
             }
+            FilmBreakShots(wanted);   // film mode: near misses the target rolls away from (TurnBattle.Film)
             wanted.Sort((x, y) => y.priority != x.priority ? y.priority.CompareTo(x.priority) : x.from.CompareTo(y.from));
             foreach (var w in wanted) PlaceShot(w, total);
             dShots.Sort((x, y) => x.from.CompareTo(y.from));
@@ -458,6 +459,7 @@ namespace Ooda.Turn
             view.cinePos = posAnchor + dPosOff;
             view.cineLook = lookAnchor + dLookOff;
             view.cineFov = dFov;
+            FilmCompose(sh);   // film mode: keep the aircraft near the middle (TurnBattle.Film)
         }
 
         Vector3 Pos(int s) => HasView(s) ? tapeViews[s].transform.position : Vector3.zero;

@@ -1,0 +1,19 @@
+{"root": "C:/OODA/montage-shots", "gameVolume": 1.0, "musicVolume": 0.45,
+ "endcard": {"src": "C:/OODA/Preview-montage/Assets/OODA/Resources/Logos/OodaFurball.mp4", "from": 4.73, "len": 2.5},
+ "clips": [
+  {"src": "props2/fight2", "start": 0, "len": 45, "cap": "FOX TWO"},
+  {"src": "jets3/fight2", "start": 405, "len": 60, "cap": "GUNS"},
+  {"src": "jets3/fight2", "start": 485, "len": 45},
+  {"src": "props3/fight2", "start": 205, "len": 75, "cap": "BREAK"},
+  {"src": "jets3/fight1", "start": 681, "len": 60, "cap": "FOX TWO"},
+  {"src": "jets3/fight1", "start": 896, "len": 90, "cap": "FLARES", "slow": true},
+  {"src": "props3/fight2", "start": 285, "len": 45},
+  {"src": "props3/fight2", "start": 1300, "len": 60, "cap": "BREAK"},
+  {"src": "props3/fight2", "start": 728, "len": 45, "cap": "FOX TWO"},
+  {"src": "props3/fight1", "start": 480, "len": 45, "cap": "DEFEATED"},
+  {"src": "props2/fight2", "start": 680, "len": 45, "cap": "GUNS"},
+  {"src": "props3/fight2", "start": 1560, "len": 45},
+  {"src": "jets3/fight2", "start": 1003, "len": 60, "cap": "HIT", "slow": true},
+  {"src": "props2/fight2", "start": 801, "len": 60, "cap": "SPLASH", "slow": true},
+  {"src": "jets3/fight2", "start": 1556, "len": 60, "cap": "SPLASH", "slow": true}
+ ]}
