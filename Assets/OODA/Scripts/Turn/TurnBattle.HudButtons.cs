@@ -4,16 +4,14 @@ using UnityEngine;
 namespace Ooda.Turn
 {
     /// <summary>
-    /// The head-up display's other buttons, on the Cloud Duel's lean screen. Beside the weapon buttons, and drawn like
-    /// them (a green rectangle with a small picture and a word), are the flare button and the speed brake button; they
-    /// take the place of the old switch boxes. Over the panel at the bottom centre, MAX PULL, ACT! (fly the turn: the A
+    /// The head-up display's other buttons, on the Cloud Duel's lean screen. Beside the weapon buttons on the weapons
+    /// screen (TurnBattle.MfdStores.cs), and drawn like them (a green rectangle with a small picture and a word), are
+    /// the flare button and the speed brake button; they take the place of the old switch boxes. Over the panel at the bottom centre, MAX PULL, ACT! (fly the turn: the A
     /// of OODA) and an orange ARM / FIRE button for whichever weapon is live stand in a row, ACT! in the middle of the
     /// screen. The three have the display's green and orange instead of the detailed view's gold, olive and red.
     /// </summary>
     public partial class TurnBattle
     {
-        /// <summary>The gap between the weapon buttons' stack and the column of flare and brake buttons beside it (points).</summary>
-        const float HudUtilityGap = 10f;
         /// <summary>The ARM / FIRE button's width (points).</summary>
         const float HudArmW = 190f;
         /// <summary>The orange of ARM / FIRE: a weapon is a thing to be careful with, and it is not the bandit's red.</summary>
@@ -85,53 +83,62 @@ namespace Ooda.Turn
             GUI.enabled = was;
         }
 
+        /// <summary>Where the flare and brake buttons go, one over the other: the weapons screen sets it each frame.</summary>
+        Rect utilityArea;
+
         /// <summary>
-        /// The flare button and the speed brake button, in a column right of the weapon buttons (which set weaponRowX
-        /// and weaponRowY) and drawn like them. Flares in the duel are popped by hand while the turn plays, so the flare
-        /// button is drawn in the playout too and a click there pops one, as Space does; while planning it shows how
-        /// many are left. The brake button puts the speed brake out for the turn being planned, and is bright while it is out.
+        /// The flare button and the speed brake button, in utilityArea on the weapons screen, drawn like the weapon
+        /// buttons. Flares: while you plan, a click swaps between AUTO (bright; they go by themselves at each missile
+        /// that closes in) and HAND; by hand, a click on it while the turn plays pops one, as Space does. Online and in
+        /// the tutorial flares always go by themselves, and the button holds them back for a turn instead. The brake
+        /// button puts the speed brake out for the turn being planned, and is bright while it is out.
         /// </summary>
-        void HudUtilityButtonsGui(float sw, float sh)
+        void HudUtilityButtonsGui()
         {
             if (!HudControlsOn || battle.Out(0) || small == null) return;
             bool planning = phase == Phase.Planning, playing = phase == Phase.Playing && !replaying;
-            if (!planning && !playing) return;
-            if (!planning)
-            {
-                // the weapon buttons aren't drawn in the playout: find where their stack stands
-                HudTapeRects(sw, sh, out Rect speedTape, out _);
-                weaponRowX = speedTape.x; weaponRowY = speedTape.yMax + 14f + HudLeftRows * HudRowH + 12f;
-            }
             var name = Kept(small, "HudUtility.Name", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleCenter; g.wordWrap = false; g.fontSize = 12; g.clipping = TextClipping.Overflow; });
-            float x = weaponRowX + WeaponBtnW + WeaponBtnPickedGrow + HudUtilityGap;
+            float ch = (utilityArea.height - WeaponBtnGap) / 2f;
             Color dark = new Color(0.02f, 0.12f, 0.04f, 1f);
             // one button: its frame, its picture, its word. "Lit" is the solid bright block the picked weapon has.
             bool Draw(int row, bool lit, bool canPress, string words, System.Action<Vector2, Color> picture)
             {
-                var r = new Rect(x, weaponRowY + row * (WeaponBtnH + WeaponBtnStackGap), WeaponBtnW, WeaponBtnH);
+                var r = new Rect(utilityArea.x, utilityArea.y + row * (ch + WeaponBtnGap), utilityArea.width, ch);
                 guiRects.Add(r);
                 Color ink = lit ? dark : canPress ? HudGreen : HudDim;
                 Color frame = lit || canPress ? HudGreen : new Color(HudGreen.r, HudGreen.g, HudGreen.b, 0.4f);
                 Fill(r, lit ? new Color(HudGreen.r, HudGreen.g, HudGreen.b, 0.88f) : new Color(0.03f, 0.1f, 0.05f, 0.3f));
                 Fill(new Rect(r.x, r.y, r.width, 1), frame); Fill(new Rect(r.x, r.yMax - 1, r.width, 1), frame);
                 Fill(new Rect(r.x, r.y, 1, r.height), frame); Fill(new Rect(r.xMax - 1, r.y, 1, r.height), frame);
-                picture(new Vector2(r.center.x, r.y + 15f), ink);
+                picture(new Vector2(r.center.x, r.y + (r.height - 19f) / 2f), ink);
                 name.normal.textColor = ink;
                 GUI.Label(new Rect(r.x, r.yMax - 19f, r.width, 16f), words, name);
                 return canPress && !menuOpen && GUI.Button(r, GUIContent.none, GUIStyle.none);
             }
 
-            int row = 0;
             if (battle.combat[0].flares > 0)
             {
-                bool live = LiveFlaresOn;
-                int left = live && playing && liveBase != null ? liveBase.flares[0] - liveTimes.Count : battle.flares[0];
-                // by hand: pressable while the turn plays. (Where flares go by themselves, the button holds them back.)
-                bool canPress = live ? playing && liveBase != null && newTurn && left > 0 : planning && CanPlanCurrentWave && left > 0;
-                if (Draw(row++, !live && plan.holdFlares, canPress, live ? $"FLARE  {left}" : plan.holdFlares ? "FLR HELD" : $"FLARE  {left}", FlarePicture))
-                { if (live) PopLiveFlare(); else ToggleFlares(); }
+                bool choice = cloudDuel && !Online && !tutorial;   // the duel alone: flares by hand or by themselves
+                bool byHand = LiveFlaresOn;
+                int left = byHand && playing && liveBase != null ? liveBase.flares[0] - liveTimes.Count : battle.flares[0];
+                bool canPlan = planning && CanPlanCurrentWave;
+                if (choice)
+                {
+                    bool pop = byHand && playing && liveBase != null && newTurn && left > 0;
+                    string words = duelAutoFlares ? $"FLARES AUTO  {left}" : playing ? $"FLARE  {left}  (SPACE)" : $"FLARES BY HAND  {left}";
+                    if (Draw(0, duelAutoFlares, canPlan || pop, words, FlarePicture))
+                    {
+                        if (pop) PopLiveFlare();
+                        else
+                        {
+                            duelAutoFlares = !duelAutoFlares;
+                            Notice(duelAutoFlares ? "Flares AUTO: a pair goes by itself at each missile that closes in." : "Flares BY HAND: pop each one with Space, or a click here, while the turn plays.");
+                        }
+                    }
+                }
+                else if (Draw(0, plan.holdFlares, canPlan && left > 0, plan.holdFlares ? "FLARES HELD" : $"FLARES AUTO  {left}", FlarePicture)) ToggleFlares();
             }
-            if (planning && Draw(row++, plan.brake, CanPlanCurrentWave, plan.brake ? "BRAKE OUT" : "BRAKE (2)", BrakePicture)) ToggleBrake();
+            if (Draw(1, plan.brake, planning && CanPlanCurrentWave, plan.brake ? "BRAKE OUT  (2)" : "SPEED BRAKE  (2)", BrakePicture)) ToggleBrake();
         }
 
         /// <summary>A flare, in plain blocks: a bright dot falling away with its smoke trailing up and back.</summary>

@@ -124,7 +124,7 @@ namespace Ooda.Turn
             var me = battle.planes[0].state.pos;
             double sq = boardSquareFt, z = me.z;
             // the grid's squares, at the size picked on the gun screen's options page (TurnBattle.MfdOptions.cs)
-            double gsq = sq * BoardGridScales[boardGridStep];
+            double gsq = BoardGridFt(boardGridStep, out _);
             var (c0, r0) = TurnGrid.SquareOf(me.x, me.y, gsq);
             bv.Clear(); bc.Clear(); bt.Clear();
             int h = boardGridOff ? -1 : Mathf.Clamp(boardHalf, 2, 20);   // (off: no squares; the cones below are still drawn)

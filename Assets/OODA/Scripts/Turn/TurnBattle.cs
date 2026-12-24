@@ -900,7 +900,8 @@ namespace Ooda.Turn
             // the Cloud Duel's lean screen has no painted cockpit: flat controls in the head-up display's green (TurnBattle.HudControls.cs)
             bool flat = HudControlsOn;
             hudPanel = Rect.zero;
-            ctl = flat ? LayoutHudControls(sw, sh, out hudPanel)
+            hudStores = Rect.zero;
+            ctl = flat ? LayoutHudControls(sw, sh, out hudPanel, out hudStores)
                        : LayoutControls(sw, sh, gauge != null && gauge.StickTexture != null, gauge != null && gauge.PedalsTexture != null);
             stickRect = pedalRect = throttleRect = Rect.zero;
             if (flat) { DrawHudControls(sw, sh); return; }
@@ -2170,7 +2171,6 @@ namespace Ooda.Turn
             RadarGui(sw, sh);
             CloudDuelGui(sw, sh);
             LiveFlaresGui(sw, sh);
-            if (phase != Phase.Planning) HudUtilityButtonsGui(sw, sh);   // the flare button, in the playout (planning draws it with the weapon buttons)
             IrLockGui(sw, sh);
             NotchMeterGui(sw, sh);
             RadarTargetsGui(sw, sh);
@@ -2419,6 +2419,7 @@ namespace Ooda.Turn
             // (the lean screen has no switch boxes: its flare and brake buttons are the head-up display's)
             if (!HudControlsOn) { QuadrantGUI(ctl.quadrant); WeaponSwitches(ctl.switchRow.x, ctl.switchRow.y, ctl.switchRow.width); }
             GunMfd(ctl.weapons);
+            if (HudControlsOn) StoresMfd(hudStores);
             sightT = keepT;
             controlsLocked = false;
             burstRect = Rect.zero;   // no setting the burst mid-turn
@@ -2441,6 +2442,7 @@ namespace Ooda.Turn
             if (MovesPanelLift > 0) MovesPanel((sw - mw) / 2, ctl.stickTop - 196 - 4, mw);
             if (boxes) WeaponSwitches(ctl.switchRow.x, ctl.switchRow.y, ctl.switchRow.width);
             GunMfd(wp);
+            if (HudControlsOn) StoresMfd(hudStores);   // the weapons screen, left of the stick (TurnBattle.MfdStores.cs)
         }
 
         /// <summary>

@@ -170,6 +170,7 @@ namespace Ooda.Turn
             Rect scope = new Rect(glass.x + 58, glass.y + 16, glass.width - 64, bar.y - glass.y - 32);
             if (lean && mfdOptions) MfdOptionsPage(new Rect(glass.x + 8, glass.y + 2, glass.width - 16, bar.y - glass.y - 20));
             else if (lean && mfdSystems) MfdSystemsPage(new Rect(glass.x + 8, glass.y + 2, glass.width - 16, bar.y - glass.y - 20));
+            else if (lean && rdr && battle.dopplerRadar) MfdRadarPpi(new Rect(glass.x + 8, glass.y + 2, glass.width - 16, bar.y - glass.y - 20));   // (TurnBattle.MfdRadarPpi.cs)
             else if (rdr) { RadarHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14)); RadarScope(scope); }
             else { MfdHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14), left); MfdFunnel(scope); }
             clicked?.Invoke();

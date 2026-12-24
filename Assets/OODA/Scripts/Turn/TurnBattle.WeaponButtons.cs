@@ -4,20 +4,18 @@ using UnityEngine;
 namespace Ooda.Turn
 {
     /// <summary>
-    /// The Cloud Duel's weapon buttons: four rectangles stacked under the speed tape of the head-up display, one for each weapon set (guns,
+    /// The Cloud Duel's weapon buttons: four rectangles, two by two, on the weapons screen left of the stick (TurnBattle.MfdStores.cs), one for each weapon set (guns,
     /// heat-seekers, radar missiles, the HARM), each with a small picture of its weapon. A click picks that set, the same
     /// as stepping to it with F5: the change takes the whole coming turn, in which nothing of yours fires. The live set
-    /// is a solid bright green block, a little wider than the rest (the others are faint outlines); the one you are changing to has an amber frame and says NEXT TURN; a click on the live one calls
+    /// is a solid bright green block (the others are faint outlines); the one you are changing to has an amber frame and says NEXT TURN; a click on the live one calls
     /// a change off. They are part of the lean screen's head-up display (TurnBattle.DuelHud.cs).
     /// </summary>
     public partial class TurnBattle
     {
         /// <summary>One button's width and height, and the gap between two (points).</summary>
         const float WeaponBtnW = 92f, WeaponBtnH = 42f, WeaponBtnGap = 6f;
-        /// <summary>How much wider the picked button is than the others (points).</summary>
-        const float WeaponBtnPickedGrow = 16f;
-        /// <summary>Where the stack starts (points): the head-up display sets it each frame, under the speed tape and its rows.</summary>
-        float weaponRowX = 10f, weaponRowY = 70f;
+        /// <summary>Where the four buttons go, two by two: the weapons screen sets it each frame (TurnBattle.MfdStores.cs).</summary>
+        Rect weaponArea;
 
         /// <summary>Picks a weapon set outright (a click on its button). Picking the live one calls a planned change off.</summary>
         void PickWeaponSet(WeaponSet to)
@@ -40,7 +38,7 @@ namespace Ooda.Turn
             dirty = true;
         }
 
-        /// <summary>The row of weapon buttons, while planning (called from the head-up display).</summary>
+        /// <summary>The weapon buttons, in weaponArea (called from the weapons screen).</summary>
         void WeaponButtonsGui()
         {
             if (!DuelSets || battle.Out(0)) return;
@@ -50,9 +48,10 @@ namespace Ooda.Turn
             {
                 var set = (WeaponSet)k;
                 bool live = set == LiveSet, next = PendingSet == set;
-                // stacked, under the speed tape; the picked one (live, with no change on) is wider, so it stands out of the stack
+                // two by two on the weapons screen's glass; the picked one (live, with no change on) is the solid bright one
                 bool picked = live && PendingSet == null;
-                var r = new Rect(weaponRowX, weaponRowY + k * (WeaponBtnH + WeaponBtnStackGap), WeaponBtnW + (picked ? WeaponBtnPickedGrow : 0f), WeaponBtnH);
+                float cw = (weaponArea.width - WeaponBtnGap) / 2f, ch = (weaponArea.height - WeaponBtnGap) / 2f;
+                var r = new Rect(weaponArea.x + (k % 2) * (cw + WeaponBtnGap), weaponArea.y + (k / 2) * (ch + WeaponBtnGap), cw, ch);
                 guiRects.Add(r);
                 // the live set stands out; while a change is on, the live one dims (nothing fires) and the next one is amber
                 // (green like the rest of the head-up display: bright for the live set, faint for the others)
@@ -63,7 +62,7 @@ namespace Ooda.Turn
                 float edge = live || next ? 2f : 1f;
                 Fill(new Rect(r.x, r.y, r.width, edge), frame); Fill(new Rect(r.x, r.yMax - edge, r.width, edge), frame);
                 Fill(new Rect(r.x, r.y, edge, r.height), frame); Fill(new Rect(r.xMax - edge, r.y, edge, r.height), frame);
-                WeaponPicture(set, new Vector2(r.center.x, r.y + 15f), ink);
+                WeaponPicture(set, new Vector2(r.center.x, r.y + (r.height - 19f) / 2f), ink);
                 name.normal.textColor = ink;
                 int left = WeaponRoundsLeft(set);
                 string words = next ? "NEXT TURN" : left >= 0 ? $"{WeaponSets.Name(set)}  {left}" : WeaponSets.Name(set);

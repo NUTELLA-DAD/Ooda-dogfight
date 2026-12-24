@@ -375,7 +375,7 @@ namespace Ooda.Turn
                 double range = (them.pos - me.pos).Length;
                 at = them.pos;
                 if (hitNow) { tag.normal.textColor = hitTracer; text = $"ON TARGET {range:F0} ft  (fired {fired:F2} s)"; }
-                else text = $"{range:F0} ft";
+                else text = DuelHudOn ? $"{range:N0} FT  ·  {RangeBand(range)}" : $"{range:F0} ft";   // (the lean screen says which weapon reaches)
             }
             if (!SightViewOn && !FunnelInOverview) return;   // the funnel and its labels show while the funnel is on
             if (!SightViewOn)

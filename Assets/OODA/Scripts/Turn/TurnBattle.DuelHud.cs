@@ -34,9 +34,8 @@ namespace Ooda.Turn
         /// centre; and how far above the screen's foot the left column (the tape, its rows, the weapon buttons) ends.
         /// </summary>
         const float HudHalfShare = 0.33f, HudHalfMax = 540f, HudTopMin = 120f, HudUnderPanels = 30f, HudColumnFoot = 20f;
-        /// <summary>How many rows of words there is room for under the speed tape, and the gap between two stacked weapon buttons (points).</summary>
+        /// <summary>How many rows of words there is room for under the speed tape.</summary>
         const int HudLeftRows = 3;
-        const float WeaponBtnStackGap = 5f;
         /// <summary>The height of one row of words under a tape (points).</summary>
         const float HudRowH = 19f;
         /// <summary>The cluster's green, and how strong its fainter parts are (the scale's ticks and numbers, the buttons not picked).</summary>
@@ -58,17 +57,16 @@ namespace Ooda.Turn
         readonly List<HudMark> hudMarks = new List<HudMark>(3);
 
         /// <summary>
-        /// Where the two tapes stand: left and right of centre, from under the top panels. Each runs as far down the screen
-        /// as leaves room under it: for the speed tape, its rows of words and the four weapon buttons stacked below
-        /// those; for the height tape, the bandit's rows.
+        /// Where the two tapes stand: left and right of centre, from under the top panels down to the bottom panel's
+        /// buttons, less the room for the rows of words under each (the weapon buttons are on the weapons screen).
         /// </summary>
         void HudTapeRects(float sw, float sh, out Rect speed, out Rect height)
         {
             float half = Mathf.Min(sw * HudHalfShare, HudHalfMax), top = Mathf.Max(HudTopMin, topCentreBottom + HudUnderPanels);
-            float under = 14f + HudLeftRows * HudRowH + 12f + WeaponSets.Count * (WeaponBtnH + WeaponBtnStackGap);
-            float h = Mathf.Clamp(sh - HudColumnFoot - top - under, HudTapeMinH, HudTapeMaxH);
-            // the height tape has only the bandit's rows under it, so it runs farther down the screen
-            float hr = Mathf.Clamp(sh - HudColumnFoot - top - 14f - HudRightRows * HudRowH, HudTapeMinH, HudTapeMaxH);
+            // they end over the bottom panel and its row of buttons (or over the screen's foot, with no panel)
+            float foot = hudPanel.height > 0 ? hudPanel.y - HudActionH - 20f : sh - HudColumnFoot;
+            float h = Mathf.Clamp(foot - top - 14f - HudLeftRows * HudRowH, HudTapeMinH, HudTapeMaxH);
+            float hr = Mathf.Clamp(foot - top - 14f - HudRightRows * HudRowH, HudTapeMinH, HudTapeMaxH);
             speed = new Rect(sw / 2f - half, top, HudTapeW, h);
             height = new Rect(sw / 2f + half - HudTapeW, top, HudTapeW, hr);
         }
@@ -134,10 +132,6 @@ namespace Ooda.Turn
                 left.normal.textColor = hudRows[k].colour;
                 Shadow(new Rect(speedTape.x, speedTape.yMax + 14f + k * HudRowH, 320f, HudRowH), hudRows[k].text, left);
             }
-            // and under those rows, the four weapon buttons, stacked (TurnBattle.WeaponButtons.cs)
-            weaponRowX = speedTape.x; weaponRowY = speedTape.yMax + 14f + HudLeftRows * HudRowH + 12f;
-            WeaponButtonsGui();
-            HudUtilityButtonsGui(sw, sh);   // flares and the speed brake, beside them (TurnBattle.HudButtons.cs)
 
             // under the height tape: the bandit, while your radar gives it. Its range, its turn rate and the weapon it has
             // live, in its red. (How far above or below you it is, is the tape's BANDIT mark.)

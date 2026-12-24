@@ -37,7 +37,7 @@ namespace Ooda.Turn
         bool liveOverPending;
 
         /// <summary>Flares by hand: the Cloud Duel, offline (online, both machines must fly the same turn).</summary>
-        bool LiveFlaresOn => cloudDuel && !Online && !tutorial;
+        bool LiveFlaresOn => cloudDuel && !Online && !tutorial && !duelAutoFlares;   // (AUTO on the weapons screen: they go by themselves)
 
         /// <summary>Just before a turn is flown: your flares go live, and the battle and plans are kept to fly it again.</summary>
         void LiveFlaresBeforeTurn(TurnPlan?[] plans)
