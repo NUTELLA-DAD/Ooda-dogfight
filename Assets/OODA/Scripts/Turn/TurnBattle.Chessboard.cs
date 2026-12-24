@@ -282,8 +282,15 @@ namespace Ooda.Turn
                 double off = Math.Abs(me.Kias - boardCornerKias);
                 float ty = foot.Value.y + 26;
                 double myRate = TurnGrid.RateDps(me.numbers, me.Kias, me.AltFt, me.systems.LiftFactor);
-                BoardTag(foot.Value.x, ty, $"{(fit == TurnGrid.Fit.Corner ? "AT CORNER SPEED" : $"{off:F0} KT {(fit == TurnGrid.Fit.Fast ? "OVER" : "UNDER")} CORNER")}  ·  TURNS {myRate:F0}°/S",
-                         fit == TurnGrid.Fit.Corner ? circleCorner : fit == TurnGrid.Fit.Fast ? circleFast : circleSlow, sw, sh);
+                Color fitColour = fit == TurnGrid.Fit.Corner ? circleCorner : fit == TurnGrid.Fit.Fast ? circleFast : circleSlow;
+                BoardTag(foot.Value.x, ty, $"{(fit == TurnGrid.Fit.Corner ? "AT CORNER SPEED" : $"{off:F0} KT {(fit == TurnGrid.Fit.Fast ? "OVER" : "UNDER")} CORNER")}  ·  TURNS {myRate:F0}°/S", fitColour, sw, sh);
+                // your turn radius at this speed, and how much wider it is than your tightest (the one at corner speed)
+                double myRadius = TurnGrid.RadiusFt(me.numbers, me.Kias, me.AltFt, me.systems.LiftFactor);
+                if (!double.IsInfinity(myRadius) && boardSquareFt > 0)
+                {
+                    double wider = (myRadius / boardSquareFt - 1) * 100;
+                    BoardTag(foot.Value.x, ty += BoardTagStep, $"TURN RADIUS {myRadius:N0} FT  ·  {(wider < TightestWithinPct ? "YOUR TIGHTEST" : $"{wider:F0}% WIDER THAN YOUR TIGHTEST")}", fitColour, sw, sh);
+                }
                 if (sc != null)
                 {
                     var s = sc.Value;
@@ -310,6 +317,9 @@ namespace Ooda.Turn
                 if (up != null) BoardTag(up.Value.x + 60, up.Value.y, $"ENERGY {Signed(sc.Value.energy)}", FactorColor(sc.Value.energy), sw, sh);
             }
         }
+
+        /// <summary>A turn radius within this many percent of the tightest is called the tightest, so the words don't flicker over a few feet.</summary>
+        const double TightestWithinPct = 3;
 
         /// <summary>The height of one line of words on the board, points: tags stacked under your plane are this far apart.</summary>
         const float BoardTagStep = 17f;
