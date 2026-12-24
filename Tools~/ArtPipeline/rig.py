@@ -43,6 +43,11 @@ L = {
                 sh0=(0.04,0.01,0.52), sh=(0.13,0.01,0.51), el=(0.25,0.012,0.51), wr=(0.37,0.015,0.507), tip=(0.49,0.02,0.507),
                 hip=(0.075,-0.01,0.27), kn=(0.088,-0.01,0.165), an=(0.09,-0.01,0.075), toe=(0.095,-0.08,0.025), toeTip=(0.095,-0.13,0.02),
                 headZ=0.62, y=-0.01),
+ # the weasel (Wild Weasel): slim, a little forward of y 0 like the GLB pilots, his tail swung behind him first by weasel_tail.py
+ 'Weasel': dict(hips=(0,-0.07,0.36), spine=0.43, chest=0.51, neck=(0,-0.08,0.62), head=(0,-0.09,0.66), headTop=(0,-0.09,0.97),
+                sh0=(0.05,-0.06,0.565), sh=(0.14,-0.05,0.56), el=(0.26,-0.05,0.555), wr=(0.37,-0.05,0.55), tip=(0.49,-0.05,0.545),
+                hip=(0.075,-0.07,0.34), kn=(0.085,-0.07,0.20), an=(0.095,-0.07,0.08), toe=(0.10,-0.15,0.025), toeTip=(0.10,-0.23,0.02),
+                headZ=0.665, y=-0.07),
 }[NAME]
 bpy.ops.wm.open_mainfile(filepath=WORK)
 sc = bpy.context.scene

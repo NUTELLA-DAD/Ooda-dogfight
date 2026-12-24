@@ -424,6 +424,7 @@ namespace Ooda.EditorTools
             PilotKind.Lion => ("LionPilot", "Lion"),
             PilotKind.Penguin => ("PenguinPilot", "Penguin"),
             PilotKind.Spectre => ("SpectrePilot", "Spectre"),
+            PilotKind.Weasel => ("WeaselPilot", "Weasel"),
             _ => ("TigerPilot", "Pilot"),
         };
 

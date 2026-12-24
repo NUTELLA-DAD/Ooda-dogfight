@@ -34,6 +34,7 @@ namespace Ooda.EditorTools
             new Who { kind = PilotKind.Penguin, label = "PenguinPilot", fbx = Art + "/PenguinPilot/PenguinPilot.fbx", baseMap = Art + "/PenguinPilot/Penguin_BaseColor.png", metalSmooth = Art + "/PenguinPilot/Penguin_MetallicSmoothness.png" },
             new Who { kind = PilotKind.Spectre, label = "SpectrePilot", fbx = Art + "/SpectrePilot/SpectrePilot.fbx", baseMap = Art + "/SpectrePilot/Spectre_BaseColor.png", metalSmooth = Art + "/SpectrePilot/Spectre_MetallicSmoothness.png",
                       emission = Art + "/SpectrePilot/Spectre_Emission.png" },
+            new Who { kind = PilotKind.Weasel, label = "WeaselPilot", fbx = Art + "/WeaselPilot/WeaselPilot.fbx", baseMap = Art + "/WeaselPilot/Weasel_BaseColor.png", metalSmooth = Art + "/WeaselPilot/Weasel_MetallicSmoothness.png" },
         };
 
         static bool imported;
@@ -146,6 +147,7 @@ namespace Ooda.EditorTools
             else if (k == PilotKind.Lion) r.lion = g;
             else if (k == PilotKind.Penguin) r.penguin = g;
             else if (k == PilotKind.Spectre) r.spectre = g;
+            else if (k == PilotKind.Weasel) r.weasel = g;
         }
     }
 }
