@@ -121,7 +121,7 @@ namespace Ooda.Turn
             if (battle.gunHeatLimit) { string heat = GunHeatWords(out gunColour); hudRows.Add((heat, gunColour == ChessCream ? HudGreen : gunColour)); }
             else hudRows.Add(($"GUN {battle.ammo[0]:F1} s", battle.ammo[0] > 0 ? HudGreen : ChessRed));
             // (flares are on their button and whether the weapon is armed is on ARM / FIRE, so neither has a row)
-            if (battle.dopplerRadar) hudRows.Add(($"CHAFF {battle.chaff[0]}", HudGreen));
+            // (and the chaff is counted on the weapons screen)
             bool heatLive = (!DuelSets || LiveSet == WeaponSet.Heat) && battle.missiles[0] > 0;
             if (heatLive && Seeker.SunInCone(battle.sunDir, me.Forward)) hudRows.Add(("SUN IN SEEKER", ChessAmber));
             else if (heatLive && battle.IrLocked(0)) hudRows.Add(("IR LOCKED", HudGreen));

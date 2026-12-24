@@ -128,7 +128,7 @@ namespace Ooda.Turn
                 if (choice)
                 {
                     bool pop = byHand && playing && liveBase != null && newTurn && left > 0;
-                    string words = duelAutoFlares ? $"FLARES AUTO  {left}" : playing ? $"FLARE  {left}  (SPACE)" : $"FLARES BY HAND  {left}";
+                    string words = duelAutoFlares ? $"FLARES AUTO  {left}" : playing ? $"FLARE  {left}  (SPACE)" : $"FLARES HAND  {left}";
                     if (Draw(0, duelAutoFlares, canPlan || pop, words, FlarePicture))
                     {
                         if (pop) PopLiveFlare();

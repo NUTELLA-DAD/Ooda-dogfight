@@ -57,7 +57,7 @@ namespace Ooda.Turn
                 controlsLocked = lockWas;
                 return hit;
             }
-            float rowH = Mathf.Clamp((v.height - 18) / 3f, 16f, 26f), lw = 62f, x = v.x + lw, w = v.width - lw, y = v.y + 18;
+            float rowH = Mathf.Clamp((v.height - 18 - 12) / 3f, 16f, 26f), lw = 62f, x = v.x + lw, w = v.width - lw, y = v.y + 18;
             float third = (w - 8) / 3f;
 
             // the grid: on or off, and its squares smaller or larger

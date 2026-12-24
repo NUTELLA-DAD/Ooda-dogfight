@@ -172,14 +172,18 @@ namespace Ooda.Turn
 
             // the trigger bar along the bottom of the glass, over the button legends
             Rect bar = new Rect(glass.x + 58, glass.yMax - 46, glass.width - 66, 14);
-            TriggerBar(bar);
+            // On the lean display the radar, systems and options pages have the whole glass: the trigger bar belongs
+            // to the timeline (and to the funnel while the turn plays), so it is left off them.
+            bool wholeGlass = lean && !timePage && (mfdOptions || mfdSystems || rdr && battle.dopplerRadar);
+            Rect page = new Rect(glass.x + 8, glass.y + 2, glass.width - 16, glass.height - 24);
+            if (wholeGlass) burstRect = Rect.zero; else TriggerBar(bar);
             // the TIME page: the timeline takes the glass above the trigger bar (the funnel itself is out in the world)
             if (timePage) { MfdTimeline(glass, bar); clicked?.Invoke(); return; }
             // the funnel in all the room left above it, right of the left legends (its range line along its bottom)
             Rect scope = new Rect(glass.x + 58, glass.y + 16, glass.width - 64, bar.y - glass.y - 32);
-            if (lean && mfdOptions) MfdOptionsPage(new Rect(glass.x + 8, glass.y + 2, glass.width - 16, bar.y - glass.y - 20));
-            else if (lean && mfdSystems) MfdSystemsPage(new Rect(glass.x + 8, glass.y + 2, glass.width - 16, bar.y - glass.y - 20));
-            else if (lean && rdr && battle.dopplerRadar) MfdRadarPpi(new Rect(glass.x + 8, glass.y + 2, glass.width - 16, bar.y - glass.y - 20));   // (TurnBattle.MfdRadarPpi.cs)
+            if (lean && mfdOptions) MfdOptionsPage(page);
+            else if (lean && mfdSystems) MfdSystemsPage(page);
+            else if (lean && rdr && battle.dopplerRadar) MfdRadarPpi(page);   // (TurnBattle.MfdRadarPpi.cs)
             else if (rdr) { RadarHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14)); RadarScope(scope); }
             else { MfdHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14), left); MfdFunnel(scope); }
             clicked?.Invoke();

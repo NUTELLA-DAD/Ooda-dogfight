@@ -132,6 +132,13 @@ namespace Ooda.Turn
             var me = battle.planes[0];
             string glow = Heat.ColourName(Heat.Engine(battle.combat[0], me.throttle, me.wepOn, me.RocketBurning));
             string text = missileOnYou ? $"MISSILE!  SPACE: FLARE  ({left} left, best in the last second, you glow {glow})" : $"SPACE: flare ({left} left)";
+            // On the lean display the flare button counts the flares, so only the warning is written, clear of the
+            // bottom panel; elsewhere the line is as it was.
+            if (HudControlsOn && hudPanel.height > 0)
+            {
+                if (missileOnYou) Shadow(new Rect(sw / 2 - 400, hudPanel.y - 40f, 800, 26), $"MISSILE!  FLARE: SPACE  ({left} left, you glow {glow})", s);
+                return;
+            }
             Shadow(new Rect(sw / 2 - 400, sh * 0.70f, 800, 26), text, s);
         }
     }
