@@ -459,6 +459,7 @@ namespace Ooda.EditorTools
 
             var hud = root.AddComponent<FlightHud>();
             hud.aircraft = ac;
+            PaintLayout.Bake(root, mats.plane);   // where its parts are, for the player's paint
 
             var saved = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
             Object.DestroyImmediate(root);
