@@ -435,7 +435,7 @@ namespace Ooda.Turn
         {
             if (battle == null || briefing) return;
             bool planningNow = !replaying && (phase == Phase.Planning || phase == Phase.Thinking);
-            float top = planningNow ? Mathf.Max(8f, topCentreBottom) : 8f;
+            float top = planningNow ? TopCentreClear : 8f;   // (under the top panel, and the lean screen's heading tape)
             if (irView)
             {
                 var s = Kept(GUI.skin.label, "TurnBattle.Heat:336", gs_ => { gs_.fontSize = 18; gs_.fontStyle = FontStyle.Bold; gs_.alignment = TextAnchor.UpperCenter; });

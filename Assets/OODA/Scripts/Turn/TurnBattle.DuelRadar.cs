@@ -140,7 +140,11 @@ namespace Ooda.Turn
 
             const float W = 300f, H = 12f;
             float x0 = sw / 2 - W / 2, y0 = sh * 0.58f;
-            Fill(new Rect(x0 - 12, y0 - 26, W + 24, 78), new Color(0.04f, 0.06f, 0.05f, 0.72f));
+            // On the lean screen it stands clear over the row of buttons above the bottom panel, in a thin outline like
+            // the rest of the head-up display; elsewhere it keeps its dark plate.
+            bool lean = HudControlsOn && hudPanel.height > 0;
+            if (lean) { y0 = Mathf.Min(y0, hudPanel.y - HudActionH - 78f); HudFrame(new Rect(x0 - 12, y0 - 26, W + 24, 78)); }
+            else Fill(new Rect(x0 - 12, y0 - 26, W + 24, 78), new Color(0.04f, 0.06f, 0.05f, 0.72f));
             var t = Kept(small, "Notch.Title", g => { g.fontSize = 13; g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.UpperCenter; g.wordWrap = false; });
             t.normal.textColor = missile ? radarWarnColor : spikeColor;
             Shadow(new Rect(x0, y0 - 24, W, 18), missile ? "RADAR MISSILE ON YOU: NOTCH IT" : "RADAR TRACKING YOU: NOTCH IT", t);

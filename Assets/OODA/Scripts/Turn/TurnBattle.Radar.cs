@@ -180,7 +180,7 @@ namespace Ooda.Turn
             if (battle == null || briefing || replaying || phase != Phase.Planning || battle.Out(0)) return;
             float y = irView ? 62 : 36;
             // the duel: below the top-centre panel and the IR rows, never over them (TurnBattle.Heat IrGui stacks the same way)
-            if (cloudDuel) y = Mathf.Max(8f, topCentreBottom) + (irView ? 28f + (IrInColour ? 46f : 0f) : 0f) + 34f;
+            if (cloudDuel) y = TopCentreClear + (irView ? 28f + (IrInColour ? 46f : 0f) : 0f) + 34f;
             var w = Kept(GUI.skin.label, "TurnBattle.Radar:182", gs_ => { gs_.fontSize = 20; gs_.fontStyle = FontStyle.Bold; gs_.alignment = TextAnchor.UpperCenter; gs_.wordWrap = false; });
             bool blink = Mathf.Repeat(Time.unscaledTime, 0.8f) < 0.5f;
             if (DuelHarmWarning(sw, y, w, blink)) return;   // a HARM riding your radar in comes first (TurnBattle.DuelRadar)

@@ -20,6 +20,12 @@ namespace Ooda.Turn
         const float HudHeadingW = 300f, HudHeadingH = 20f;
         const float HudHeadingSpanDeg = 35f, HudHeadingTickDeg = 5f;
 
+        /// <summary>
+        /// The y under everything at the top centre, for warnings that stack below it: the top panel's foot, and on
+        /// the lean screen the heading tape under that.
+        /// </summary>
+        float TopCentreClear => Mathf.Max(8f, topCentreBottom) + (DuelHudOn ? 14f + HudHeadingH + 6f : 0f);
+
         /// <summary>A line of the head-up display (a thin rectangle): its glow, then itself.</summary>
         static void HudLine(Rect r, Color c)
         {
