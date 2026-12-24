@@ -34,7 +34,9 @@ namespace Ooda.Turn
         public Color circleCorner = new Color(0.45f, 0.96f, 0.52f, 0.95f);
         public Color circleFast = new Color(1f, 0.74f, 0.2f, 0.95f);
         public Color circleSlow = new Color(0.45f, 0.75f, 1f, 0.95f);
-        public Color circleEnemy = new Color(1f, 0.32f, 0.26f, 0.45f);   // fainter than yours: they are for reference, yours are for flying
+        public Color circleEnemy = new Color(1f, 0.32f, 0.26f, 0.45f);   // the enemy's drop line and the edge of its cone
+        [Tooltip("The shade of the cone of where an enemy could end up this turn (its alpha is how strong).")]
+        public Color coneFill = new Color(1f, 0.32f, 0.26f, 0.13f);
 
         GameObject boardObj;
         Mesh boardMesh;
@@ -43,10 +45,8 @@ namespace Ooda.Turn
         readonly List<int> bt = new List<int>(1536);
         readonly List<Vector3> circlePts = new List<Vector3>(65);
         double boardSquareFt, boardCornerKias;
-        /// <summary>Each aircraft's best turn radius (at its corner speed, at its height at the start of the turn), ft: the size of its fixed circles.</summary>
-        double[] boardBestFt = new double[0];
-        /// <summary>How faint the thin "your turn at this speed" circles are against the fixed ones (a share of their alpha).</summary>
-        const float NowCircleAlpha = 0.5f;
+        /// <summary>The cone's grid: steps along the turn's time, and steps across from the hardest left turn to the hardest right.</summary>
+        const int ConeTimeSteps = 8, ConeTurnSteps = 14;
         int boardTurn = -1;
         Battle boardFor;
 
@@ -60,59 +60,28 @@ namespace Ooda.Turn
             var me = battle.planes[0];
             boardCornerKias = TurnGrid.CornerKias(me.numbers, me.AltFt, out boardSquareFt);
             if (double.IsInfinity(boardSquareFt) || boardSquareFt < 100) boardSquareFt = 1000;
-            // every aircraft's best turn (its radius at its corner speed, at its own height): the fixed circles' size
-            if (boardBestFt.Length != battle.Count) boardBestFt = new double[battle.Count];
-            for (int i = 0; i < battle.Count; i++)
-            {
-                TurnGrid.CornerKias(battle.planes[i].numbers, battle.planes[i].AltFt, out double best);
-                boardBestFt[i] = double.IsInfinity(best) || best < 100 ? 1000 : best;
-            }
-            boardBestFt[0] = boardSquareFt;
         }
 
         /// <summary>A point on the board (ft, at the board's height) in the scene.</summary>
         static Vector3 OnBoard(double xFt, double yFt, double zFt) => UnityFrame.Pos(new Vec3d(xFt, yFt, zFt));
 
-        /// <summary>Planning: the circles, drop lines, angle line and the turn's end on the board (between lines.Begin and End).</summary>
+        /// <summary>Planning: the enemy cones' edges, drop lines, angle line and the turn's end on the board (between lines.Begin and End).</summary>
         void ChessboardLines()
         {
-            rateMarks.Clear();
             if (!BoardShown) return;
             BoardSizes();
             var me = battle.planes[0];
             double z = me.AltFt;
-            // yours, coloured by where you stand against corner speed
-            var fit = TurnGrid.FitOf(me.Kias, boardCornerKias);
-            Color mine = fit == TurnGrid.Fit.Corner ? circleCorner : fit == TurnGrid.Fit.Fast ? circleFast : circleSlow;
-            if (TurnGrid.Circles(me, out var l, out var r, out double rad))
-            {
-                // the two circles beside you are a fixed size all turn: your best turn, at corner speed (two squares
-                // across). The ticks on them say how far round you get at your speed now. Faster than corner speed, the
-                // wider turn you can really fly now is a thin circle beside each. (Slower, the radius is all but the
-                // same and only the rate drops, which the ticks show, so no second circle is drawn.)
-                BestCentres(me, l, rad, boardBestFt[0], out var bl, out var br);
-                Circle(bl, boardBestFt[0], z, mine, 0.7f);
-                Circle(br, boardBestFt[0], z, mine, 0.7f);
-                RateTicks(me, bl, br, boardBestFt[0], z, mine, 0.7f, true);
-                if (fit == TurnGrid.Fit.Fast)
-                {
-                    var thin = new Color(mine.r, mine.g, mine.b, mine.a * NowCircleAlpha);
-                    Circle(l, rad, z, thin, 0.3f);
-                    Circle(r, rad, z, thin, 0.3f);
-                }
-            }
-            // the enemies': thin red circles at their own height dropped to the board, and a line down (or up) to it
+            // the enemies: the far edge of each one's cone (the shade itself is in the mesh), and a line down (or up) to the board
             for (int j = 0; j < battle.Count; j++)
             {
                 if (battle.side[j] == battle.side[0] || battle.Out(j) || HiddenFromMe(j)) continue;
                 var e = battle.planes[j];
-                if (TurnGrid.Circles(e, out var el, out _, out double erad) && j < boardBestFt.Length)
+                if (ConeShown(j))
                 {
-                    // the enemy's the same: its best turn, a fixed size, with ticks for its rate now
-                    BestCentres(e, el, erad, boardBestFt[j], out var ebl, out var ebr);
-                    Circle(ebl, boardBestFt[j], z, circleEnemy, 0.35f);
-                    Circle(ebr, boardBestFt[j], z, circleEnemy, 0.35f);
-                    RateTicks(e, ebl, ebr, boardBestFt[j], z, circleEnemy, 0.5f, false);
+                    circlePts.Clear();
+                    for (int k = 0; k <= ConeTurnSteps; k++) circlePts.Add(ConePoint(e, turnSec, 1 - 2.0 * k / ConeTurnSteps));
+                    lines.Strip(circlePts, 0.35f, circleEnemy, false);
                 }
                 Vector3 at = UnityFrame.Pos(e.state.pos), foot = OnBoard(e.state.pos.x, e.state.pos.y, z);
                 lines.Line(at, foot, 0.3f, new Color(1f, 0.4f, 0.35f, 0.55f));
@@ -177,6 +146,25 @@ namespace Ooda.Turn
                     for (int k = 0; k < 4; k++) bc.Add(c);
                     bt.Add(b); bt.Add(b + 1); bt.Add(b + 2); bt.Add(b); bt.Add(b + 2); bt.Add(b + 3);
                 }
+            // the cone of where each enemy could end up, shaded
+            for (int j = 0; j < battle.Count; j++)
+            {
+                if (!ConeShown(j)) continue;
+                var e = battle.planes[j];
+                int b = bv.Count, across = ConeTurnSteps + 1;
+                for (int ti = 0; ti <= ConeTimeSteps; ti++)
+                    for (int ui = 0; ui <= ConeTurnSteps; ui++)
+                    {
+                        bv.Add(ConePoint(e, turnSec * ti / ConeTimeSteps, 1 - 2.0 * ui / ConeTurnSteps));
+                        bc.Add(coneFill);
+                    }
+                for (int ti = 0; ti < ConeTimeSteps; ti++)
+                    for (int ui = 0; ui < ConeTurnSteps; ui++)
+                    {
+                        int q = b + ti * across + ui;
+                        bt.Add(q); bt.Add(q + 1); bt.Add(q + across + 1); bt.Add(q); bt.Add(q + across + 1); bt.Add(q + across);
+                    }
+            }
             boardMesh.Clear();
             boardMesh.SetVertices(bv);
             boardMesh.SetColors(bc);
@@ -185,56 +173,28 @@ namespace Ooda.Turn
         }
 
         /// <summary>
-        /// The centres of an aircraft's fixed best-turn circles, left and right: on the same line across its track as the
-        /// circles of its turn now (whose left centre and radius are given), but the best turn's radius out.
+        /// An enemy gets a cone while you can see it and don't yet know its move. Once it has locked its move in ahead
+        /// of you (your OODA is the better one), its real path is drawn instead, so the cone goes.
         /// </summary>
-        static void BestCentres(FlightModel m, Vec3d leftNow, double radiusNowFt, double bestFt, out Vec3d left, out Vec3d right)
-        {
-            Vec3d toLeft = (leftNow - m.state.pos) * (1 / radiusNowFt);
-            left = m.state.pos + toLeft * bestFt;
-            right = m.state.pos - toLeft * bestFt;
-        }
-
-        /// <summary>The seconds written by the turn-rate ticks this frame: where on the board, which second, and whose colour.</summary>
-        readonly List<(Vector3 at, int sec, Color colour)> rateMarks = new List<(Vector3, int, Color)>(12);
+        bool ConeShown(int j) =>
+            j > 0 && j < battle.Count && battle.side[j] != battle.side[0] && !battle.Out(j) && !HiddenFromMe(j) && !IsRevealedLocked(j);
 
         /// <summary>
-        /// The turn rate, on the turn-radius circles: a tick across each circle where this aircraft would be after 1, 2
-        /// and 3 s of its hardest turn at its speed now (TurnGrid.RateDps). The circles are the fixed best-turn ones; how far round
-        /// them the ticks get is the rate now. Wide-spaced ticks on a small circle turn quickest; compare yours with the
-        /// enemy's. Only your own last tick is written (ChessboardGui): the rest read by their order, and the last is the bold one.
+        /// A point of the cone of where an aircraft could end up: where it is after t seconds of a steady turn at this
+        /// share of its hardest turn at its speed now (1 hard left, 0 straight on, -1 hard right), holding its speed
+        /// and its climb or dive. All the shares at the end of the turn make the cone's far edge.
         /// </summary>
-        void RateTicks(FlightModel m, Vec3d left, Vec3d right, double radiusFt, double zFt, Color c, float width, bool mine)
+        Vector3 ConePoint(FlightModel m, double t, double share)
         {
-            double rate = TurnGrid.RateDps(m.numbers, m.Kias, m.AltFt, m.systems.LiftFactor) * Math.PI / 180;   // radians a second
-            if (rate <= 0) return;
-            int secs = Mathf.RoundToInt((float)turnSec);
-            for (int side = 0; side < 2; side++)
-            {
-                Vec3d centre = side == 0 ? left : right;
-                double dx = m.state.pos.x - centre.x, dy = m.state.pos.y - centre.y;
-                for (int sec = 1; sec <= secs; sec++)
-                {
-                    // round the left circle anticlockwise seen from above (x east, y north), the right one clockwise
-                    double a = (side == 0 ? 1 : -1) * rate * sec, cs = Math.Cos(a), sn = Math.Sin(a);
-                    double ux = (dx * cs - dy * sn) / radiusFt, uy = (dx * sn + dy * cs) / radiusFt;
-                    bool last = sec == secs;
-                    double inner = radiusFt * (last ? 0.86 : 0.93), outer = radiusFt * (last ? 1.14 : 1.07);
-                    lines.Line(OnBoard(centre.x + ux * inner, centre.y + uy * inner, zFt), OnBoard(centre.x + ux * outer, centre.y + uy * outer, zFt), last ? width * 1.6f : width, c);
-                    if (mine && last) rateMarks.Add((OnBoard(centre.x + ux * outer, centre.y + uy * outer, zFt), sec, c));
-                }
-            }
-        }
-
-        void Circle(Vec3d centre, double radiusFt, double zFt, Color c, float width)
-        {
-            circlePts.Clear();
-            for (int k = 0; k < 64; k++)
-            {
-                double a = k / 64.0 * Math.PI * 2;
-                circlePts.Add(OnBoard(centre.x + Math.Cos(a) * radiusFt, centre.y + Math.Sin(a) * radiusFt, zFt));
-            }
-            lines.Strip(circlePts, width, c, true);
+            Vec3d p = m.state.pos, v = m.state.vel;
+            double speed = Math.Sqrt(v.x * v.x + v.y * v.y);
+            if (speed < 1) return UnityFrame.Pos(p);
+            double fx = v.x / speed, fy = v.y / speed;   // forward over the ground; left of it is (-fy, fx)
+            double w = share * TurnGrid.RateDps(m.numbers, m.Kias, m.AltFt, m.systems.LiftFactor) * Math.PI / 180;   // radians a second
+            // along and across the track: a straight line when the turn is nil, an arc otherwise
+            double along = Math.Abs(w) < 1e-6 ? speed * t : speed * Math.Sin(w * t) / w;
+            double across = Math.Abs(w) < 1e-6 ? 0 : speed * (1 - Math.Cos(w * t)) / w;
+            return UnityFrame.Pos(new Vec3d(p.x + fx * along - fy * across, p.y + fy * along + fx * across, p.z + v.z * t));
         }
 
         void BoardCross(Vector3 p, float width, Color c)
@@ -298,7 +258,7 @@ namespace Ooda.Turn
                 BoardTag(gp.Value.x, gp.Value.y + 14, $"{(Math.Abs(dz) < 150 ? "LEVEL WITH YOU" : $"{Math.Abs(dz):N0} FT {(dz > 0 ? "ABOVE" : "BELOW")}")}  ·  TURNS {eRate:F0}°/S", ChessRed, sw, sh);
             }
 
-            // your own plane: your speed against corner speed, in the colour of your circles, then the parts of the
+            // your own plane: your speed against corner speed, then the parts of the
             // score that come from you alone, only while they hurt or help
             var foot = GuiPoint(UnityFrame.Pos(me.state.pos));
             if (foot != null)
@@ -316,12 +276,6 @@ namespace Ooda.Turn
                     if (s.health != 0) BoardTag(foot.Value.x, ty += BoardTagStep, $"DAMAGE {Signed(s.health)}", FactorColor(s.health), sw, sh);
                     if (s.sensor != 0) BoardTag(foot.Value.x, ty += BoardTagStep, $"SENSOR {Signed(s.sensor)}", FactorColor(s.sensor), sw, sh);
                 }
-            }
-            // the seconds at the turn-rate ticks round the circles
-            foreach (var mk in rateMarks)
-            {
-                var gm = GuiPoint(mk.at);
-                if (gm != null) BoardTag(gm.Value.x, gm.Value.y - 10, $"{mk.sec} s", mk.colour, sw, sh);
             }
             if (sc == null) return;
 
