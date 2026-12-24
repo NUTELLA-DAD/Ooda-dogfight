@@ -94,18 +94,25 @@ namespace Ooda.Turn
             // radar scope, the systems page (TurnBattle.MfdSystems.cs) and the infrared view.
             if (lean)
             {
+                mfdLeanFrame = Time.frameCount;
                 float lly = glass.yMax - 16;
                 if (HasRadar)
                 {
                     bool scopeOn = mfdPagePicked && mfdRadar;
-                    var rb = Osb(0, true); if (Button(rb, true)) clicked = () => { mfdPagePicked = true; mfdRadar = !scopeOn; mfdSystems = false; };
-                    Legend(new Rect(rb.center.x - 30, lly, 60, 14), "RADAR", scopeOn && !mfdSystems, TextAnchor.MiddleCenter, MfdGreen);
+                    var rb = Osb(0, true); if (Button(rb, true)) clicked = () => { mfdPagePicked = true; mfdRadar = !scopeOn || mfdSystems || mfdOptions; mfdSystems = mfdOptions = false; };
+                    Legend(new Rect(rb.center.x - 30, lly, 60, 14), "RADAR", scopeOn && !mfdSystems && !mfdOptions, TextAnchor.MiddleCenter, MfdGreen);
                 }
                 // SYS: green while all is whole; with damage and the page shut, it blinks in the damage's colour
-                var sb = Osb(1, true); if (Button(sb, true)) clicked = () => mfdSystems = !mfdSystems;
+                var sb = Osb(1, true); if (Button(sb, true)) clicked = () => { mfdSystems = !mfdSystems; mfdOptions = false; };
                 Color sysCol = sysWorst == 2 ? MfdRed : sysWorst == 1 ? sysHurt : MfdGreen;
                 if (sysWorst > 0 && !mfdSystems && Mathf.Repeat(Time.unscaledTime, 1f) > 0.6f) sysCol = MfdDim;
                 Legend(new Rect(sb.center.x - 30, lly, 60, 14), "SYS", mfdSystems, TextAnchor.MiddleCenter, sysCol);
+                // OPT: the grid, the camera and the main menu (TurnBattle.MfdOptions.cs). It works while the turn plays too.
+                var ob = Osb(2, true);
+                bool lockWas = controlsLocked; controlsLocked = false;
+                if (Button(ob, true)) clicked = () => { mfdOptions = !mfdOptions; mfdSystems = false; };
+                controlsLocked = lockWas;
+                Legend(new Rect(ob.center.x - 30, lly, 60, 14), "OPT", mfdOptions, TextAnchor.MiddleCenter, MfdGreen);
                 if (battle.combat[0].missiles > 0 || battle.combat[0].radarMissiles > 0)
                 {
                     var ib = Osb(3, true); if (Button(ib, true)) clicked = ToggleIr;
@@ -161,7 +168,8 @@ namespace Ooda.Turn
             if (timePage) { MfdTimeline(glass, bar); clicked?.Invoke(); return; }
             // the funnel in all the room left above it, right of the left legends (its range line along its bottom)
             Rect scope = new Rect(glass.x + 58, glass.y + 16, glass.width - 64, bar.y - glass.y - 32);
-            if (lean && mfdSystems) MfdSystemsPage(new Rect(glass.x + 8, glass.y + 2, glass.width - 16, bar.y - glass.y - 20));
+            if (lean && mfdOptions) MfdOptionsPage(new Rect(glass.x + 8, glass.y + 2, glass.width - 16, bar.y - glass.y - 20));
+            else if (lean && mfdSystems) MfdSystemsPage(new Rect(glass.x + 8, glass.y + 2, glass.width - 16, bar.y - glass.y - 20));
             else if (rdr) { RadarHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14)); RadarScope(scope); }
             else { MfdHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14), left); MfdFunnel(scope); }
             clicked?.Invoke();

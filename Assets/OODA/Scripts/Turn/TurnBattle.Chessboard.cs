@@ -123,24 +123,26 @@ namespace Ooda.Turn
             BoardSizes();
             var me = battle.planes[0].state.pos;
             double sq = boardSquareFt, z = me.z;
-            var (c0, r0) = TurnGrid.SquareOf(me.x, me.y, sq);
+            // the grid's squares, at the size picked on the gun screen's options page (TurnBattle.MfdOptions.cs)
+            double gsq = sq * BoardGridScales[boardGridStep];
+            var (c0, r0) = TurnGrid.SquareOf(me.x, me.y, gsq);
             bv.Clear(); bc.Clear(); bt.Clear();
-            int h = Mathf.Clamp(boardHalf, 2, 20);
+            int h = boardGridOff ? -1 : Mathf.Clamp(boardHalf, 2, 20);   // (off: no squares; the cones below are still drawn)
             for (int dc = -h; dc <= h; dc++)
                 for (int dr = -h; dr <= h; dr++)
                 {
                     int col = c0 + dc, row = r0 + dr;
-                    double x0 = col * sq, y0 = row * sq;
-                    // fade toward the edge, by distance from you in squares
-                    double cx = x0 + sq / 2 - me.x, cy = y0 + sq / 2 - me.y;
-                    float d = (float)(Math.Sqrt(cx * cx + cy * cy) / sq);
+                    double x0 = col * gsq, y0 = row * gsq;
+                    // fade toward the edge, by distance from you in gsquares
+                    double cx = x0 + gsq / 2 - me.x, cy = y0 + gsq / 2 - me.y;
+                    float d = (float)(Math.Sqrt(cx * cx + cy * cy) / gsq);
                     float fade = Mathf.Clamp01(1f - d / (h + 0.5f));
                     fade *= fade;
                     if (fade <= 0.01f) continue;
                     Color c = ((col + row) & 1) == 0 ? boardLight : boardDark;
                     c.a *= fade;
                     int b = bv.Count;
-                    bv.Add(OnBoard(x0, y0, z)); bv.Add(OnBoard(x0 + sq, y0, z)); bv.Add(OnBoard(x0 + sq, y0 + sq, z)); bv.Add(OnBoard(x0, y0 + sq, z));
+                    bv.Add(OnBoard(x0, y0, z)); bv.Add(OnBoard(x0 + gsq, y0, z)); bv.Add(OnBoard(x0 + gsq, y0 + gsq, z)); bv.Add(OnBoard(x0, y0 + gsq, z));
                     for (int k = 0; k < 4; k++) bc.Add(c);
                     bt.Add(b); bt.Add(b + 1); bt.Add(b + 2); bt.Add(b); bt.Add(b + 2); bt.Add(b + 3);
                 }

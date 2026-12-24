@@ -32,7 +32,7 @@ namespace Ooda.Turn
         {
             int sum = 0, worst = 0;
             for (int k = 0; k < 4; k++) { int b = MfdSystem(k, out _, out _); sum += b; if (b > worst) worst = b; }
-            if (sum > mfdSystemsWorst) mfdSystems = true;
+            if (sum > mfdSystemsWorst) { mfdSystems = true; mfdOptions = false; }
             mfdSystemsWorst = sum;   // (a new fight starts whole, which brings this back down)
             return worst;
         }

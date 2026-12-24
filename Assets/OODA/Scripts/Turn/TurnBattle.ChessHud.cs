@@ -451,16 +451,20 @@ namespace Ooda.Turn
             float topY = 12f, pillH = 32f, gap = 8f;
             float rx = sw - 12f;
 
-            Rect menuBtn = new Rect(rx - 122f, topY, 122f, pillH);
-            guiRects.Add(menuBtn);
-            if (GUI.Button(menuBtn, "MENU (ESC)", chessPillBtn)) OpenMenu(true);
-            rx = menuBtn.x - gap;
-
-            if (view != null)
+            // (on the lean screen both are on the gun screen's options page while that screen is drawn: TurnBattle.MfdOptions.cs)
+            if (!MfdHasMenu)
             {
-                Rect camBtn = new Rect(rx - 134f, topY, 134f, pillH);
-                guiRects.Add(camBtn);
-                if (GUI.Button(camBtn, $"CAM: {view.focus}", chessPillBtn)) view.NextFocus();
+                Rect menuBtn = new Rect(rx - 122f, topY, 122f, pillH);
+                guiRects.Add(menuBtn);
+                if (GUI.Button(menuBtn, "MENU (ESC)", chessPillBtn)) OpenMenu(true);
+                rx = menuBtn.x - gap;
+
+                if (view != null)
+                {
+                    Rect camBtn = new Rect(rx - 134f, topY, 134f, pillH);
+                    guiRects.Add(camBtn);
+                    if (GUI.Button(camBtn, $"CAM: {view.focus}", chessPillBtn)) view.NextFocus();
+                }
             }
 
             // Hero FLY TURN CTA anchored right above the MFD / weapon switches (where planning finishes)

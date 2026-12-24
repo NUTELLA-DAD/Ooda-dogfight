@@ -16,8 +16,8 @@ namespace Ooda.Turn
     public partial class TurnBattle
     {
         /// <summary>The timeline shows on the gun MFD's glass now: it is open (or the plan has points) and the cockpit takes clicks.
-        /// On the lean screen (the flat controls) it is always there while you plan, unless you picked the radar scope or the systems page is up.</summary>
-        bool MfdTimePage => (HudControlsOn ? !mfdSystems && (plan.HasMarks || !(mfdPagePicked && mfdRadar)) : showMoves || plan.HasMarks) && !controlsLocked && !IsManualBomber(0);
+        /// On the lean screen (the flat controls) it is always there while you plan, unless you picked the radar scope or the systems or options page is up.</summary>
+        bool MfdTimePage => (HudControlsOn ? !mfdSystems && !mfdOptions && (plan.HasMarks || !(mfdPagePicked && mfdRadar)) : showMoves || plan.HasMarks) && !controlsLocked && !IsManualBomber(0);
 
         /// <summary>
         /// How far (points) the things written above the stick are lifted to clear the old timeline panel. Only a bomber
