@@ -35,6 +35,7 @@ RS = SPEC.get('paw', {}).get('radius', 1.0)
 if RS != 1.0:
     FINGERS = [(n, b_, d_, l_, r_ * RS) for n, b_, d_, l_, r_ in FINGERS]; THUMB = THUMB[:4] + (THUMB[4] * RS,)
     PALM_H = PALM_H * np.array((1.0, 0.5 + 0.5 * RS, RS)); PALM_R = PALM_R * RS
+SMOOTH_W = int(SPEC.get('paw', {}).get('smooth', 0))
 KNUCKLE = 0.012        # the first finger joint sits this far along the capsule (the start is buried in the palm)
 SPLIT = (0.42, 0.72)   # where the second and third joints fall along the rest of the finger
 
@@ -194,6 +195,13 @@ def build(side):
     arm = ramp(-p[:, 0], 0.012, 0.03) * 0.9
     palmish = W[:, 0] > 0.999
     W[palmish, 1] = arm[palmish]; W[palmish, 0] = 1 - arm[palmish]
+    # spread the weights a little over the skin: where the thumb's web meets the palm, a vertex taken by the thumb sat
+    # beside one left on the hand, and that edge tore open when the thumb curled (spec paw "smooth": passes, 0 for none)
+    E = np.array([e.vertices[:] for e in m.edges])
+    deg = np.bincount(E.ravel(), minlength=len(p)).astype(float)[:, None]
+    for _ in range(SMOOTH_W):
+        acc = np.zeros_like(W); np.add.at(acc, E[:, 0], W[E[:, 1]]); np.add.at(acc, E[:, 1], W[E[:, 0]])
+        W = 0.5 * W + 0.5 * acc / np.maximum(deg, 1)
     names = [side + 'Hand', side + 'LowerArm'] + [side + n + s_ for n in ('Index', 'Middle', 'Ring', 'Thumb') for s_ in ('Proximal', 'Intermediate', 'Distal')]
     for c, gname in enumerate(names):
         g = ob.vertex_groups[gname]
