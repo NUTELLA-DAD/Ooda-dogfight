@@ -177,7 +177,7 @@ namespace Ooda.UI
             if (setup.open) { SetupKeys(setup.Keys()); return; }   // the dogfight's briefing has the keys while it is up
             if (hangar.open) { HangarKeys(hangar.Keys()); return; }   // and the hangar while it is
             if (settingsOpen) { if (kb != null && (kb.escapeKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame) || pad != null && pad.buttonEast.wasPressedThisFrame) settingsOpen = false; return; }
-            if (futureOpen) { if (kb != null && kb.dKey.wasPressedThisFrame) { futureOpen = false; PlayCloudDuel(); return; } if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) futureOpen = false; return; }   // D in Future Features: the Cloud Duel
+            if (futureOpen) { if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) futureOpen = false; return; }
             if (offerOpen)   // training offered: Enter or T takes it, Esc goes back to the title
             {
                 if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.tKey.wasPressedThisFrame) || pad != null && pad.buttonSouth.wasPressedThisFrame) { offerOpen = false; PlayTutorial(); }
@@ -279,6 +279,7 @@ namespace Ooda.UI
         public void Customize()
         {
             pick = 2;
+            normalPlay = false;   // the full briefing flies the classic dogfight, with every rule it offers
             customizeNext = true;
             Play();
         }
@@ -301,6 +302,9 @@ namespace Ooda.UI
         /// <summary>Into the turn battle with the picked mission (and the dogfight's setup, DogfightSetupScreen.Chosen).</summary>
         public void LoadBattle()
         {
+            // Play from the main menu (or the hangar's Fly) is the normal game: the dogfight by the Cloud Duel's rules
+            TurnBattle.CloudDuelRequested = TurnBattle.CloudDuelKeepsSetup = normalPlay && pick == 2;
+            normalPlay = false;
             ChosenMission = pick;
             ChosenOurs = DogfightSetupScreen.Chosen.Ours; ChosenTheirs = DogfightSetupScreen.Chosen.Theirs;
             SceneManager.LoadScene(battleScene);
@@ -389,14 +393,6 @@ namespace Ooda.UI
             TurnBattle.TutorialRequested = true;
             int done = Ooda.App.Progress.LessonsDone;
             TurnBattle.TutorialStartLesson = done < Tutorial.Count ? done : 0;   // on from where they left off; all done, from the top
-            ChosenMission = (int)TurnBattle.Mission.Dogfight;
-            SceneManager.LoadScene(battleScene);
-        }
-
-        /// <summary>The Cloud Duel prototype: a one on one over the Cloud Sea with hand-fired missiles (TurnBattle.CloudDuel.cs).</summary>
-        public void PlayCloudDuel()
-        {
-            TurnBattle.CloudDuelRequested = true;
             ChosenMission = (int)TurnBattle.Mission.Dogfight;
             SceneManager.LoadScene(battleScene);
         }

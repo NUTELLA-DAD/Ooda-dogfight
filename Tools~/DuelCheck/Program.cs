@@ -159,6 +159,25 @@ static class Program
             Check(!any, "20 degrees off (in the old lock cone, outside the seeker's): the AI holds its fire");
         }
 
+        Console.WriteLine("\nNormal play: the player's own fight by the duel's rules (CloudDuel.Rules)");
+        {
+            var picked = new DogfightSetup { ours = new[] { Craft.Spitfire, Craft.Spitfire }, theirs = new[] { Craft.Fw190, Craft.Fw190, Craft.Fw190 },
+                randomArena = false, arena = 0, arcade = true, straightRocket = true, straightMissiles = false, bomberDefense = true };
+            picked.FitPilots();
+            var r = CloudDuel.Rules(picked);
+            Check(r.Ours == 2 && r.Theirs == 3 && r.ours[0] == Craft.Spitfire && r.theirs[2] == Craft.Fw190 && r.arena == 0 && !r.randomArena,
+                  "keeps the picked planes, side sizes and arena");
+            Check(!r.arcade && r.straightMissiles && r.straightFlares && !r.straightRocket && !r.bomberDefense, "the duel's rules: missiles and flares, no arcade, no rocket, no Bomber Defense");
+            Check(picked.arcade && picked.bomberDefense, "and leaves the saved setup as it was");
+            var rr = r.Resolved(new Random(5));
+            var a = Arenas.Get(rr.arena);
+            var b = Scenarios.Dogfight(rr, a.CentreFt, a.altFt, 300, 3000, true, a.axisDeg);
+            CloudDuel.Arm(b);
+            bool all = b.Count == 5 && b.manualSeekers;
+            for (int i = 0; i < b.Count; i++) all &= b.missiles[i] == CloudDuel.Missiles && b.flares[i] == CloudDuel.Flares;
+            Check(all, $"a 2 v 3 over {a.name} arms all five planes the duel's way");
+        }
+
         Console.WriteLine("\nThe duel's setup");
         {
             var s = CloudDuel.Setup().Resolved(new Random(3));

@@ -25,6 +25,20 @@ namespace Ooda.Turn.Core
             arcade = false, straightMissiles = true, straightFlares = true, straightRocket = false, straightPredictor = true,
         };
 
+        /// <summary>
+        /// The player's own fight played by the duel's rules: this is what Play on the title screen flies (the game's normal
+        /// play). Their planes, pilots, side sizes, arena and start are kept; the rules are the duel's (no arcade, missiles
+        /// and flares on, no rocket, the enemy predictor) and Bomber Defense is off.
+        /// </summary>
+        public static DogfightSetup Rules(DogfightSetup picked)
+        {
+            var s = picked.Copy();
+            s.arcade = false;
+            s.straightMissiles = true; s.straightFlares = true; s.straightRocket = false; s.straightPredictor = true;
+            s.bomberDefense = false;
+            return s;
+        }
+
         /// <summary>Make a battle built from Setup a Cloud Duel: seekers by hand, and everyone's missiles and flares as above.</summary>
         public static void Arm(Battle b)
         {

@@ -8,10 +8,11 @@ namespace Ooda.UI
 {
     /// <summary>
     /// The title's streamlined main menu, in three parts. **Play** is a short list of the few things worth changing before
-    /// a dogfight (how many planes each side has, what the enemy flies, the arena, the rules and how good the enemy pilots
-    /// are), each stepped with left and right, over the big PLAY button. **Your Character** (work in progress) is the
+    /// a dogfight (how many planes each side has, what the enemy flies, the arena and how good the enemy pilots are), each
+    /// stepped with left and right, over the big PLAY button. Play flies it by the Cloud Duel's rules: that is the game's
+    /// normal play now (TurnBattle.CloudDuel). **Your Character** (work in progress) is the
     /// player's own plane, pilot and paint: it opens the hangar (HangarScreen). **Future Features** holds every other mode
-    /// (the Cloud Duel, training, the full squadron briefing, online, the raids, the jet test): they all still work from there, but they
+    /// (training, the full squadron briefing, online, the raids, the jet test): they all still work from there, but they
     /// are kept off the main screen while the game is streamlined round the dogfight.
     /// </summary>
     public partial class TitleScreen
@@ -19,9 +20,9 @@ namespace Ooda.UI
         // ---------- the quick setup list ----------
 
         /// <summary>The rows of the quick setup list, top to bottom.</summary>
-        enum QuickRow { Flight, Enemies, EnemyPlane, Arena, Rules, Skill }
-        const int QuickRows = 6;
-        static readonly string[] QuickRowNames = { "YOUR FLIGHT", "ENEMIES", "ENEMY PLANE", "ARENA", "RULES", "ENEMY PILOTS" };
+        enum QuickRow { Flight, Enemies, EnemyPlane, Arena, Skill }
+        const int QuickRows = 5;
+        static readonly string[] QuickRowNames = { "YOUR FLIGHT", "ENEMIES", "ENEMY PLANE", "ARENA", "ENEMY PILOTS" };
 
         /// <summary>The row the up and down keys are on; left and right change it.</summary>
         int quickRow;
@@ -42,7 +43,6 @@ namespace Ooda.UI
                 case QuickRow.Enemies: return dog.Theirs == 1 ? "1 bandit" : $"{dog.Theirs} bandits";
                 case QuickRow.EnemyPlane: return dog.theirs.Length > 0 && Array.TrueForAll(dog.theirs, c => c == dog.theirs[0]) ? DogfightSetup.Name(dog.theirs[0]) : "Mixed";
                 case QuickRow.Arena: return dog.randomArena ? "Random" : Arenas.Get(dog.arena).name;
-                case QuickRow.Rules: return dog.arcade ? "Arcade (rockets, missiles)" : "Tactical (guns only)";
                 default: return SettingsPanel.EnemySkillName;
             }
         }
@@ -73,7 +73,6 @@ namespace Ooda.UI
                     if (at >= 0) dog.arena = at;
                     break;
                 }
-                case QuickRow.Rules: dog.arcade = !dog.arcade; break;
                 case QuickRow.Skill:
                 {
                     int n = 3;   // Rookie, Regular, Ace (SettingsPanel)
@@ -96,16 +95,21 @@ namespace Ooda.UI
             if ((kb != null && (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame)) || (pad != null && pad.dpad.right.wasPressedThisFrame)) QuickStep((QuickRow)quickRow, +1);
         }
 
+        /// <summary>Play was pressed on the main menu (or Fly in the hangar): the battle about to load is the normal game.</summary>
+        bool normalPlay;
+
         /// <summary>
-        /// Play from the main menu: always the dogfight (Bomber Defense, if it was left on in the full briefing, is a
-        /// Future Feature now and is switched off here), with the quick list's setup.
+        /// Play from the main menu: the game's normal play, the quick list's fight flown by the Cloud Duel's rules (missiles
+        /// fired by hand, flares, guns that overheat, the turn-circle board: TurnBattle.CloudDuel, CloudDuel.Rules). Bomber
+        /// Defense, if it was left on in the full briefing, is switched off here.
         /// </summary>
         void PlayFromMenu()
         {
             pick = 2;
             var dog = DogfightSetupScreen.Chosen;
             if (dog.bomberDefense) { dog.bomberDefense = false; DogfightSetupScreen.Save(); }
-            Play();
+            normalPlay = true;
+            Play();   // (if the training offer comes up first, its Skip comes back through Play with this still set)
         }
 
         // ---------- the main menu ----------
@@ -184,7 +188,7 @@ namespace Ooda.UI
         void FutureGUI(float sw, float sh)
         {
             bool hasJet = Application.CanStreamedLevelBeLoaded(jetScene);
-            int items = hasJet ? 7 : 6;
+            int items = hasJet ? 6 : 5;
             float w = 620, h = 120 + items * 66 + 60, x = (sw - w) / 2, y = Mathf.Max(20, (sh - h) / 2);
             GUI.Box(new Rect(x, y, w, h), GUIContent.none);
             GUI.Box(new Rect(x, y, w, h), GUIContent.none);
@@ -200,7 +204,6 @@ namespace Ooda.UI
                 ry += 66;
                 return hit;
             }
-            if (Item("Cloud Duel (prototype, D)", "P-51 v Bf 109 in the clouds: turn-circle board, missiles fired by hand")) { futureOpen = false; PlayCloudDuel(); }
             if (Item("Training (T)", trainingNote)) { futureOpen = false; PlayTutorial(); }
             if (Item("Full Squadron Briefing (C)", "Every plane and pilot, the start, the 3D chess board, Bomber Defense")) { futureOpen = false; Customize(); }
             if (Item("Online (O)", "A dogfight with a friend on another machine")) { futureOpen = false; OpenLobby(); }
