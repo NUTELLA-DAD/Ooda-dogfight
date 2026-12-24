@@ -468,6 +468,12 @@ namespace Ooda.Turn.Core
         /// With weaponSets: a plan changing set fires nothing this turn (switching marks it), and any other fires only from
         /// its live set (guns; the heat-seeker; the radar missile; the HARM).
         /// </summary>
+        /// <summary>
+        /// With weaponSets the radar runs only while the radar missiles are the live set (and not being changed): on guns,
+        /// IR or the HARM it is dark, so it tracks nothing and gives an enemy HARM nothing to home on. Without sets, always.
+        /// </summary>
+        public bool RadarSetLive(int i) => !weaponSets || (weaponSet[i] == WeaponSet.Radar && !switching[i]);
+
         void KeepToSet(int i, ref TurnPlan p)
         {
             switching[i] = p.switchTo >= 1 && p.switchTo <= WeaponSets.Count && (WeaponSet)(p.switchTo - 1) != weaponSet[i] && !Out(i);
@@ -536,7 +542,7 @@ namespace Ooda.Turn.Core
             var launched = new bool[n];
             var radarLaunched = new bool[n];
             var harmLaunched = new bool[n];
-            for (int i = 0; i < n; i++) radarOn[i] = !plans[i].radarOff;
+            for (int i = 0; i < n; i++) radarOn[i] = !plans[i].radarOff && RadarSetLive(i);
             var dropBombs = new bool[n];
             strike?.TurnStarts();
             bool[] dropMine = new bool[n], throwWell = new bool[n], throwSlow = new bool[n], blinkNow = new bool[n], blinked = new bool[n], hookArmed = new bool[n], cutArmed = new bool[n], letSnow = new bool[n], layLane = new bool[n], openPortal = new bool[n];
@@ -1031,7 +1037,7 @@ namespace Ooda.Turn.Core
             for (int i = 0; i < n; i++) ramOn[i] = false;   // the blade cools as the turn ends
             if (weaponSets)   // a change of set is done as the turn ends
                 for (int i = 0; i < n; i++)
-                    if (switching[i]) { weaponSet[i] = (WeaponSet)(plans[i].switchTo - 1); switching[i] = false; }
+                    if (switching[i]) { weaponSet[i] = (WeaponSet)(plans[i].switchTo - 1); switching[i] = false; radarOn[i] = !plans[i].radarOff && RadarSetLive(i); }
             turn++;
             return res;
         }

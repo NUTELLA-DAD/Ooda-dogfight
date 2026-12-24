@@ -2168,6 +2168,7 @@ namespace Ooda.Turn
             IrLockGui(sw, sh);
             NotchMeterGui(sw, sh);
             RadarTargetsGui(sw, sh);
+            HarmCueGui(sw, sh);   // with the HARM live: every enemy radar that is on (TurnBattle.DuelRadar)
             RangeViewGui(sw, sh);
             RadarFlashGui(sw, sh);
             if (menuOpen) MenuGUI(sw, sh);

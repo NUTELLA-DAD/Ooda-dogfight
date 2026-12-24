@@ -44,6 +44,7 @@ namespace Ooda.Turn.Core
                 b.radarMissiles[i] = Radar.DuelMissiles;
                 b.chaff[i] = Radar.DuelChaff;
                 b.harms[i] = Radar.DuelHarms;
+                b.radarOn[i] = b.RadarSetLive(i);   // dark until the radar missiles are the live set
             }
         }
     }

@@ -37,7 +37,7 @@ namespace Ooda.Turn
         {
             duelRadarOff = !duelRadarOff;
             plan.radarOff = duelRadarOff;
-            Notice(duelRadarOff ? "Radar OFF: no track, no lock, and a HARM has nothing to follow. Shift+J to switch it on." : "Radar ON: it tracks, and an enemy HARM can ride it in.");
+            Notice(duelRadarOff ? "Radar OFF: no track, no lock, and a HARM has nothing to follow. Shift+J to switch it on." : DuelSets && LiveSet != WeaponSet.Radar ? "Radar set to ON: it runs once the radar missiles are live (F5)." : "Radar ON: it tracks, and an enemy HARM can ride it in.");
             dirty = true;
         }
 
@@ -53,7 +53,7 @@ namespace Ooda.Turn
         /// <summary>The duel's radar words for the weapons line: on or off, radar missiles, chaff, the HARM.</summary>
         string DuelRadarWords()
         {
-            string s = duelRadarOff ? "   ·   RDR OFF" : battle.Locked(0) ? "   ·   RDR LOCK" : battle.radarTrack[0] >= 0 ? $"   ·   RDR TRK {battle.trackSec[0]:F1}" : "   ·   RDR ON";
+            string s = DuelSets && LiveSet != WeaponSet.Radar ? "   ·   RDR DARK (radar missiles not live)" : duelRadarOff ? "   ·   RDR OFF" : battle.Locked(0) ? "   ·   RDR LOCK" : battle.radarTrack[0] >= 0 ? $"   ·   RDR TRK {battle.trackSec[0]:F1}" : "   ·   RDR ON";
             s += $"   ·   FOX3 {battle.radarMissiles[0]}{(plan.radarMissile ? " ARMED" : "")}";
             s += $"   ·   CHF {battle.chaff[0]}";
             s += $"   ·   HARM {battle.harms[0]}{(plan.harm ? " ARMED" : "")}";
@@ -186,7 +186,7 @@ namespace Ooda.Turn
         {
             if (phase == Phase.Playing && last != null && j < last.frames.Length && last.frames[j] != null && last.frames[j].Length > 0)
                 return last.frames[j][Mathf.Clamp(Mathf.RoundToInt(playT / (float)last.dt), 0, last.frames[j].Length - 1)].radarOn;
-            return battle.RadarEmitting(j) && (j != 0 || !duelRadarOff);
+            return battle.RadarEmitting(j) && (j != 0 || !duelRadarOff) && battle.RadarSetLive(j);
         }
 
         /// <summary>
@@ -336,6 +336,69 @@ namespace Ooda.Turn
                 Shadow(new Rect(p.x - 60f, p.y - S - 18f, 120f, 16f), $"{range / 1000:0.0}k", lab);
             }
         }
+
+        /// <summary>
+        /// With the HARM live (your own radar dark): every enemy radar that is switched on, marked where it is. A purple ring
+        /// pulsing on the plane, RADAR ON above it and its range, and HARM READY when it sits in the HARM's cone and reach;
+        /// off screen, a marker on the nearest edge pointing to it. With no enemy radar on, one line says so.
+        /// </summary>
+        void HarmCueGui(float sw, float sh)
+        {
+            if (!cloudDuel || battle == null || !battle.dopplerRadar || briefing || replaying || small == null || battle.Out(0) || RangeViewOn) return;
+            if (phase != Phase.Planning && phase != Phase.Thinking && phase != Phase.Playing) return;
+            if (!DuelSets || !SetReady(WeaponSet.Harm) || battle.harms[0] <= 0) return;
+            if (Event.current.type != EventType.Repaint || view == null || view.Cam == null) return;
+            var cam = view.Cam;
+            bool playing = phase == Phase.Playing && last != null && last.frames.Length > 0 && last.frames[0] != null && last.frames[0].Length > 0;
+            int now = playing ? Mathf.Clamp(Mathf.RoundToInt(playT / (float)last.dt), 0, last.frames[0].Length - 1) : 0;
+            Vec3d myPos = playing ? last.frames[0][now].pos : battle.planes[0].state.pos;
+            Vec3d myFwd = playing ? last.frames[0][now].Nose : battle.planes[0].Forward;
+            var lab = Kept(small, "HarmCue.Lab", g => { g.fontSize = 12; g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.UpperCenter; g.wordWrap = false; });
+            float pulse = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 6f);
+            bool any = false;
+            for (int j = 0; j < battle.Count && j < views.Length; j++)
+            {
+                if (battle.side[j] == battle.side[0] || battle.Out(j) || views[j] == null || !views[j].isActiveAndEnabled || views[j].Crashed) continue;
+                if (!RadarOnNow(j)) continue;
+                any = true;
+                Vec3d tPos = playing && j < last.frames.Length && last.frames[j] != null ? last.frames[j][Mathf.Min(now, last.frames[j].Length - 1)].pos : battle.planes[j].state.pos;
+                Vec3d r = tPos - myPos;
+                double range = r.Length;
+                double off = range < 1 ? 0 : Math.Acos(Math.Max(-1, Math.Min(1, Vec3d.Dot(r * (1 / range), myFwd)))) * 180 / Math.PI;
+                bool ready = off <= Radar.HarmConeDeg && range <= Radar.HarmRangeFt && range >= Radar.MinRangeFt;
+                Color c = new Color(HarmCueColour.r, HarmCueColour.g, HarmCueColour.b, pulse);
+                bool onScreen = OnGui(cam, views[j].transform.position, out Vector2 p);
+                if (onScreen && p.x > 0 && p.x < sw && p.y > 0 && p.y < sh)
+                {
+                    ScreenRing(p, 22f, c);
+                    ScreenRing(p, 14f, c);
+                    lab.normal.textColor = HarmCueColour;
+                    Shadow(new Rect(p.x - 80f, p.y - 44f, 160f, 18f), $"RADAR ON  {range / 1000:0.0}k", lab);
+                    if (ready) Shadow(new Rect(p.x - 80f, p.y + 26f, 160f, 18f), "HARM READY", lab);
+                }
+                else
+                {
+                    // off screen (or behind): a marker on the edge, toward it
+                    Vector2 centre = new Vector2(sw / 2f, sh / 2f);
+                    Vector2 d = onScreen ? p - centre : centre - p;
+                    if (d.sqrMagnitude < 1f) d = Vector2.up;
+                    d.Normalize();
+                    float k = Mathf.Min((sw / 2f - 70f) / Mathf.Max(0.001f, Mathf.Abs(d.x)), (sh / 2f - 50f) / Mathf.Max(0.001f, Mathf.Abs(d.y)));
+                    Vector2 e = centre + d * k;
+                    ScreenRing(e, 12f, c);
+                    lab.normal.textColor = HarmCueColour;
+                    Shadow(new Rect(e.x - 80f, e.y + 14f, 160f, 18f), $"RADAR ON  {range / 1000:0.0}k", lab);
+                }
+            }
+            if (!any)
+            {
+                lab.normal.textColor = new Color(HarmCueColour.r, HarmCueColour.g, HarmCueColour.b, 0.8f);
+                Shadow(new Rect(sw / 2f - 160f, sh * 0.62f, 320f, 18f), "HARM: NO ENEMY RADAR ON", lab);
+            }
+        }
+
+        /// <summary>The HARM cue's purple (the range view's HARM colour).</summary>
+        static readonly Color HarmCueColour = new Color(0.85f, 0.5f, 1f, 1f);
 
         static void RadarBox(Vector2 p, float s, Color c, float w)
         {

@@ -200,6 +200,16 @@ static class Program
             // the radar set covers the radar missile and the HARM; asking for the set you already have costs nothing
             var r = D(); r.Resolve(new TurnPlan?[] { new TurnPlan { aim = N, throttle = 1, switchTo = 1 + (int)WeaponSet.Guns }, new TurnPlan { aim = N, throttle = 1, holdFlares = true } }, 3);
             Check(!r.switching[0] && r.weaponSet[0] == WeaponSet.Guns, "asking for the set already live is no change");
+            // the radar runs only with the radar missiles live
+            Check(!b0.radarOn[0] && !b0.radarOn[1], "on guns at the start, both radars are dark");
+            var rs = D(); rs.weaponSet[1] = WeaponSet.Radar; rs.radarOn[1] = true;
+            rs.Resolve(new TurnPlan?[] { new TurnPlan { aim = N, throttle = 1, switchTo = 1 + (int)WeaponSet.Radar }, new TurnPlan { aim = N, throttle = 1, holdFlares = true } }, 3);
+            Check(!rs.RadarEmitting(0) || rs.weaponSet[0] == WeaponSet.Radar, "changing to radar missiles: dark while changing");
+            Check(rs.weaponSet[0] == WeaponSet.Radar && rs.RadarEmitting(0) && rs.RadarEmitting(1), "radar missiles live: the radar is on");
+            rs.Resolve(new TurnPlan?[] { new TurnPlan { aim = N, throttle = 1, switchTo = 1 + (int)WeaponSet.Guns }, new TurnPlan { aim = N, throttle = 1, holdFlares = true } }, 3);
+            Check(!rs.RadarEmitting(0) && rs.radarTrack[0] < 0, "back to guns: the radar goes dark and drops its track");
+            var hd = D(); hd.weaponSet[1] = WeaponSet.Harm;   // the 109 on its HARM, you on guns: your radar is dark, nothing to home on
+            Check(hd.HarmTarget(1) < 0, "on guns your radar is dark: an enemy HARM has nothing to go for");
             // the enemy picks by range
             var far = Pair(0, 20000, Math.PI / 2); CloudDuel.Arm(far);
             var close = D();
