@@ -132,7 +132,33 @@ namespace Ooda.Turn
 
             stickRect = p;
             throttleRect = planning ? t : Rect.zero;
-            DrawPedals(ctl.pedals, Derive(small, "cap"));
+            DrawHudPedals(ctl.pedals);
+        }
+
+        /// <summary>
+        /// The rudder bar under the stick pad, in the head-up display's lines: an outlined bar with a tick at the middle,
+        /// filled from the middle out to where the rudder is. A press or a drag on it sets the rudder (pedalRect), as on
+        /// the painted cockpit's pedals; Z and C do the same.
+        /// </summary>
+        void DrawHudPedals(Rect r)
+        {
+            pedalRect = r;
+            guiRects.Add(r);
+            bool steer = phase == Phase.Planning && !plan.HasMarks && CanPlanCurrentWave;
+            float bh = 10f;
+            Rect bar = new Rect(r.x, r.y + 2, r.width, bh);
+            HudBox(bar, HudDim);
+            HudLine(new Rect(bar.center.x - 0.5f, bar.y - 2, 1, bh + 4), HudDim);
+            float rud = (float)plan.rudder, half = bar.width / 2 - 3;
+            float at = bar.center.x + rud * half;
+            if (Mathf.Abs(rud) > 0.001f) Fill(new Rect(Mathf.Min(bar.center.x, at), bar.y + 2, Mathf.Abs(at - bar.center.x), bh - 4), new Color(HudGreen.r, HudGreen.g, HudGreen.b, 0.6f));
+            Fill(new Rect(at - 2, bar.y - 1, 4, bh + 2), steer ? HudGreen : HudDim);
+            var left = Kept(small, "HudControls.RudLeft", g => { g.alignment = TextAnchor.MiddleLeft; g.fontStyle = FontStyle.Bold; g.fontSize = 10; g.wordWrap = false; g.clipping = TextClipping.Overflow; });
+            var right = Kept(small, "HudControls.RudRight", g => { g.alignment = TextAnchor.MiddleRight; g.fontStyle = FontStyle.Bold; g.fontSize = 10; g.wordWrap = false; g.clipping = TextClipping.Overflow; });
+            left.normal.textColor = right.normal.textColor = HudDim;
+            Rect words = new Rect(r.x, bar.yMax + 1, r.width, r.height - bh - 3);
+            GUI.Label(words, "RUDDER", left);
+            GUI.Label(words, Mathf.Abs(rud) < 0.01f ? (steer ? "Z / C" : "") : $"{(rud < 0 ? "L" : "R")} {Mathf.Abs(rud) * 100:F0}%", right);
         }
     }
 }
