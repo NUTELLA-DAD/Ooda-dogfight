@@ -13,6 +13,10 @@ namespace Ooda.Fx
     /// - a hit: a star, sparks, a chip or two and a wisp;
     /// - smoke trails (a hurt aircraft's grey, a falling one's black) and smoke columns rising from a wreck or a target;
     /// - tracers: a white-hot core in a soft glow of its side's colour; a missile's light, cloud-like smoke.
+    /// Smoke (every grey puff: trails, columns, flak, a blast's plume, a missile's wisps) is painted by the clouds' rules
+    /// (ToonFx.shader): lit by the sun with a cool shade side and a warm lit side, a brushed and feathered outline with only
+    /// a soft darker fringe for its line, the air's haze over it, and a death that tatters and pales into the haze rather
+    /// than shrinking away. Fire, flashes and sparks stay flat and hard-edged.
     /// Everything animates in stepped keys (15 a second) and is placed by stable hashes, so a replay looks the same.
     /// One mesh, rebuilt each frame: the whole sky of effects is one draw call.
     /// </summary>
@@ -48,9 +52,12 @@ namespace Ooda.Fx
         readonly List<Vector3> verts = new List<Vector3>(16384);
         readonly List<Color> cols = new List<Color>(16384);
         readonly List<int> tris = new List<int>(49152);
+        // (only smoke fills these in; every other vertex gets zeros, which the shader reads as "flat, as always")
+        readonly List<Vector4> uv0 = new List<Vector4>(16384), uv1 = new List<Vector4>(16384), uv2 = new List<Vector4>(16384);
 
         void Init()
         {
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-flatsmoke") >= 0) SmokeLook = false;
             mesh = new Mesh { name = "ToonFx", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             mesh.MarkDynamic();
             gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -91,9 +98,9 @@ namespace Ooda.Fx
         const byte Smoke = 0, Trail = 1, Black = 2, ColumnS = 3, RocketS = 4;
         static readonly Color[][] Fills =
         {
-            new[] { Hex("#2f2a38"), Hex("#3d3747"), Hex("#5a5466") },   // explosion smoke: charcoal purple-grey, paling
+            new[] { Hex("#332e3c"), Hex("#413b4b"), Hex("#5e586a") },   // explosion smoke: charcoal purple-grey, paling
             new[] { Hex("#6a6570"), Hex("#85808c"), Hex("#a8a4ae") },   // a hurt aircraft's thin grey trail
-            new[] { Hex("#26232c"), Hex("#38343f"), Hex("#57525e") },   // a falling aircraft's thick black trail
+            new[] { Hex("#2e2a35"), Hex("#3d3845"), Hex("#5c5664") },   // a falling aircraft's thick trail: charcoal, never pure black
             new[] { Hex("#4a4054"), Hex("#695d77"), Hex("#93889f") },   // a smoke column: warm purple-grey, lightening as it climbs
             new[] { Hex("#ffc93a"), Hex("#f0602a"), Hex("#5a5064") },   // a rocket's exhaust: fire, cooling red, then smoke (ToonFx.Rocket.cs)
         };
@@ -311,12 +318,14 @@ namespace Ooda.Fx
                 // stepped like every other puff: one size a key
                 float t = Mathf.Floor(w.Age * KeysPerSec) / KeysPerSec, u = t / MissileSmokeLife;
                 float s = u < 0.15f ? 0.6f + 0.4f * (u / 0.15f) : 1f + 2.6f * (u - 0.15f) / 0.85f;
-                if (u > 0.7f) s *= Mathf.Max(0f, 1f - (u - 0.7f) / 0.3f);
+                float dying = u > 0.7f ? (u - 0.7f) / 0.3f : 0f;
+                s *= Mathf.Max(0f, 1f - dying * (SmokeLook ? SmokeShrink : 1f));
                 if (s <= 0f) continue;
+                addAlive = 1f - dying;
                 if (!wispGroups.TryGetValue(w.Cluster, out int g))
                 {
                     var line = Mul(MissileLine, tint);
-                    Group(line, line, 1f);
+                    Group(line, line, 1f, true);
                     wispGroups[w.Cluster] = curGroup;
                 }
                 else curGroup = g;
@@ -326,8 +335,9 @@ namespace Ooda.Fx
                 Add(p, r, fill, (w.Seed & 15) == 0, w.Seed, 3 + (w.Seed & 1) + ((w.Seed >> 1) & 1));   // (a swirl now and then)
                 // (each sits in a soft white haze, like the cloud banks, drawn under the puffs)
                 if ((w.Seed & 1) == 0 && Vector3.Dot(p - camPos, camFwd) > 0.5f)
-                    SoftDisc(p, r * 2f, Mul(new Color(MissileHaze.r, MissileHaze.g, MissileHaze.b, MissileHaze.a * fill.a), tint), 14);
+                    SoftDisc(p, r * 2f, Mul(new Color(MissileHaze.r, MissileHaze.g, MissileHaze.b, MissileHaze.a * fill.a * (1f - dying)), tint), 14);
             }
+            addAlive = 1f;
         }
 
         void DrawTracers(float now)
@@ -412,7 +422,7 @@ namespace Ooda.Fx
         public void Draw(Camera c)
         {
             cam = c;
-            verts.Clear(); cols.Clear(); tris.Clear();
+            verts.Clear(); cols.Clear(); tris.Clear(); uv0.Clear(); uv1.Clear(); uv2.Clear();
             flats.Clear(); groups.Clear(); curGroup = -1;
             if (cam != null)
             {
@@ -445,6 +455,8 @@ namespace Ooda.Fx
             mesh.Clear();
             mesh.SetVertices(verts);
             mesh.SetColors(cols);
+            PadUv();
+            mesh.SetUVs(0, uv0); mesh.SetUVs(1, uv1); mesh.SetUVs(2, uv2);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
         }
@@ -470,8 +482,8 @@ namespace Ooda.Fx
         }
 
         // ---- puffs in groups: each group's puffs are drawn as one outlined mass, groups back to front
-        struct Flat { public Vector3 P; public float R, D, Px, GD; public Color Fill; public bool Swirl; public int Seed, Group, Index; public byte Lobes; }
-        struct GroupStyle { public Color Line, SwirlCol; public float Bias, Sum; public int Count; }
+        struct Flat { public Vector3 P; public float R, D, Px, GD, Alive; public Color Fill; public bool Swirl, Smoke; public int Seed, Group, Index; public byte Lobes; }
+        struct GroupStyle { public Color Line, SwirlCol; public Vector3 PSum; public float Bias, Sum; public int Count; public bool Smoke; }
         readonly List<Flat> flats = new List<Flat>(4096);
         readonly List<GroupStyle> groups = new List<GroupStyle>(512);
         int curGroup = -1;
@@ -483,12 +495,16 @@ namespace Ooda.Fx
             return c != 0 ? c : a.Index.CompareTo(b.Index);
         };
 
-        // a new group of puffs drawn as one mass (bias < 0: drawn over the groups round it)
-        void Group(Color line, Color swirlCol, float bias = 0f)
+        // a new group of puffs drawn as one mass (bias < 0: drawn over the groups round it). smoke: paint every puff in it
+        // as smoke whatever its colour (a missile's white wisps); otherwise only its grey puffs are (see IsSmoke)
+        void Group(Color line, Color swirlCol, float bias = 0f, bool smoke = false)
         {
-            groups.Add(new GroupStyle { Line = line, SwirlCol = swirlCol, Bias = bias });
+            groups.Add(new GroupStyle { Line = line, SwirlCol = swirlCol, Bias = bias, Smoke = smoke });
             curGroup = groups.Count - 1;
         }
+
+        // how alive the next puffs added are (1 fresh, down to 0 gone): a dying smoke puff tatters and pales into the haze
+        float addAlive = 1f;
 
         void Add(Vector3 p, float r, Color fill, bool swirl = false, int seed = 0, int lobes = 4)
         {
@@ -497,9 +513,17 @@ namespace Ooda.Fx
             if (d < 0.3f) return;
             float px = r * pxPerM1 / d;
             if (px < 0.8f) return;   // (smaller than a pixel: skip)
-            flats.Add(new Flat { P = p, R = r, D = d, Px = px, Fill = fill, Swirl = swirl, Seed = seed, Lobes = (byte)lobes, Group = curGroup, Index = flats.Count });
-            var g = groups[curGroup]; g.Sum += d; g.Count++; groups[curGroup] = g;
+            var g = groups[curGroup];
+            bool smoke = SmokeLook && (g.Smoke || IsSmoke(fill));
+            flats.Add(new Flat { P = p, R = r, D = d, Px = px, Fill = fill, Swirl = swirl, Seed = seed, Lobes = (byte)lobes, Group = curGroup, Index = flats.Count, Smoke = smoke, Alive = addAlive });
+            g.Sum += d; g.PSum += p; g.Count++; groups[curGroup] = g;
         }
+
+        /// <summary>Off (the -flatsmoke switch): smoke drawn flat and inked like fire, as it was before it matched the clouds.</summary>
+        public static bool SmokeLook = true;
+
+        // a smoke puff's colour: grey (no fire's red-orange lean) and not white-hot
+        static bool IsSmoke(Color c) => c.r <= c.b + 0.25f && 0.3f * c.r + 0.59f * c.g + 0.11f * c.b < 0.75f;
 
         // smoke takes the scene's light a little (grey puffs at dusk are not paper grey); fire does not
         Color tint = Color.white;
@@ -531,24 +555,47 @@ namespace Ooda.Fx
                 int end = start;
                 while (end < flats.Count && flats[end].Group == flats[start].Group) end++;
                 var g = groups[flats[start].Group];
-                // the line: each puff's shape grown by a line's width (at least ~1.6 pixels)
+                Vector3 centre = g.PSum / Mathf.Max(1, g.Count);
+                // the line: each puff's shape grown by a line's width (at least ~1.6 pixels). Smoke's is a soft darker
+                // fringe instead, in its own shade, brushed and feathered by the shader
                 for (int i = start; i < end; i++)
                 {
                     var f = flats[i];
+                    if (f.Smoke)
+                    {
+                        float fw = Mathf.Max(f.R * SmokeFringe, 2f * f.D / pxPerM1);
+                        Color fc = Color.Lerp(g.Line, ShadeOf(f.Fill), SmokeFringeSoft); fc.a = f.Fill.a;
+                        SmokePuff(f, (f.R + fw) * SmokeDrawGrow, fc, 2f, fw / f.R, centre);
+                        continue;
+                    }
                     float lw = Mathf.Max(f.R * 0.1f, 1.6f * f.D / pxPerM1);
                     Cloud(f.P, f.R + lw, f.Lobes, f.Seed, g.Line, f.Px);
                 }
                 // two-tone cel shading inside the mass: every puff in its shade tone, then its lit tone a little smaller and
-                // shifted up toward the light, so each lobe keeps a crisp shade crescent on its lower side
-                for (int i = start; i < end; i++) { var f = flats[i]; Cloud(f.P, f.R, f.Lobes, f.Seed, ShadeOf(f.Fill), f.Px); }
+                // shifted up toward the light, so each lobe keeps a crisp shade crescent on its lower side. Smoke is one
+                // shape a puff, its light worked out by the shader from the sun, as the clouds' is
                 for (int i = start; i < end; i++)
                 {
                     var f = flats[i];
+                    if (f.Smoke) SmokePuff(f, f.R * SmokeDrawGrow, f.Fill, 1f, 0f, centre);
+                    else Cloud(f.P, f.R, f.Lobes, f.Seed, ShadeOf(f.Fill), f.Px);
+                }
+                for (int i = start; i < end; i++)
+                {
+                    var f = flats[i];
+                    if (f.Smoke) continue;
                     if (f.Px < 5f) { Cloud(f.P, f.R, f.Lobes, f.Seed, f.Fill, f.Px); continue; }
                     Cloud(f.P + (up * 0.2f - right * 0.09f) * f.R, f.R * 0.8f, f.Lobes, f.Seed, f.Fill, f.Px * 0.8f);
                 }
-                // (at most one swirl a mass: two side by side read as a pair of eyes)
-                for (int i = start; i < end; i++) { var f = flats[i]; if (f.Swirl && f.Px > 10f) { Swirl(f.P + up * (0.06f * f.R), f.R * 0.8f, f.Seed, g.SwirlCol); break; } }
+                // (at most one swirl a mass: two side by side read as a pair of eyes; on smoke, drawn in its shade, not ink)
+                for (int i = start; i < end; i++)
+                {
+                    var f = flats[i];
+                    if (!f.Swirl || f.Px <= 10f || (f.Smoke && f.Alive < 0.7f)) continue;
+                    Color sc = f.Smoke ? Color.Lerp(g.SwirlCol, ShadeOf(f.Fill), SmokeFringeSoft) : g.SwirlCol;
+                    Swirl(f.P + up * (0.06f * f.R) + toCam * (0.02f * f.R), f.R * 0.8f, f.Seed, sc);
+                    break;
+                }
                 start = end;
             }
         }
@@ -558,6 +605,46 @@ namespace Ooda.Fx
         {
             if (c.r > c.b + 0.25f) return new Color(c.r * 0.9f, c.g * 0.62f, c.b * 0.55f, c.a);   // (fire: deeper, redder)
             return new Color(c.r * 0.74f, c.g * 0.78f, Mathf.Min(1f, c.b * 0.9f + 0.06f), c.a);
+        }
+
+        // ---- smoke, painted as the clouds are (ToonFx.shader does the light, the brushed edge, the haze and the dying)
+        const float SmokeDrawGrow = 1.1f;     // a smoke shape is drawn this much bigger: the brushed outline sits inside it, at about 0.86-0.9
+        const float SmokeFringe = 0.14f;      // the soft dark fringe round smoke, in puff radii (fire's ink line is 0.1)
+        const float SmokeFringeSoft = 0.5f;   // how far the fringe (and a swirl on smoke) moves from the ink's near-black to the puff's own shade
+
+        // pad the smoke-only vertex streams with zeros up to the vertices made so far (zeros: "flat, as always")
+        void PadUv()
+        {
+            for (int i = uv0.Count; i < verts.Count; i++) { uv0.Add(Vector4.zero); uv1.Add(Vector4.zero); uv2.Add(Vector4.zero); }
+        }
+
+        // one smoke puff (kind 1: its body; kind 2: the fringe round it, fringe wide in body radii), its shape drawn at
+        // radius r round the puff. uv0 runs 0 at the middle to 1 at the shape's rim, along the camera's right and up
+        void SmokePuff(in Flat f, float r, Color col, float kind, float fringe, Vector3 centre)
+        {
+            PadUv();
+            float seed01 = (H((uint)f.Seed) & 0xffff) / 65536f;
+            var a1 = new Vector4(centre.x, centre.y, centre.z, fringe);
+            var a2 = new Vector4(Mathf.Clamp01(f.Alive), 0f, 0f, 0f);
+            int n, m = verts.Count;
+            float rot;
+            float[] unit = null;
+            if (f.Px < 6f || f.Lobes < 2) { n = f.Px < 3f ? 8 : 16; rot = 0f; }
+            else
+            {
+                int detail = f.Px > 110f ? 2 : f.Px > 40f ? 1 : 0;
+                unit = CloudShape(Mathf.Clamp(f.Lobes, 2, 5), f.Seed & 7, detail);
+                n = unit.Length; rot = R01(f.Seed, 4) * 6.283f;
+            }
+            verts.Add(f.P); cols.Add(col); uv0.Add(new Vector4(0f, 0f, kind, seed01)); uv1.Add(a1); uv2.Add(a2);
+            for (int i = 0; i < n; i++)
+            {
+                float a = rot + i * Mathf.PI * 2f / n, ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                float rr = unit != null ? r * unit[i] : r;
+                verts.Add(f.P + (right * ca + up * sa) * rr); cols.Add(col);
+                uv0.Add(new Vector4(ca, sa, kind, seed01)); uv1.Add(a1); uv2.Add(a2);
+            }
+            for (int i = 0; i < n; i++) { tris.Add(m); tris.Add(m + 1 + i); tris.Add(m + 1 + (i + 1) % n); }
         }
 
         // a little cloud facing the camera: round bumps (lobes) with cusps between them
@@ -611,6 +698,7 @@ namespace Ooda.Fx
         static int StageOf(int k) => k <= 1 ? 0 : k <= 2 ? 1 : k <= 4 ? 2 : k <= 6 ? 3 : k <= 9 ? 4 : k <= 12 ? 5 : k <= 30 ? 6 : k <= 40 ? 7 : 8;
         static readonly Color Brick = Hex("#b6300e"), BrickLine = Hex("#6e1a08");
         const int BlastKeys = 50;   // (about 3.3 s: the plume lingers)
+        const int BlastFadeKey = 34;   // (from here the plume's smoke starts to tatter and pale away)
         const float HeroScreen = 0.12f;   // (a blast is at least this share of the screen tall, at any distance)
         readonly List<int> blastOrder = new List<int>(16);
         static readonly Vector3[] Lobes4 = { new Vector3(0f, 0.8f, 0f), new Vector3(-0.85f, 0.32f, 0.1f), new Vector3(0.82f, 0.38f, 0.05f), new Vector3(0.05f, 0.05f, 0.35f) };
@@ -639,6 +727,8 @@ namespace Ooda.Fx
             Vector3 n = f.D.sqrMagnitude > 0.01f ? f.D.normalized : Vector3.up;
             SurfaceAxes(n, out Vector3 e1, out Vector3 e2);
             Vector3 c = P0 + n * (0.45f * s) + Vector3.up * (0.55f * s) + toCam * (0.6f * s);
+            // (the plume's smoke tatters and pales into the haze over its last keys)
+            addAlive = key > BlastFadeKey ? 1f - (key - BlastFadeKey) / (float)(BlastKeys + 1 - BlastFadeKey) : 1f;
             // on the ground: the warm light it throws round it, the first keys (a hard-edged scalloped pool, stepping down)
             if (f.Ground && key <= 3)
             {
@@ -735,6 +825,7 @@ namespace Ooda.Fx
                 if (f.Ground) TaperRing(P0 + n * 0.15f * s, e1, e2, rr, s * (0.3f - 0.05f * key), seed, 3, new Color(1f, 0.98f, 0.9f, 1f));
                 if (key >= 1) TaperRing(c + toCam * (0.4f * s), right, up, rr * 1.2f, s * (0.24f - 0.04f * key), seed + 5, 4, new Color(1f, 0.95f, 0.8f, 1f));
             }
+            addAlive = 1f;
         }
 
         // a ring of tapered arcs (thick in the middle of each arc, thin to nothing at its ends), flat in (ex, ez)
@@ -817,9 +908,12 @@ namespace Ooda.Fx
                 if (age < 0f) continue;
                 if (age >= q.Life) { q.On = false; continue; }
                 float t = Mathf.Floor(age * KeysPerSec) / KeysPerSec, u = t / q.Life;
-                // pop out, swell, then shrink to nothing (in steps: one size a key)
+                // pop out, swell, then shrink to nothing (in steps: one size a key). Smoke shrinks only part of the way: the
+                // rest of its going is the shader tattering it and paling it into the haze (addAlive)
                 float s = u < 0.1f ? 0.55f + 0.45f * (u / 0.1f) : 1f + q.Grow * (u - 0.1f) / 0.9f;
-                if (u > 0.62f) s *= Mathf.Max(0f, 1f - (u - 0.62f) / 0.38f);
+                float dying = u > 0.62f ? (u - 0.62f) / 0.38f : 0f;
+                s *= Mathf.Max(0f, 1f - dying * (SmokeLook ? SmokeShrink : 1f));
+                addAlive = 1f - dying;
                 float glide = q.Drag > 0f ? (1f - Mathf.Exp(-q.Drag * t)) / q.Drag : t;
                 Vector3 p = q.P + q.V * glide + Vector3.up * (q.Rise * t) + q.Drift * (t * t * 0.35f);
                 var fills = Fills[q.Style];
@@ -832,11 +926,13 @@ namespace Ooda.Fx
                     // the top of a column thins into separate wisps: each old puff tears off as a little cloud of its own with
                     // a tapering tail of smaller puffs back down toward the column, lighter as it climbs
                     float br = (u - 0.58f) / 0.42f;
+                    addAlive = 1f - Mathf.Max(0f, (br - 0.3f) / 0.7f);
                     float sideW = R01(i, 5) < 0.5f ? 1f : -1f;
                     Vector3 apart = (right * sideW + Vector3.up * 0.5f) * (q.R * 2.4f * br);
                     float rr = q.R * (1f + q.Grow * 0.42f) * (1f - br * 0.85f) * 0.7f;
                     Color wisp = Mul(Color.Lerp(fills[2], Hex("#b9b1c4"), br), tint);
                     Group(Mul(Lines[q.Style], tint), Mul(Lines[q.Style], tint));
+                    if (SmokeLook) rr /= Mathf.Max(0.3f, 1f - br * 0.5f);   // (smoke: less shrinking, more tattering)
                     Add(p + apart, rr, wisp, false, i * 13 + (int)(q.T0 * 30f), 3);
                     Add(p + apart * 0.45f - Vector3.up * (rr * 0.6f), rr * 0.55f, wisp, false, i * 13 + 2, 2);
                     Add(p + apart * 0.1f - Vector3.up * (rr * 1.1f), rr * 0.3f, wisp, false, i * 13 + 3, 2);
@@ -844,7 +940,10 @@ namespace Ooda.Fx
                 }
                 Add(p, q.R * s, fill, q.Swirl, i * 13 + (int)(q.T0 * 30f), 3 + (i % 3));
             }
+            addAlive = 1f;
         }
+
+        const float SmokeShrink = 0.4f;   // how much of its size a dying smoke puff loses (fire's puffs shrink all the way)
 
         // ---- chunks: inked bits tumbling on arcs, flat to the camera
         void DrawShards(float now)
