@@ -21,14 +21,41 @@ namespace Ooda.Turn.Core
         public bool missile;
         public int missileTarget;  // aircraft index; -1 any (the one nearest the nose)
         /// <summary>
+        /// Fire the missile by hand (the Cloud Duel; see Seeker): with missile set, it leaves at missileAt seconds into the
+        /// turn whatever is ahead, and its seeker takes the hottest thing in its cone then. Off, it launches by itself the
+        /// first moment a target is in the lock cone, as above (the AI pilots fly that way).
+        /// </summary>
+        public bool missileManual;
+        /// <summary>When a missile fired by hand leaves, seconds into the turn (past the turn's end, at its last moment).</summary>
+        public double missileAt;
+        /// <summary>
         /// Fire one radar missile this turn, the first moment the radar is locked (Radar: the same target held in the cone for
         /// a whole turn). It then guides only while the radar keeps that target in its cone.
         /// </summary>
         public bool radarMissile;
         /// <summary>Who the radar should track (aircraft index) when they are in its cone; anyone else it keeps or picks itself.</summary>
         public int radarTarget;
+        /// <summary>Radar switched off this turn (Battle.radarOn): it sees nothing and locks nothing, but a HARM can't home on it.</summary>
+        public bool radarOff;
+        /// <summary>
+        /// Fire an anti-radiation missile (a HARM, see Radar.Harm*) this turn, the first moment an enemy radar that is
+        /// switched on is inside its cone and range. It homes on that radar while it stays on.
+        /// </summary>
+        public bool harm;
+        /// <summary>
+        /// With Battle.weaponSets (the Cloud Duel): change to this weapon set this turn, 1 + (int)WeaponSet (1 to 4); 0 keeps the
+        /// set. A change takes the whole turn, and nothing fires in it.
+        /// </summary>
+        public int switchTo;
         /// <summary>Hold the flares (and the chaff) this turn. By default they go by themselves, a pair at each missile that closes in.</summary>
         public bool holdFlares;
+        /// <summary>
+        /// Live flares (the Cloud Duel): this plane's flares never go by themselves; they go only at flareTimes, the moments
+        /// (seconds into the turn) its pilot pressed for them while the turn played (see Heat.LiveFlareChance).
+        /// </summary>
+        public bool liveFlares;
+        /// <summary>When live flares go, seconds into the turn, earliest first; null for none.</summary>
+        public double[] flareTimes;
         /// <summary>Let a balloon mine go behind you this turn, mineAt seconds into it (see Specials).</summary>
         public bool mine;
         /// <summary>When in the turn the mine goes, in seconds from its start (0, the start, by default; past the turn's end, at its last moment).</summary>

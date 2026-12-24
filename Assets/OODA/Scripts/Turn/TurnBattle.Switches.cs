@@ -125,7 +125,10 @@ namespace Ooda.Turn
                               LampRed = new Color(1f, 0.2f, 0.12f), LampBlue = new Color(0.45f, 0.8f, 1f);
 
         /// <summary>The engine's switches under the throttle slider: the rocket, the speed brake, and a jet's burner.</summary>
-        void EngineSwitches(float x, float y, float w)
+        void EngineSwitches(float x, float y, float w) => SwitchRow(x, y, w, EngineSpecs());
+
+        /// <summary>The engine's switches as a list (the cockpit draws them as a row, the lean screen as buttons on its weapons screen).</summary>
+        List<SwitchSpec> EngineSpecs()
         {
             var m = battle.planes[0];
             int turns = RocketTurns(m);
@@ -136,11 +139,18 @@ namespace Ooda.Turn
                            plan.rocket, plan.rocket || m.RocketReady, LampAmber, ToggleRocket));
             row.Add(Sw("BRAKE", "2", plan.brake, true, LampBlue, ToggleBrake));
             if (Burner) row.Add(Sw("BURNER", "Space", plan.wep, true, LampRed, () => { plan.wep = !plan.wep; dirty = true; }));
-            SwitchRow(x, y, w, row);
+            return row;
         }
 
         /// <summary>The weapon switches, in the corner past the gun MFD: flare hold and the specials (Arcade). IR, the funnel, the ring and the timeline are the MFD's buttons.</summary>
         void WeaponSwitches(float x, float y, float w)
+        {
+            SwitchRow(x, y, w, WeaponSpecs(), true);
+            SwitchWarnings(x, y, w);
+        }
+
+        /// <summary>The weapon switches as a list (the cockpit draws them as a row, the lean screen as buttons on its weapons screen).</summary>
+        List<SwitchSpec> WeaponSpecs()
         {
             var load = battle.combat[0];
             var row = new List<SwitchSpec>();
@@ -185,7 +195,12 @@ namespace Ooda.Turn
                 row.Add(Sw("PORTAL", $"9  ({battle.portals[0]})", plan.portal, plan.portal || battle.portals[0] > 0, portalEntryColor, TogglePortal));
                 if (plan.portal) row.Add(Sw("EXIT", placingExit ? "click" : "Shift+9", placingExit, true, portalExitColor, () => { placingExit = !placingExit; if (placingExit) PortalNotice(); }));
             }
-            SwitchRow(x, y, w, row, true);
+            return row;
+        }
+
+        /// <summary>The warnings that belong with the weapon switches, written just above y: the flip's, the jammer's, the rime's.</summary>
+        void SwitchWarnings(float x, float y, float w)
+        {
             FlipWarning(x, y, w);
             if (JammedNow)
             {

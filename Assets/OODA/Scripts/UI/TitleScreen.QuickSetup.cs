@@ -11,7 +11,7 @@ namespace Ooda.UI
     /// a dogfight (how many planes each side has, what the enemy flies, the arena, the rules and how good the enemy pilots
     /// are), each stepped with left and right, over the big PLAY button. **Your Character** (work in progress) is the
     /// player's own plane, pilot and paint: it opens the hangar (HangarScreen). **Future Features** holds every other mode
-    /// (training, the full squadron briefing, online, the raids, the jet test): they all still work from there, but they
+    /// (the Cloud Duel, training, the full squadron briefing, online, the raids, the jet test): they all still work from there, but they
     /// are kept off the main screen while the game is streamlined round the dogfight.
     /// </summary>
     public partial class TitleScreen
@@ -184,7 +184,7 @@ namespace Ooda.UI
         void FutureGUI(float sw, float sh)
         {
             bool hasJet = Application.CanStreamedLevelBeLoaded(jetScene);
-            int items = hasJet ? 6 : 5;
+            int items = hasJet ? 7 : 6;
             float w = 620, h = 120 + items * 66 + 60, x = (sw - w) / 2, y = Mathf.Max(20, (sh - h) / 2);
             GUI.Box(new Rect(x, y, w, h), GUIContent.none);
             GUI.Box(new Rect(x, y, w, h), GUIContent.none);
@@ -200,6 +200,7 @@ namespace Ooda.UI
                 ry += 66;
                 return hit;
             }
+            if (Item("Cloud Duel (prototype, D)", "P-51 v Bf 109 in the clouds: turn-circle board, missiles fired by hand")) { futureOpen = false; PlayCloudDuel(); }
             if (Item("Training (T)", trainingNote)) { futureOpen = false; PlayTutorial(); }
             if (Item("Full Squadron Briefing (C)", "Every plane and pilot, the start, the 3D chess board, Bomber Defense")) { futureOpen = false; Customize(); }
             if (Item("Online (O)", "A dogfight with a friend on another machine")) { futureOpen = false; OpenLobby(); }

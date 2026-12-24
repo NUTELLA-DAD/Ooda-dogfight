@@ -59,7 +59,7 @@ namespace Ooda.UI
         int shot;
         Vector3 flybyAt;
 
-        static bool tutorialFromArgs;
+        static bool tutorialFromArgs, cloudDuelFromArgs;
 
         void Start()
         {
@@ -67,6 +67,7 @@ namespace Ooda.UI
             var args = System.Environment.GetCommandLineArgs();
             if (System.Array.IndexOf(args, "-squadshots") >= 0 || System.Array.IndexOf(args, "-castleshots") >= 0) { pick = System.Array.IndexOf(args, "-war") >= 0 ? (int)TurnBattle.Mission.AllOutWar : 0; Play(); return; }   // (-war: the same self-tests in All-Out War)   // the squad controls' and the castle raid's self-tests (see TurnBattle.SquadShots, TurnBattle.CastleShots)
             if (System.Array.IndexOf(args, "-dogfight") >= 0 || System.Array.IndexOf(args, "-dogfightbot") >= 0 || System.Array.IndexOf(args, "-damageshots") >= 0 || System.Array.IndexOf(args, "-grappleshots") >= 0 || System.Array.IndexOf(args, "-portalshots") >= 0) { pick = 2; LoadBattle(); return; }   // straight into the one on one (the bot flies it, see TurnBattle.Bot)
+            if (!cloudDuelFromArgs && System.Array.IndexOf(args, "-cloudduel") >= 0) { cloudDuelFromArgs = true; ChosenMission = (int)TurnBattle.Mission.Dogfight; SceneManager.LoadScene(battleScene); return; }   // -cloudduel: straight into the Cloud Duel (TurnBattle.CloudDuelSetUp reads it), once
             if (!tutorialFromArgs && System.Array.IndexOf(args, "-tutorial") >= 0) { tutorialFromArgs = true; ChosenMission = (int)TurnBattle.Mission.Dogfight; SceneManager.LoadScene(battleScene); return; }   // -tutorial N: straight into lesson N (TurnBattle.TutorialSetUp reads N), once
             if (cam == null) cam = Camera.main;
             setup.stage.craftPrefabs = craftPrefabs != null && craftPrefabs.Length > 0 ? craftPrefabs : new[] { fighterPrefab };
@@ -176,7 +177,7 @@ namespace Ooda.UI
             if (setup.open) { SetupKeys(setup.Keys()); return; }   // the dogfight's briefing has the keys while it is up
             if (hangar.open) { HangarKeys(hangar.Keys()); return; }   // and the hangar while it is
             if (settingsOpen) { if (kb != null && (kb.escapeKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame) || pad != null && pad.buttonEast.wasPressedThisFrame) settingsOpen = false; return; }
-            if (futureOpen) { if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) futureOpen = false; return; }
+            if (futureOpen) { if (kb != null && kb.dKey.wasPressedThisFrame) { futureOpen = false; PlayCloudDuel(); return; } if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) futureOpen = false; return; }   // D in Future Features: the Cloud Duel
             if (offerOpen)   // training offered: Enter or T takes it, Esc goes back to the title
             {
                 if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.tKey.wasPressedThisFrame) || pad != null && pad.buttonSouth.wasPressedThisFrame) { offerOpen = false; PlayTutorial(); }
@@ -388,6 +389,14 @@ namespace Ooda.UI
             TurnBattle.TutorialRequested = true;
             int done = Ooda.App.Progress.LessonsDone;
             TurnBattle.TutorialStartLesson = done < Tutorial.Count ? done : 0;   // on from where they left off; all done, from the top
+            ChosenMission = (int)TurnBattle.Mission.Dogfight;
+            SceneManager.LoadScene(battleScene);
+        }
+
+        /// <summary>The Cloud Duel prototype: a one on one over the Cloud Sea with hand-fired missiles (TurnBattle.CloudDuel.cs).</summary>
+        public void PlayCloudDuel()
+        {
+            TurnBattle.CloudDuelRequested = true;
             ChosenMission = (int)TurnBattle.Mission.Dogfight;
             SceneManager.LoadScene(battleScene);
         }

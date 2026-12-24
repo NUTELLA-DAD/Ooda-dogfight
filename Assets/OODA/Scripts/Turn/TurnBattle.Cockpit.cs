@@ -137,7 +137,7 @@ namespace Ooda.Turn
 
         /// <summary>
         /// The crucial system lights in a row along the top of the dash, over the stick: a lamp each for the engine, the
-        /// fuel, the flight controls and the wings. <see cref="SystemLight"/> says what each shows; without it they stay green.
+        /// fuel, the flight controls and the wings. <see cref="SystemLight"/> says what each shows; a whole system's lamp is unlit.
         /// </summary>
         void SystemLights(Rect r)
         {
@@ -155,9 +155,12 @@ namespace Ooda.Turn
                 var cell = new Rect(r.x + 2 + k * (cw + 2), r.y + 2, cw, r.height - 4);
                 Color lamp = LampGreen; string text = LightNames[k];
                 SystemLight(k, ref lamp, ref text);
-                Fill(cell, Color.Lerp(SwHole, lamp, 0.85f));
-                Fill(new Rect(cell.x, cell.y, cell.width, 2), Color.Lerp(lamp, Color.white, 0.4f));   // the lens catching the light
-                lightText.normal.textColor = new Color(0.05f, 0.05f, 0.04f);
+                // a system that is whole is an unlit lamp, as on a real warning panel: its name dim on dark glass. Only
+                // one that is damaged (amber) or out (red) lights up, so a lit lamp always means something is wrong.
+                bool whole = lamp == LampGreen || lamp == sysOk;
+                Fill(cell, Color.Lerp(SwHole, lamp, whole ? 0.18f : 0.85f));
+                if (!whole) Fill(new Rect(cell.x, cell.y, cell.width, 2), Color.Lerp(lamp, Color.white, 0.4f));   // the lens catching the light
+                lightText.normal.textColor = whole ? new Color(0.45f, 0.62f, 0.45f) : new Color(0.05f, 0.05f, 0.04f);
                 GUI.Label(cell, text, lightText);
             }
         }

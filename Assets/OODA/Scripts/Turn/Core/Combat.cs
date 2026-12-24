@@ -302,6 +302,13 @@ namespace Ooda.Turn.Core
         /// shooter holds the target in its cone, and it is beaten by the notch and by chaff, never by flares.
         /// </summary>
         public bool radar;
+        /// <summary>
+        /// An anti-radiation missile (a HARM; flies as a radar missile): it homes on its target's radar emissions while that
+        /// radar is on, so the notch and chaff mean nothing to it; switch the radar off for Radar.HarmMemorySec and it is lost.
+        /// </summary>
+        public bool arm;
+        /// <summary>How long its target's radar has been off (a HARM).</summary>
+        public double offSec;
         /// <summary>Who it was fired at (kept after it loses them, unlike target).</summary>
         public int aimedAt = -1;
         /// <summary>How long its target has held the notch (flown square across the missile's line of sight) without a break.</summary>
@@ -357,7 +364,7 @@ namespace Ooda.Turn.Core
                 Vec3d r = targetPos - pos;
                 double range = Math.Max(1, r.Length);
                 bool notched = false;
-                if (radar && target >= 0)
+                if (radar && !arm && target >= 0)
                 {
                     // the notch: the target flying square across the line of sight shows no closing speed; held long enough, it is gone
                     notchSec = Radar.Beaming(targetVel, r) ? notchSec + dt : 0;
@@ -387,7 +394,7 @@ namespace Ooda.Turn.Core
     }
 
     /// <summary>Why a missile lost its target.</summary>
-    public enum MissileLoss { None, Seeker, Gone, Flare, Notch, Radar, Chaff, Well, Blink }
+    public enum MissileLoss { None, Seeker, Gone, Flare, Notch, Radar, Chaff, Well, Blink, Cloud, Sun, Nothing }
 
     /// <summary>
     /// Radar and radar missiles, for jets only (a warbird has no radar: CombatNumbers.radarRangeFt 0), kept arcade simple.
@@ -426,6 +433,59 @@ namespace Ooda.Turn.Core
 
         /// <summary>The chance one chaff bundle breaks a radar missile off a target that is (or isn't) in the notch.</summary>
         public static double ChaffBreak(bool notching) => notching ? ChaffChanceNotching : ChaffChance;
+
+        // ---------- the Cloud Duel's radar (Battle.dopplerRadar) ----------
+
+        /// <summary>
+        /// The duel gives every plane a radar (DuelRangeFt, the F-4's APQ-120 figure) and radar missiles. Its radar is a
+        /// Doppler radar: it sees a target by its speed toward or away from it, so a target flying square across its beam
+        /// (within NotchBandDeg) fades into the clutter; held there for NotchHoldSec, the radar loses it and its missile with
+        /// it. The track builds toward a lock only while the target sits within LockConeDeg of the nose (it searches the
+        /// whole ConeDeg). A radar missile goes only inside ShotMaxFt: farther at a target coming at you than one running away.
+        /// The duel's are long-range shots: the radar sees 60,000 ft (about 10 nautical miles), its missile burns as usual but
+        /// flies DuelMissileLifeSec before it is spent (the jets' 16 s gave about 18,000 ft), so it reaches 36,000 ft at a
+        /// target coming on and 20,000 ft at one running away.
+        /// </summary>
+        public const double DuelRangeFt = 60000, LockConeDeg = 20, DuelMissileLifeSec = 32;
+        /// <summary>
+        /// The duel's weapons lie in bands: guns close, the heat-seeker out to its 9,000 ft tail-on reach, and the radar
+        /// missile only beyond that (no radar missile inside DuelMinShotFt), so each range has its weapon.
+        /// </summary>
+        public const double DuelMinShotFt = 9000;
+        public const int DuelMissiles = 2, DuelChaff = 20, DuelHarms = 1;
+
+        /// <summary>The farthest a radar missile is fired, ft: 36,000 at a target closing 500 ft/s or more, 20,000 at one running away as fast.</summary>
+        public static double ShotMaxFt(double closingFps) => 28000 + 8000 * Math.Max(-1, Math.Min(1, closingFps / 500));
+
+        /// <summary>
+        /// What a Doppler radar at pos looking along fwd (unit) makes of a target at tPos flying tVel: inside its cone and
+        /// reach and not beaming it. For the HUD's target boxes; the same rule Battle.TrackRadars picks a new target by.
+        /// </summary>
+        public static bool DopplerSees(Vec3d pos, Vec3d fwd, double reachFt, Vec3d tPos, Vec3d tVel)
+        {
+            Vec3d r = tPos - pos;
+            double range = r.Length;
+            if (range < 1 || range > reachFt) return false;
+            if (Vec3d.Dot(r * (1 / range), fwd) < Math.Cos(ConeDeg * Math.PI / 180)) return false;
+            return !Beaming(tVel, r);
+        }
+
+        /// <summary>
+        /// The HARM (an anti-radiation missile; the Wild Weasel's weapon): it goes at an enemy radar that is switched on inside
+        /// HarmConeDeg of the nose and HarmRangeFt (farther than a radar missile: it homes on the radar's own signal), and
+        /// rides that signal in. The notch and chaff don't touch it. The radar's one answer is to switch off: HarmMemorySec
+        /// dark and the HARM has nothing left to follow.
+        /// </summary>
+        public const double HarmConeDeg = 30, HarmRangeFt = 45000, HarmMemorySec = 1.0;
+
+        /// <summary>A live chaff bundle's chance on a radar missile (Cloud Duel): far better in the notch, best in its last second (as a live flare's).</summary>
+        public static double LiveChaffChance(bool notching, double rangeFt, double closingFps)
+        {
+            if (closingFps <= 1) return 0;
+            double toGo = rangeFt / closingFps;
+            double near = toGo <= Heat.LiveFlareFullSec ? 1 : toGo >= Heat.LiveFlareZeroSec ? 0 : (Heat.LiveFlareZeroSec - toGo) / (Heat.LiveFlareZeroSec - Heat.LiveFlareFullSec);
+            return Heat.LiveFlareShare * near * ChaffBreak(notching);
+        }
     }
 
     /// <summary>A bundle of chaff: a cloud of foil that blooms behind a jet, hangs and falls. It hits nothing; see Radar.</summary>
@@ -457,6 +517,39 @@ namespace Ooda.Turn.Core
     /// The seeker's lock range grows with the square root of the heat it sees (an inverse-square sensor); a flare is hotter
     /// than an engine, so it can pull the seeker off, the more likely the cooler the aircraft looks. The IR view draws the same numbers.
     /// </summary>
+    /// <summary>
+    /// Guns that never run out but overheat (the Cloud Duel, Battle.gunHeatLimit). Each second on the trigger adds a second
+    /// of heat; FullSec of it overheats them. Off the trigger they cool at CoolRate (a third: three seconds off for each one
+    /// fired), so short bursts can go on all fight but holding the trigger through most of a 15 s stretch cooks them.
+    /// Overheated, they are dead for LockSec (five turns) and come back cold.
+    /// </summary>
+    /// <summary>
+    /// The Cloud Duel's weapon sets (Battle.weaponSets): only one is live at a time. Guns; the heat-seekers; the radar
+    /// missiles; or the HARM. Changing set takes a whole turn, in which nothing fires.
+    /// </summary>
+    public enum WeaponSet { Guns, Heat, Radar, Harm }
+
+    public static class WeaponSets
+    {
+        /// <summary>The set each plane starts the duel with.</summary>
+        public const WeaponSet Start = WeaponSet.Guns;
+        /// <summary>
+        /// The enemy's choice by range to its target (ft), with gaps between the bands so it doesn't flip back and forth:
+        /// guns inside GunsFt, the heat-seeker from HeatFromFt to HeatToFt, the radar set beyond RadarFromFt (Radar.DuelMinShotFt
+        /// is where the radar missile's band starts). In a gap it keeps what it has. With no radar missiles left, it takes the
+        /// HARM out there when the target's radar is on.
+        /// </summary>
+        public const double GunsFt = 2500, HeatFromFt = 3500, HeatToFt = 8500, RadarFromFt = 10000;
+
+        public const int Count = 4;
+        public static string Name(WeaponSet s) => s == WeaponSet.Guns ? "GUNS" : s == WeaponSet.Heat ? "IR" : s == WeaponSet.Radar ? "RADAR" : "HARM";
+    }
+
+    public static class GunHeat
+    {
+        public const double FullSec = 5, CoolRate = 1.0 / 3, LockSec = 15;
+    }
+
     public static class Heat
     {
         public const double FlareHeat = 1.6, FlareBurnSec = 3.5;
@@ -483,12 +576,30 @@ namespace Ooda.Turn.Core
             return (c.heatIdle + (c.heatFull - c.heatIdle) * t) * (wep ? c.heatWep : 1) + (rocket ? 2 : 0);
         }
 
-        /// <summary>An aircraft's heat as seen from eye.</summary>
-        public static double Of(FlightModel m, CombatNumbers c, Vec3d eye)
+        /// <summary>
+        /// The Cloud Duel's heat by angle, sharper than Aspect: the whole rear cone, out to HotConeDeg off the tail (the 4:30
+        /// to 7:30 positions behind), sees the full exhaust heat, so the rear quarters are as hot as dead astern; from there it
+        /// falls away fast to ColdShare at ColdFromDeg off the tail (45° off the nose) and ahead. Abeam (3 or 9 o'clock) about
+        /// half shows. So where you sit matters: from the rear quarters you can shoot a cool plane, and nose-on it barely shows.
+        /// </summary>
+        public const double HotConeDeg = 45, ColdFromDeg = 135, ColdShare = 0.15;
+
+        /// <param name="fwd">The aircraft's nose (unit).</param><param name="toEye">From the aircraft toward the seeker (unit).</param>
+        public static double DuelAspect(Vec3d fwd, Vec3d toEye)
+        {
+            double offTail = Math.Acos(Math.Max(-1, Math.Min(1, -Vec3d.Dot(fwd, toEye)))) * 180 / Math.PI;
+            if (offTail <= HotConeDeg) return 1;
+            if (offTail >= ColdFromDeg) return ColdShare;
+            double c = Math.Cos((offTail - HotConeDeg) / (ColdFromDeg - HotConeDeg) * Math.PI / 2);
+            return ColdShare + (1 - ColdShare) * c * c;
+        }
+
+        /// <summary>An aircraft's heat as seen from eye (by DuelAspect when duel is set, else Aspect).</summary>
+        public static double Of(FlightModel m, CombatNumbers c, Vec3d eye, bool duel = false)
         {
             Vec3d r = eye - m.state.pos;
             double len = r.Length;
-            double asp = len < 1 ? 1 : Aspect(m.Forward, r * (1 / len));
+            double asp = len < 1 ? 1 : duel ? DuelAspect(m.Forward, r * (1 / len)) : Aspect(m.Forward, r * (1 / len));
             return Engine(c, m.throttle, m.wepOn, m.RocketBurning) * asp;
         }
 
@@ -501,6 +612,54 @@ namespace Ooda.Turn.Core
 
         /// <summary>The seeker's lock range on something this hot (Missile.MaxRangeFt for a heat of 1).</summary>
         public static double LockRangeFt(double heat) => Ooda.Turn.Core.Missile.MaxRangeFt * Math.Max(0.6, Math.Min(1.5, Math.Sqrt(Math.Max(0, heat))));
+
+        /// <summary>
+        /// Live flares (popped by hand during the playout, the Cloud Duel): one popped while the missile is this many seconds
+        /// or less from arriving gets the full lure; popped earlier its chance falls away to nothing at LiveFlareZeroSec, as
+        /// the seeker watches the flare fall behind. Each one gets LiveFlareShare of the usual lure, so mashing helps but
+        /// drains the bucket, and a cool, turning target does far better than a hot one tail-on (ColourLure: a plane that
+        /// glows redder than the flare holds the seeker hard).
+        /// </summary>
+        public const double LiveFlareFullSec = 1.0, LiveFlareZeroSec = 3.0, LiveFlareShare = 0.5;
+
+        /// <summary>The chance one live flare pulls a seeker off a target that looks this hot to it, at this range and closing speed (ft/s).</summary>
+        public static double LiveFlareChance(double targetHeat, double rangeFt, double closingFps)
+        {
+            if (closingFps <= 1) return 0;   // not closing: it isn't coming, and the flare means nothing to it
+            double toGo = rangeFt / closingFps;
+            double near = toGo <= LiveFlareFullSec ? 1 : toGo >= LiveFlareZeroSec ? 0 : (LiveFlareZeroSec - toGo) / (LiveFlareZeroSec - LiveFlareFullSec);
+            return LiveFlareShare * near * ColourLure(targetHeat);
+        }
+
+        /// <summary>
+        /// The Cloud Duel's colour heat scale. A flare reads as ColourFlareHeat (orange on the IR view). A plane that looks
+        /// hotter than that to the seeker shows red, and blazing red past ColourBlazing times it; cooler, it fades through
+        /// yellow and green to blue. A piston fighter tail-on at full throttle (heat 1, 1.2 with WEP) reads red, blazing red with WEP; throttled
+        /// back (0.5) or seen from the side it reads green to blue. Fitted so a hot plane needs about twice the flares of a
+        /// cool one (DuelCheck prints the odds).
+        /// </summary>
+        public const double ColourFlareHeat = 0.85, ColourBlazing = 1.4;
+
+        /// <summary>
+        /// The chance a flare pulls a seeker off a target that looks this hot, on the colour scale (Cloud Duel). Steeper than
+        /// Lure: the flare competes with the plane on heat squared, so a plane glowing redder than the flare holds the seeker
+        /// hard, and one cooler than the flare loses it easily. 0.38 at full throttle tail-on, 0.30 with WEP, 0.67 at idle (a P-51).
+        /// </summary>
+        public static double ColourLure(double targetHeat)
+        {
+            double f = ColourFlareHeat * ColourFlareHeat, h = Math.Max(0, targetHeat);
+            return LureMax * f / (f + h * h);
+        }
+
+        /// <summary>A flare's heat at an age on the colour scale (orange when fresh, cooling as it burns down).</summary>
+        public static double ColourFlare(double age) => Flare(age) * (ColourFlareHeat / FlareHeat);
+
+        /// <summary>Words for where a heat sits on the colour scale: what the IR view shows it as.</summary>
+        public static string ColourName(double heat)
+        {
+            double x = heat / ColourFlareHeat;
+            return x >= ColourBlazing ? "BLAZING RED" : x >= 1.08 ? "RED" : x >= 0.92 ? "ORANGE" : x >= 0.72 ? "YELLOW" : x >= 0.45 ? "GREEN" : "BLUE";
+        }
 
         /// <summary>The chance a fresh flare pulls a seeker off a target that looks this hot to it.</summary>
         public static double Lure(double targetHeat) => LureMax * FlareHeat / (FlareHeat + Math.Max(0, targetHeat));
@@ -556,6 +715,23 @@ namespace Ooda.Turn.Core
         public bool blink;
         /// <summary>Came out of a portal in the step that ends here (the jump from the frame before is not flown).</summary>
         public bool warped;
+        /// <summary>
+        /// The heat-seeker's lock (Cloud Duel; see Seeker.Watch): what it sees in its cone (irStatus; None and the rest are
+        /// meaningless), the enemy nearest the nose there (irSeen), the one it is locking or locked on (irLockTarget, -1
+        /// none) and how long it has held it (irLockSec), the range to irSeen and how far away the seeker could take it
+        /// (ft), and the lock light.
+        /// </summary>
+        /// <summary>
+        /// The radar (Cloud Duel and jets): switched on, whom it tracks (-1 no one; meaningless with radarOn false), whether
+        /// that is a lock, and how long the tracked one has beamed it (the Doppler notch, s).
+        /// </summary>
+        public bool radarOn, radarLocked;
+        public int radarTrack;
+        public double radarBeam;
+        public Seeker.Status irStatus;
+        public int irSeen, irLockTarget;
+        public double irLockSec, irRangeFt, irReachFt;
+        public Seeker.Light irLight;
         /// <summary>The nose along vel when it isn't recorded.</summary>
         public Vec3d Nose => nose.Length > 0.5 ? nose : vel.Normalized;    // the heat blade glowing; stealthy (unseen by the other side)
     }
@@ -582,6 +758,7 @@ namespace Ooda.Turn.Core
         public bool hit;
         public bool missile;      // a missile's smoke trail rather than a tracer
         public bool radar;        // that missile is radar guided
+        public bool arm;          // that missile is a HARM, homing on a radar (radar is set too)
         public bool chaff;        // a chaff cloud (kept in TurnResult.chaff)
         public bool mine;         // a balloon mine's drift (kept in TurnResult.mines); hit: it went off
         public bool well;         // a gravity well's drift (kept in TurnResult.wells)

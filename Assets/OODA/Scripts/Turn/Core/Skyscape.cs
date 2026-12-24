@@ -121,19 +121,31 @@ namespace Ooda.Turn.Core
         public const float HideDensity = 0.5f;
         /// <summary>The step along a line of sight, metres (smaller than the smallest puff's thick middle).</summary>
         const float SightStepM = 60f;
+        /// <summary>
+        /// How much thick cloud a line of sight must pass through, metres in all, before it hides what is at the other
+        /// end. One thick sample used to be enough, so a line that clipped the edge of a puff, or a plane just brushing
+        /// one, was hidden though it looked to be in the open.
+        /// </summary>
+        public const float HideDepthM = 150f;
 
-        /// <summary>Cloud between two points (metres, Unity's frame), thick enough to hide one from the other, either end
-        /// included: an eye can't see through it (a radar can).</summary>
+        /// <summary>Cloud between two points (metres, Unity's frame), thick enough to hide one from the other (HideDepthM of
+        /// it along the line, either end included): an eye can't see through it (a radar can).</summary>
         public bool Hides(float ax, float ay, float az, float bx, float by, float bz)
         {
             float dx = bx - ax, dy = by - ay, dz = bz - az;
             float len = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (len < 1f) return Density(ax, ay, az) > HideDensity;
             int n = Math.Max(1, (int)Math.Ceiling(len / SightStepM));
+            // the thick cloud along the line adds up, a step for each thick sample; a line shorter than the depth asked
+            // for (two planes close together in the same cloud) is hidden when it is thick all the way
+            float step = len / n, thick = 0f, need = Math.Min(HideDepthM, len);
             for (int k = 0; k <= n; k++)
             {
                 float t = (float)k / n, y = ay + dy * t;
                 if (y > 8000f || y < DeckBaseM - 100f) continue;   // (over the cirrus and under the deck: no cloud)
-                if (Density(ax + dx * t, y, az + dz * t) > HideDensity) return true;
+                if (Density(ax + dx * t, y, az + dz * t) <= HideDensity) continue;
+                thick += step;
+                if (thick >= need) return true;
             }
             return false;
         }

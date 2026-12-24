@@ -20,6 +20,19 @@ namespace Ooda.Turn.Core
         public int health;    // -15..0:   systems & airframe damage penalty
         public int sensor;    //  -5..+5:  radar lock edge or jammer disruption
 
+        /// <summary>
+        /// The five things the score is made of, always all five in the same order (Angles, Energy, G-Strain, Damage,
+        /// Sensor), each with its value now and the most it can help or hurt: for the board to show what helps and what hurts.
+        /// </summary>
+        public OodaFactor[] Factors() => new[]
+        {
+            new OodaFactor { name = "Angles", value = angles, min = -20, max = 20 },
+            new OodaFactor { name = "Energy", value = energy, min = -15, max = 15 },
+            new OodaFactor { name = "G-Strain", value = gStrain, min = -15, max = 0 },
+            new OodaFactor { name = "Damage", value = health, min = -15, max = 0 },
+            new OodaFactor { name = "Sensor", value = sensor, min = -5, max = 5 },
+        };
+
         /// <summary>Short plain-English summary of why this aircraft has its current OODA score.</summary>
         public string Breakdown()
         {
@@ -31,6 +44,15 @@ namespace Ooda.Turn.Core
             if (sensor != 0) parts.Add($"{(sensor > 0 ? "+" : "")}{sensor} Sensor");
             return parts.Count == 0 ? "Even" : string.Join("  ", parts);
         }
+    }
+
+    /// <summary>One part of an OODA score: its name, its value now (added to the base of 50) and the range it can take.</summary>
+    public struct OodaFactor
+    {
+        public string name;
+        public int value, min, max;
+        public bool Helps => value > 0;
+        public bool Hurts => value < 0;
     }
 
     /// <summary>One planning wave: aircraft planning together (same OODA score, or consecutive same-side scores with no enemy in between).</summary>

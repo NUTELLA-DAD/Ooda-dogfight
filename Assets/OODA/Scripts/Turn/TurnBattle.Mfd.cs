@@ -13,7 +13,8 @@ namespace Ooda.Turn
     /// left) and a green phosphor screen. On the screen: the gun funnel as seen from your seat at the burst bar's moment
     /// (your rounds in the air as two lines a wingspan apart, a rung each 1,000 ft, the gun cross and the horizon, and
     /// the target's wings in red where it is then), and under it the trigger bar: drag on it to set the burst, the red band
-    /// where rounds fired would connect, a tick per predicted hit.
+    /// where rounds fired would connect, a tick per predicted hit. With the timeline open (T, or TIME along the bottom)
+    /// the glass above the trigger bar is the timeline instead (TurnBattle.MfdTime.cs).
     /// </summary>
     public partial class TurnBattle
     {
@@ -36,16 +37,21 @@ namespace Ooda.Turn
                 mfdSmall = new GUIStyle(mfdText) { fontSize = 10, fontStyle = FontStyle.Normal };
             }
             guiRects.Add(r);
-            // the bezel and its screws
-            Fill(r, MfdBezelEdge);
-            Fill(new Rect(r.x + 2, r.y + 2, r.width - 4, r.height - 4), MfdBezel);
-            foreach (var (sx, sy) in new[] { (r.x + 7, r.y + 7), (r.xMax - 11, r.y + 7), (r.x + 7, r.yMax - 11), (r.xMax - 11, r.yMax - 11) })
-            { Fill(new Rect(sx, sy, 4, 4), MfdOsbDark); Fill(new Rect(sx + 1, sy + 1, 2, 2), MfdBezelEdge); }
-            // the bezel round the glass, where the push buttons sit: thinner on a smaller MFD, so the glass keeps its room
             float rim = Mathf.Clamp(r.height * 0.09f, 20f, 30f);
             Rect glass = new Rect(r.x + rim, r.y + rim, r.width - 2 * rim, r.height - 2 * rim);
-            Fill(new Rect(glass.x - 2, glass.y - 2, glass.width + 4, glass.height + 4), MfdOsbDark);
-            Fill(glass, MfdGlass);
+            bool thin = HudControlsOn;
+            if (thin) MfdThinGlass(r);   // the lean display: dark glass in a thin green line, no brass (below)
+            else
+            {
+                // the bezel and its screws
+                Fill(r, MfdBezelEdge);
+                Fill(new Rect(r.x + 2, r.y + 2, r.width - 4, r.height - 4), MfdBezel);
+                foreach (var (sx, sy) in new[] { (r.x + 7, r.y + 7), (r.xMax - 11, r.y + 7), (r.x + 7, r.yMax - 11), (r.xMax - 11, r.yMax - 11) })
+                { Fill(new Rect(sx, sy, 4, 4), MfdOsbDark); Fill(new Rect(sx + 1, sy + 1, 2, 2), MfdBezelEdge); }
+                // the bezel round the glass, where the push buttons sit: thinner on a smaller MFD, so the glass keeps its room
+                Fill(new Rect(glass.x - 2, glass.y - 2, glass.width + 4, glass.height + 4), MfdOsbDark);
+                Fill(glass, MfdGlass);
+            }
 
             // the push buttons: four along the bottom, three down the left; the label for each is on the glass beside it
             int left = battle.missiles[0];
@@ -59,9 +65,13 @@ namespace Ooda.Turn
             }
             bool Button(Rect b, bool enabled)
             {
-                Fill(b, MfdOsbDark);
-                Fill(new Rect(b.x + 1, b.y + 1, b.width - 2, b.height - 2), enabled ? MfdOsb : new Color(MfdOsb.r * 0.6f, MfdOsb.g * 0.6f, MfdOsb.b * 0.6f, 1f));
-                Fill(new Rect(b.x + 1, b.yMax - 4, b.width - 2, 3), new Color(0, 0, 0, 0.35f));
+                if (thin) HudBox(b, enabled ? MfdGreen : new Color(MfdGreen.r, MfdGreen.g, MfdGreen.b, 0.35f));   // a small green key
+                else
+                {
+                    Fill(b, MfdOsbDark);
+                    Fill(new Rect(b.x + 1, b.y + 1, b.width - 2, b.height - 2), enabled ? MfdOsb : new Color(MfdOsb.r * 0.6f, MfdOsb.g * 0.6f, MfdOsb.b * 0.6f, 1f));
+                    Fill(new Rect(b.x + 1, b.yMax - 4, b.width - 2, 3), new Color(0, 0, 0, 0.35f));
+                }
                 if (controlsLocked) return false;
                 bool was = GUI.enabled; GUI.enabled = was && enabled;
                 bool hit = GUI.Button(b, GUIContent.none, GUIStyle.none);
@@ -85,6 +95,41 @@ namespace Ooda.Turn
             }
 
             Action clicked = null;
+            bool lean = HudControlsOn;
+            int sysWorst = lean ? MfdSystemsWatch() : 0;   // (before the page is chosen: new damage opens the systems page)
+            bool timePage = MfdTimePage;
+            // The lean screen's glass is the timeline, and its head-up display has the buttons for firing, arming and
+            // the weapons, so nothing here repeats them: only the views with no button elsewhere are left: the
+            // radar scope, the systems page (TurnBattle.MfdSystems.cs) and the infrared view.
+            if (lean)
+            {
+                mfdLeanFrame = Time.frameCount;
+                float lly = glass.yMax - 16;
+                if (HasRadar)
+                {
+                    bool scopeOn = mfdPagePicked && mfdRadar;
+                    var rb = Osb(0, true); if (Button(rb, true)) clicked = () => { mfdPagePicked = true; mfdRadar = !scopeOn || mfdSystems || mfdOptions; mfdSystems = mfdOptions = false; };
+                    Legend(new Rect(rb.center.x - 30, lly, 60, 14), "RADAR", scopeOn && !mfdSystems && !mfdOptions, TextAnchor.MiddleCenter, MfdGreen);
+                }
+                // SYS: green while all is whole; with damage and the page shut, it blinks in the damage's colour
+                var sb = Osb(1, true); if (Button(sb, true)) clicked = () => { mfdSystems = !mfdSystems; mfdOptions = false; };
+                Color sysCol = sysWorst == 2 ? MfdRed : sysWorst == 1 ? sysHurt : MfdGreen;
+                if (sysWorst > 0 && !mfdSystems && Mathf.Repeat(Time.unscaledTime, 1f) > 0.6f) sysCol = MfdDim;
+                Legend(new Rect(sb.center.x - 30, lly, 60, 14), "SYS", mfdSystems, TextAnchor.MiddleCenter, sysCol);
+                // OPT: the grid, the camera and the main menu (TurnBattle.MfdOptions.cs). It works while the turn plays too.
+                var ob = Osb(2, true);
+                bool lockWas = controlsLocked; controlsLocked = false;
+                if (Button(ob, true)) clicked = () => { mfdOptions = !mfdOptions; mfdSystems = false; };
+                controlsLocked = lockWas;
+                Legend(new Rect(ob.center.x - 30, lly, 60, 14), "OPT", mfdOptions, TextAnchor.MiddleCenter, MfdGreen);
+                if (battle.combat[0].missiles > 0 || battle.combat[0].radarMissiles > 0)
+                {
+                    var ib = Osb(3, true); if (Button(ib, true)) clicked = ToggleIr;
+                    Legend(new Rect(ib.center.x - 30, lly, 60, 14), "IR VIEW", irView, TextAnchor.MiddleCenter, MfdGreen);
+                }
+            }
+            else
+            {
             // bottom: FIRE at the hits, the missile's ARM (only when carrying missiles), the timeline, and IR view (only with missiles)
             int sparrows = battle.radarMissiles[0];
             bool hasMissiles = battle.combat[0].missiles > 0 || battle.combat[0].radarMissiles > 0;
@@ -102,32 +147,53 @@ namespace Ooda.Turn
             if (hasMissiles)
             {
                 if (rdr) Legend(new Rect(b1.center.x - 30, ly, 60, 14), sparrows > 0 ? $"RDR {sparrows}" : "RDR 0", plan.radarMissile, TextAnchor.MiddleCenter, plan.radarMissile ? MfdRed : MfdGreen);
-                else Legend(new Rect(b1.center.x - 30, ly, 60, 14), left > 0 ? $"ARM {left}" : "MSL 0", plan.missile, TextAnchor.MiddleCenter, plan.missile ? MfdRed : MfdGreen);
+                else Legend(new Rect(b1.center.x - 30, ly, 60, 14), left > 0 ? (cloudDuel && plan.missile ? $"AT {plan.missileAt:F0}S" : $"ARM {left}") : "MSL 0", plan.missile, TextAnchor.MiddleCenter, plan.missile ? MfdRed : MfdGreen);
             }
             Legend(new Rect(b2.center.x - 30, ly, 60, 14), "TIME", showMoves || plan.HasMarks, TextAnchor.MiddleCenter, MfdGreen);
             if (hasMissiles) Legend(new Rect(b3.center.x - 30, ly, 60, 14), "IR", irView, TextAnchor.MiddleCenter, MfdGreen);
-            // left: the funnel's mode (K), the lead ring (L), the next target (N)
-            var l0 = Osb(0, false); if (Button(l0, true)) clicked = NextSightMode;
-            var l1 = Osb(1, false); if (Button(l1, true)) clicked = () => showLeadRing = !showLeadRing;
-            var l2 = Osb(2, false); if (Button(l2, true)) clicked = CycleTarget;
-            string fm = sightMode == SightMode.Off ? "FNL OFF" : sightMode == SightMode.Hover ? "FNL HOV" : "FNL ON";
-            Legend(new Rect(glass.x + 6, l0.center.y - 7, 70, 14), fm, sightMode != SightMode.Off, TextAnchor.MiddleLeft, MfdGreen);
-            Legend(new Rect(glass.x + 6, l1.center.y - 7, 70, 14), "RING", showLeadRing, TextAnchor.MiddleLeft, MfdGreen);
-            Legend(new Rect(glass.x + 6, l2.center.y - 7, 70, 14), "TGT", false, TextAnchor.MiddleLeft, MfdGreen);
+            // left: the funnel's mode (K), the lead ring (L), the next target (N). On the TIME page the glass beside them
+            // is the timeline's, so they are dark and their labels are not drawn (the keys still work).
+            var l0 = Osb(0, false); if (Button(l0, !timePage)) clicked = NextSightMode;
+            var l1 = Osb(1, false); if (Button(l1, !timePage)) clicked = () => showLeadRing = !showLeadRing;
+            var l2 = Osb(2, false); if (Button(l2, !timePage)) clicked = CycleTarget;
+            if (!timePage)
+            {
+                string fm = sightMode == SightMode.Off ? "FNL OFF" : sightMode == SightMode.Hover ? "FNL HOV" : "FNL ON";
+                Legend(new Rect(glass.x + 6, l0.center.y - 7, 70, 14), fm, sightMode != SightMode.Off, TextAnchor.MiddleLeft, MfdGreen);
+                Legend(new Rect(glass.x + 6, l1.center.y - 7, 70, 14), "RING", showLeadRing, TextAnchor.MiddleLeft, MfdGreen);
+                Legend(new Rect(glass.x + 6, l2.center.y - 7, 70, 14), "TGT", false, TextAnchor.MiddleLeft, MfdGreen);
+            }
             if (HasRadar)
             {
-                var l3 = Osb(3, false); if (Button(l3, true)) clicked = ToggleRadarPage;
-                Legend(new Rect(glass.x + 6, l3.center.y - 7, 70, 14), "RDR", rdr, TextAnchor.MiddleLeft, MfdGreen);
+                var l3 = Osb(3, false); if (Button(l3, !timePage)) clicked = ToggleRadarPage;
+                if (!timePage) Legend(new Rect(glass.x + 6, l3.center.y - 7, 70, 14), "RDR", rdr, TextAnchor.MiddleLeft, MfdGreen);
+            }
             }
 
             // the trigger bar along the bottom of the glass, over the button legends
             Rect bar = new Rect(glass.x + 58, glass.yMax - 46, glass.width - 66, 14);
-            TriggerBar(bar);
+            // On the lean display the radar, systems and options pages have the whole glass: the trigger bar belongs
+            // to the timeline (and to the funnel while the turn plays), so it is left off them.
+            bool wholeGlass = lean && !timePage && (mfdOptions || mfdSystems || rdr && battle.dopplerRadar);
+            Rect page = new Rect(glass.x + 8, glass.y + 2, glass.width - 16, glass.height - 24);
+            if (wholeGlass) burstRect = Rect.zero; else TriggerBar(bar);
+            // the TIME page: the timeline takes the glass above the trigger bar (the funnel itself is out in the world)
+            if (timePage) { MfdTimeline(glass, bar); clicked?.Invoke(); return; }
             // the funnel in all the room left above it, right of the left legends (its range line along its bottom)
             Rect scope = new Rect(glass.x + 58, glass.y + 16, glass.width - 64, bar.y - glass.y - 32);
-            if (rdr) { RadarHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14)); RadarScope(scope); }
+            if (lean && mfdOptions) MfdOptionsPage(page);
+            else if (lean && mfdSystems) MfdSystemsPage(page);
+            else if (lean && rdr && battle.dopplerRadar) MfdRadarPpi(page);   // (TurnBattle.MfdRadarPpi.cs)
+            else if (rdr) { RadarHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14)); RadarScope(scope); }
             else { MfdHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14), left); MfdFunnel(scope); }
             clicked?.Invoke();
+        }
+
+        /// <summary>A screen of the lean display: dark glass you can just see the sky through, in a thin green line with a glow.</summary>
+        static void MfdThinGlass(Rect r)
+        {
+            Fill(r, new Color(0.01f, 0.04f, 0.02f, 0.72f));
+            HudBox(r, HudDim);
         }
 
         /// <summary>The line across the top of the glass: GUN, the hits on the bright ghost, the missile's state.</summary>
@@ -137,6 +203,7 @@ namespace Ooda.Turn
             if (preview != null) foreach (var h in preview.hits) { if (h.shooter == 0) predicted++; if (h.target == 0) theirs++; }
             var st = Derive(mfdText, "gun");
             st.normal.textColor = MfdGreen;
+            st.alignment = TextAnchor.MiddleLeft;   // (a kept style: it comes back as the last frame left it, right-aligned)
             GUI.Label(r, "GUN", st);
             string sure = confidencePct >= 0 ? $" {confidencePct}%" : confidenceHits >= 0 ? $" {confidenceHits}/{confidenceOf}" : "";
             st.alignment = TextAnchor.MiddleCenter;
@@ -144,6 +211,7 @@ namespace Ooda.Turn
             GUI.Label(r, predicted > 0 ? $"HITS {predicted}{sure}" : "NO HITS", st);
             string msl;
             if (missilesLeft <= 0) msl = "";
+            else if (cloudDuel) msl = plan.missile ? $"MSL AT {plan.missileAt:F0}S" : "MSL SAFE";   // by hand: no lock shown, no outcome previewed
             else if (plan.missile)
             {
                 var mt = preview?.traces.FirstOrDefault(tr => tr.missile && tr.owner == 0);

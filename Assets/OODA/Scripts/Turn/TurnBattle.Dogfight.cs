@@ -80,7 +80,7 @@ namespace Ooda.Turn
         Battle DogfightBattle()
         {
             var s = dogSetup.Copy();
-            if (!s.arcade)
+            if (!s.arcade && !cloudDuel)   // (the Cloud Duel keeps its missiles and flares: see TurnBattle.CloudDuel)
             {
                 // Rockets, missiles and flares live strictly in Arcade mode; Tactical Dogfight is pure guns & energy.
                 s.straightMissiles = false;
@@ -107,6 +107,7 @@ namespace Ooda.Turn
             // a low start at long range can put a flight under a ridge: it comes in over it instead (Scenarios.LiftClear)
             double lift = Scenarios.LiftClear(b, WorldGroundFt);
             if (lift > 0) Debug.Log($"OODA: the dogfight over {Arenas.Get(s.arena).name} starts with a flight up to {lift:F0} ft higher than set, to clear the ground.");
+            CloudDuelArm(b);
             return b;
         }
 
@@ -390,7 +391,7 @@ namespace Ooda.Turn
             {
                 var gs = Kept(label, "TurnBattle.Dogfight:354", gs_ => { gs_.alignment = TextAnchor.MiddleCenter; gs_.wordWrap = false; gs_.fontSize = 14; });
                 float gw = Mathf.Min(sw - 40f, gs.CalcSize(new GUIContent(ghostReport)).x + 28f);
-                float gy = ctl.stickTop - (showMoves || plan.HasMarks ? 214 : 0) - 28f;
+                float gy = ctl.stickTop - MovesPanelLift - 28f;
                 Fill(new Rect((sw - gw) / 2f, gy, gw, 24f), new Color(0.06f, 0.08f, 0.05f, 0.78f));
                 Shadow(new Rect((sw - gw) / 2f, gy + 1f, gw, 22f), ghostReport, gs);
             }
