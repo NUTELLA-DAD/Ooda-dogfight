@@ -59,6 +59,14 @@ namespace Ooda.Turn
         public Vector3 cinePos, cineLook;
         public float cineFov = 50f;
 
+        /// <summary>
+        /// Set by the battle for the Cloud Duel's range view (TurnBattle.RangeView): the camera hangs overheadHeight m straight
+        /// above overheadCentre looking down, with overheadUp (a level direction) toward the top of the screen.
+        /// </summary>
+        public bool overheadPose;
+        public Vector3 overheadCentre, overheadUp = Vector3.forward;
+        public float overheadHeight = 5000f, overheadFov = 60f;
+
         Camera cam;
         Vector3 centre;
         bool placed;
@@ -202,6 +210,16 @@ namespace Ooda.Turn
 
         void Place()
         {
+            if (overheadPose)
+            {
+                Cam.nearClipPlane = 1f;
+                Cam.fieldOfView = overheadFov;
+                Vector3 up = overheadUp; up.y = 0;
+                if (up.sqrMagnitude < 1e-4f) up = Vector3.forward;
+                transform.SetPositionAndRotation(overheadCentre + Vector3.up * overheadHeight, Quaternion.LookRotation(Vector3.down, up.normalized));
+                placed = false;
+                return;
+            }
             if (sightPose)
             {
                 Cam.nearClipPlane = 0.3f;

@@ -730,8 +730,8 @@ namespace Ooda.Turn
             NetBotUpdate();
             PortalsBegin();
             lines.Begin();
-            if (phase == Phase.Playing) { using (mkPlayback.Auto()) Playback(); DrawRadarSweeps(); }
-            else if (phase == Phase.Planning || phase == Phase.Thinking) { using (mkPlanning.Auto()) { DrawPlanning(); ChessboardLines(); DrawDuelSeeker(); DrawRadarSweeps(); } }
+            if (phase == Phase.Playing) { using (mkPlayback.Auto()) Playback(); DrawRadarSweeps(); DrawRangeView(); }
+            else if (phase == Phase.Planning || phase == Phase.Thinking) { using (mkPlanning.Auto()) { DrawPlanning(); ChessboardLines(); DrawDuelSeeker(); DrawRadarSweeps(); DrawRangeView(); } }
             else { DrawLastPaths(last != null ? last.FrameCount - 1 : 0); RevealAll(); }
             lines.End();
             ChessboardMesh(phase == Phase.Planning || phase == Phase.Thinking);
@@ -2011,6 +2011,7 @@ namespace Ooda.Turn
             float speed = playbackSpeed * PlaySpeedFactor();
             prevPlayT = playT;
             playT = Mathf.Min(playT + Time.deltaTime * speed, turnSec);
+            RangeViewUpdate();   // F4: the Cloud Duel's overhead range view (TurnBattle.RangeView)
             IrLockSound();       // the seeker's growl and lock tone while the turn plays (TurnBattle.IrLock)
             LiveFlaresInput();   // Space pops a flare now: the turn is flown again from its start with it (TurnBattle.LiveFlares)
             int n = last.FrameCount - 1;
@@ -2167,6 +2168,7 @@ namespace Ooda.Turn
             IrLockGui(sw, sh);
             NotchMeterGui(sw, sh);
             RadarTargetsGui(sw, sh);
+            RangeViewGui(sw, sh);
             if (menuOpen) MenuGUI(sw, sh);
         }
 
