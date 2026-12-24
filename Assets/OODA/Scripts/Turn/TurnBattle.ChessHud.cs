@@ -475,6 +475,14 @@ namespace Ooda.Turn
                 if (GUI.Button(flyRect, flyText, chessFlyBtn)) Commit();
                 GUI.enabled = was;
 
+                // Max pull, over FLY TURN: the hardest turn without overpulling, in one press
+                if (canCommit && !IsManualBomber(0))
+                {
+                    Rect pullRect = new Rect(flyX, flyY - 40f, flyW, 34f);
+                    guiRects.Add(pullRect);
+                    if (GUI.Button(pullRect, "MAX PULL (Q)", chessPillBtn)) MaxPull();
+                }
+
                 // Contextual trigger pill beside FLY TURN: manual bombers fire strictly along their aimed turret line
                 if (canCommit && IsManualBomber(0))
                 {

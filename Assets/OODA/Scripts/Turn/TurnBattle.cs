@@ -1161,6 +1161,7 @@ namespace Ooda.Turn
                 if (st.magnitude > 1f) st = st.normalized;
                 SetAim(AimFromStick(st));
             }
+            if (Pressed(Key.Q) && !showMoves) MaxPull();   // (with the timeline open Q and E are its bank)
             if (Pressed(Key.X) || (pad != null && pad.leftShoulder.wasPressedThisFrame)) { if (plan.HasMarks) ClearMarks(); else { SetAim(env.fwd); if (plan.rudder != 0) { plan.rudder = 0; dirty = true; } } }
 
             // Throttle and WEP
@@ -1244,6 +1245,24 @@ namespace Ooda.Turn
         }
 
         /// <summary>The arrow may go past the ring into the overpull band: past the stall line, toward a spin.</summary>
+        /// <summary>
+        /// Max pull (Q, or the button over FLY TURN): the hardest turn the wing will give without overpulling, in the
+        /// direction the stick already leans, or straight back when it is centred. It puts the stick on its white ring in
+        /// one press, where dragging it there takes a careful hand. On the timeline it sets the pull at the slider's
+        /// moment to all the G the wing has at your speed.
+        /// </summary>
+        void MaxPull()
+        {
+            if (phase != Phase.Planning || !CanPlanCurrentWave || battle == null || battle.Out(0) || IsManualBomber(0)) return;
+            if (plan.HasMarks) { SetG(battle.planes[0].numbers.AvailableG(battle.planes[0].Kias)); return; }
+            env.Polar(plan.aim, out double phi, out double theta);
+            if (theta < MaxPullDeadRad) phi = 0;   // centred: straight back
+            SetAim(env.Direction(phi, env.MaxAngle(phi)));
+        }
+
+        /// <summary>A stick nearer the centre than this (radians off the nose) counts as centred for Max pull, which then pulls straight back.</summary>
+        const double MaxPullDeadRad = 0.01;
+
         void SetAim(Vec3d d)
         {
             plan.aim = env.Clamp(d, true);
@@ -2340,7 +2359,7 @@ namespace Ooda.Turn
         /// <summary>Every key and the gamepad's buttons, for the menu's Controls page.</summary>
         string FullControlsText() =>
             "FLYING\n" +
-            "Drag the stick, or WASD / the arrow keys (S pulls up, like the stick). X: straight ahead.\n" +
+            "Drag the stick, or WASD / the arrow keys (S pulls up, like the stick). X: straight ahead. Q: max pull, the hardest turn the way the stick leans.\n" +
             "The bar or pedals under the stick are the rudder, also Z / C (slow and nose-high it swings the nose: hammerhead).\n" +
             "Drag the throttle lever, or Shift / Ctrl. Space: full throttle (a jet: the burner).\n" +
             "Enter: fly the turn.  T: the timeline, to change bank, pull and throttle partway through the turn.\n" +

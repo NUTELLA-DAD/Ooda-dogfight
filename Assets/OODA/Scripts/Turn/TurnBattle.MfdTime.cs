@@ -9,7 +9,7 @@ namespace Ooda.Turn
     /// over the middle of the view, across the very sky you plan in. On the glass, in place of the little funnel (the gun
     /// funnel is drawn in the world, in the big view, all the while): a slider through the turn with a tick for each
     /// point, set right over the trigger bar so the two clocks line up; then the bank, pull, rudder and throttle in
-    /// force at the slider's moment, each with a slider of its own; then Level, Delete and Clear. Changing a setting sets
+    /// force at the slider's moment, each with a slider of its own; then Level, Max pull, Delete and Clear. Changing a setting sets
     /// it from that moment on (a point is made there); the x at the end of a row the point sets lets that setting carry
     /// on from before instead. A bomber flown by hand has its own MFD, so it keeps the old panel (MovesPanel).
     /// </summary>
@@ -107,12 +107,14 @@ namespace Ooda.Turn
                 EditPoint(k => { k.wep = wep; return k; });
             }
 
-            // row 6 (when the glass has the room): level at 1 G from here, take this point away, take them all away
+            // row 6 (when the glass has the room): level at 1 G from here, all the G the wing has from here, take this
+            // point away, take them all away
             if (rows < TimeRows) return;
-            float by = top + 5 * step + 1, bw = (glass.width - 12 - 8) / 3;
-            if (GlassButton(new Rect(x0, by, bw, step - 3), "LEVEL 1 G", true)) EditPoint(k => { k.bankDeg = 0; k.g = 1; return k; });
-            if (GlassButton(new Rect(x0 + bw + 4, by, bw, step - 3), "DELETE", at >= 0)) DeleteMarkAtSlider();
-            if (GlassButton(new Rect(x0 + 2 * (bw + 4), by, bw, step - 3), "CLEAR (X)", marks)) ClearMarks();
+            float by = top + 5 * step + 1, bw = (glass.width - 12 - 12) / 4;
+            if (GlassButton(new Rect(x0, by, bw, step - 3), "LEVEL", true)) EditPoint(k => { k.bankDeg = 0; k.g = 1; return k; });
+            if (GlassButton(new Rect(x0 + bw + 4, by, bw, step - 3), "MAX PULL", true)) SetG(avail);
+            if (GlassButton(new Rect(x0 + 2 * (bw + 4), by, bw, step - 3), "DELETE", at >= 0)) DeleteMarkAtSlider();
+            if (GlassButton(new Rect(x0 + 3 * (bw + 4), by, bw, step - 3), "CLEAR", marks)) ClearMarks();
         }
 
         /// <summary>A button drawn on the MFD's glass: its words in a thin green box, dim when it can't be pressed. True when pressed.</summary>
