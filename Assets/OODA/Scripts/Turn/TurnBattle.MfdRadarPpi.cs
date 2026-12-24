@@ -7,8 +7,9 @@ namespace Ooda.Turn
 {
     /// <summary>
     /// The gun screen's radar page on the Cloud Duel's lean display: a classic round scope seen from above. You are at
-    /// the centre with your nose up the glass; a line sweeps round, and each enemy your radar has is a blip that is
-    /// brightest as the sweep passes it and fades until it comes round again, with a short tick for where it is heading
+    /// the centre with your nose up the glass; the radar's cone (60 degrees either side of the nose) is marked, a line
+    /// sweeps across it and back, and each enemy your radar has is a blip that is brightest under the sweep and fades
+    /// as it moves away (one flying square across the beam drops off the scope, as it drops off the radar), with a short tick for where it is heading
     /// and a box round the one tracked (red once locked). Missiles in the air are small dots (yours white, theirs red).
     /// The rings are your weapons' reaches (guns, heat-seeker, radar missile), those that fit on the scope, so a blip
     /// inside a ring is in that weapon's range. The scope's own range steps out to keep the nearest enemy on it.
@@ -16,7 +17,7 @@ namespace Ooda.Turn
     /// </summary>
     public partial class TurnBattle
     {
-        /// <summary>One turn of the sweep, in real seconds, and how dim a blip gets just before the sweep comes round again.</summary>
+        /// <summary>The sweep's time across the cone and back, in real seconds, and how dim a blip gets when the sweep is a whole cone away.</summary>
         const float PpiSweepSec = 3f, PpiBlipFloor = 0.3f;
         /// <summary>The ranges the scope can show to its edge, ft: it uses the smallest that holds the nearest enemy with room to spare.</summary>
         static readonly double[] PpiRangesFt = { 6000, 15000, 36000, 60000 };
@@ -35,22 +36,30 @@ namespace Ooda.Turn
         /// <summary>The scope, in v.</summary>
         void MfdRadarPpi(Rect v)
         {
-            var me = battle.planes[0];
+            // while the turn plays, everything is read from the turn's frames at this moment (as the boxes in the world are)
+            bool playing = phase == Phase.Playing && last != null && last.frames.Length > 0 && last.frames[0] != null && last.frames[0].Length > 0;
+            int now = playing ? Mathf.Clamp(Mathf.RoundToInt(playT / (float)last.dt), 0, last.frames[0].Length - 1) : 0;
+            AircraftFrame At(int q) => playing && q < last.frames.Length && last.frames[q] != null ? last.frames[q][Mathf.Min(now, last.frames[q].Length - 1)] : default;
+            Vec3d at0 = playing ? At(0).pos : battle.planes[0].state.pos;
+            Vec3d nose = playing ? At(0).Nose : battle.planes[0].Forward;
+            int track = playing ? At(0).radarTrack : battle.radarTrack[0];
+            bool lockedNow = playing ? At(0).radarLocked : battle.Locked(0);
+            Vec3d PosOf(int q) => playing ? At(q).pos : battle.planes[q].state.pos;
+            Vec3d VelOf(int q) => playing ? At(q).vel : battle.planes[q].state.vel;
             bool on = RadarOnNow(0);
             var st = Derive(mfdText, "ppi.head");
             st.wordWrap = false; st.alignment = TextAnchor.MiddleLeft;
             st.normal.textColor = on ? MfdGreen : MfdDim;
-            GUI.Label(new Rect(v.x, v.y, v.width, 14), on ? (battle.Locked(0) ? "RADAR  LOCK" : battle.radarTrack[0] >= 0 ? "RADAR  TRACKING" : "RADAR  SEARCH") : "RADAR OFF", st);
+            GUI.Label(new Rect(v.x, v.y, v.width, 14), on ? (lockedNow ? "RADAR  LOCK" : track >= 0 ? "RADAR  TRACKING" : "RADAR  SEARCH") : "RADAR OFF", st);
 
             // your heading on the level: up the glass. (Straight up or down, keep north up.)
-            double fx = me.Forward.x, fy = me.Forward.y, fl = Math.Sqrt(fx * fx + fy * fy);
+            double fx = nose.x, fy = nose.y, fl = Math.Sqrt(fx * fx + fy * fy);
             if (fl < 1e-6) { fx = 0; fy = 1; } else { fx /= fl; fy /= fl; }
-            Vec3d at0 = me.state.pos;
 
             // the scope's range: the smallest that holds the nearest enemy with a fifth to spare
             double nearest = double.PositiveInfinity;
             for (int j = 0; j < battle.Count; j++)
-                if (battle.side[j] != battle.side[0] && !battle.Out(j)) nearest = Math.Min(nearest, (battle.planes[j].state.pos - at0).Length);
+                if (battle.side[j] != battle.side[0] && !battle.Out(j)) nearest = Math.Min(nearest, (PosOf(j) - at0).Length);
             double reach = PpiRangesFt[PpiRangesFt.Length - 1];
             foreach (double r in PpiRangesFt) if (nearest * 1.2 <= r) { reach = r; break; }
 
@@ -93,25 +102,32 @@ namespace Ooda.Turn
                 GUI.Label(new Rect(plot.x, plot.yMax - 13, plot.width, 12), "RUNS ONLY WITH THE RADAR MISSILES LIVE", dim);
                 return;
             }
-            // the sweep: a line turning clockwise from the nose, with a short fading tail behind it
-            float sweep = Mathf.Repeat(Time.unscaledTime / PpiSweepSec, 1f) * 360f;
+            // the radar's cone: it looks this far either side of the nose and no farther round, so its edges are drawn
+            float cone = (float)Radar.ConeDeg;
+            foreach (float edge in new[] { -cone, cone })
+                MfdLine(c, c + new Vector2(Mathf.Sin(edge * Mathf.Deg2Rad), -Mathf.Cos(edge * Mathf.Deg2Rad)) * rad, 1, faint, plot);
+            // the sweep: a line swinging from one edge of the cone to the other and back, with a short fading tail
+            float swing = Mathf.PingPong(Time.unscaledTime / PpiSweepSec * 2f, 1f), sweep = Mathf.Lerp(-cone, cone, swing);
+            bool rightward = Mathf.Repeat(Time.unscaledTime / PpiSweepSec * 2f, 2f) < 1f;
             for (int k = 0; k < 5; k++)
             {
-                float a = (sweep - k * 3f) * Mathf.Deg2Rad;
+                float a = Mathf.Clamp(sweep - (rightward ? 1 : -1) * k * 3f, -cone, cone) * Mathf.Deg2Rad;
                 MfdLine(c, c + new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * rad, 1, new Color(MfdGreen.r, MfdGreen.g, MfdGreen.b, 0.8f - k * 0.17f), plot);
             }
-            // the enemies it has: each as bright as how lately the sweep passed it
+            // the enemies the radar has (the same test as the boxes in the world: in the cone and in range, and not
+            // flying square across the beam unless already tracked), each as bright as the sweep is near it
             for (int j = 0; j < battle.Count; j++)
             {
                 if (battle.side[j] == battle.side[0] || battle.Out(j)) continue;
-                if (!Place(battle.planes[j].state.pos, out var p, out float brg)) continue;
-                float since = Mathf.Repeat(sweep - brg, 360f) / 360f;   // 0 just swept, 1 about to be swept again
-                bool tracked = battle.radarTrack[0] == j, locked = tracked && battle.Locked(0);
+                Vec3d tPos = PosOf(j), tVel = VelOf(j);
+                bool tracked = track == j, locked = tracked && lockedNow;
+                if (!tracked && !Radar.DopplerSees(at0, nose, battle.combat[0].radarRangeFt, tPos, tVel)) continue;
+                if (!Place(tPos, out var p, out float brg)) continue;
+                float off = Mathf.Abs(Mathf.DeltaAngle(sweep, brg)) / (2f * cone);   // 0 under the sweep, 1 a whole cone away
                 Color col = locked ? MfdRed : MfdGreen;
-                col.a = Mathf.Lerp(1f, PpiBlipFloor, since);
+                col.a = Mathf.Lerp(1f, PpiBlipFloor, Mathf.Clamp01(off));
                 Fill(new Rect(p.x - 3, p.y - 3, 7, 7), col);
-                Vec3d hv = battle.planes[j].state.vel;
-                var tick = new Vector2((float)(hv.x * fy - hv.y * fx), -(float)(hv.x * fx + hv.y * fy));
+                var tick = new Vector2((float)(tVel.x * fy - tVel.y * fx), -(float)(tVel.x * fx + tVel.y * fy));
                 if (tick.magnitude > 1e-3f) MfdLine(p, p + tick.normalized * 12, 1, col, plot);
                 if (tracked)
                 {
@@ -122,7 +138,7 @@ namespace Ooda.Turn
                 }
                 dim.alignment = TextAnchor.MiddleLeft;
                 dim.normal.textColor = col;
-                double range = (battle.planes[j].state.pos - at0).Length;
+                double range = (tPos - at0).Length;
                 GUI.Label(new Rect(p.x + 10, p.y - 6, 80, 11), $"{range / 1000:0.0}K  {RangeBand(range)}", dim);
             }
             // missiles in the air: yours white, theirs red
