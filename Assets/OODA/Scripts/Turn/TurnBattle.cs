@@ -190,6 +190,7 @@ namespace Ooda.Turn
             dogSetup = Ooda.UI.DogfightSetupScreen.Chosen.Copy();   // picked on the setup screen
             BotSetUp();
             TutorialSetUp();
+            CloudDuelSetUp();
             NetSetUp();
             NetBotSetUp();
             lines = new LinePool(transform, "Lines") { sizeAt = W };
@@ -467,6 +468,7 @@ namespace Ooda.Turn
             plan.wep = false;
             plan.marks = null;
             plan.missile = false; plan.radarMissile = false;
+            DuelNewTurn();
             plan.rocket = plan.brake = false;
             plan.mine = plan.ram = plan.cloak = plan.jam = false; plan.mineAt = 0;
             plan.bomb = false; plan.bombAt = 0;
@@ -561,6 +563,8 @@ namespace Ooda.Turn
             crashedBefore = (bool[])battle.crashed.Clone();
             ChessBeforeTurn();
             lastOverpull = plan.overpull;
+            if (cloudDuel && plans != null && plans.Length > 0 && plans[0] is TurnPlan rp) { rp.radarOff = duelRadarOff; plans[0] = rp; }   // the radar switch (TurnBattle.DuelRadar)
+            LiveFlaresBeforeTurn(plans);   // the Cloud Duel: your flares go live, and the turn can be flown again (TurnBattle.LiveFlares)
             last = Online ? net.seating.ResolveInWireOrder(battle, plans, turnSec, true) : battle.Resolve(plans, turnSec, true);
             RecordTurn();
             TurnFlown(plans, onLead);
@@ -568,7 +572,7 @@ namespace Ooda.Turn
             TutorialTurnFlown();
             bool over = FightIsOver();
             phaseAfterPlayback = over ? Phase.Over : Phase.Planning;
-            if (over) { outcome = Outcome(); FightOver(); TutorialFightOver(); }
+            if (over && !LiveFlaresHoldEnding(over)) { outcome = Outcome(); FightOver(); TutorialFightOver(); }
             newTurn = true;
             StartPlayback();
         }
@@ -704,6 +708,7 @@ namespace Ooda.Turn
             SoundUpdate();
             if (MenuUpdate()) return;   // Esc: the menu is open and the battle waits
             TickHudFade();
+            if (view != null) view.clearFraction = CockpitClearFraction();
             if (replaying) { ReplayUpdate(); return; }
             if (briefing) { UpdateBriefing(); return; }
             if (reading != null && reading.IsCompleted) FinishReading();
@@ -725,11 +730,13 @@ namespace Ooda.Turn
             BotUpdate();
             NetBotUpdate();
             PortalsBegin();
+            RangeViewUpdate();   // F4: the Cloud Duel's overhead range view, while planning as well as in the playout (TurnBattle.RangeView)
             lines.Begin();
-            if (phase == Phase.Playing) { using (mkPlayback.Auto()) Playback(); }
-            else if (phase == Phase.Planning || phase == Phase.Thinking) { using (mkPlanning.Auto()) DrawPlanning(); }
+            if (phase == Phase.Playing) { using (mkPlayback.Auto()) Playback(); DrawRadarSweeps(); DrawRangeView(); }
+            else if (phase == Phase.Planning || phase == Phase.Thinking) { using (mkPlanning.Auto()) { DrawPlanning(); ChessboardLines(); DrawDuelSeeker(); DrawRadarSweeps(); DrawRangeView(); } }
             else { DrawLastPaths(last != null ? last.FrameCount - 1 : 0); RevealAll(); }
             lines.End();
+            ChessboardMesh(phase == Phase.Planning || phase == Phase.Thinking);
             tip.gameObject.SetActive((phase == Phase.Planning || phase == Phase.Thinking) && !plan.HasMarks && ArrowShown);
             if (phase != Phase.Planning && phase != Phase.Thinking)
             {
@@ -882,11 +889,23 @@ namespace Ooda.Turn
             return c;
         }
 
+        /// <summary>
+        /// Reminders of what a control does (the stick's caption, the Cloud Duel's missile keys) show for this many turns
+        /// at the start of a fight, then go: by then they are only something else to read past.
+        /// </summary>
+        const int HintTurns = 2;
+
         /// <summary>The throttle lever on the left and the stick in the middle, the pedals under it. No warnings: the stick shakes.</summary>
         void DrawGauge(float sw, float sh)
         {
-            ctl = LayoutControls(sw, sh, gauge != null && gauge.StickTexture != null, gauge != null && gauge.PedalsTexture != null);
+            // the Cloud Duel's lean screen has no painted cockpit: flat controls in the head-up display's green (TurnBattle.HudControls.cs)
+            bool flat = HudControlsOn;
+            hudPanel = Rect.zero;
+            hudStores = Rect.zero;
+            ctl = flat ? LayoutHudControls(sw, sh, out hudPanel, out hudStores)
+                       : LayoutControls(sw, sh, gauge != null && gauge.StickTexture != null, gauge != null && gauge.PedalsTexture != null);
             stickRect = pedalRect = throttleRect = Rect.zero;
+            if (flat) { DrawHudControls(sw, sh); return; }
             if (!ctl.pictures || !gauge.Visible) return;
             CockpitPanel(sw, sh);
             Instruments();
@@ -904,7 +923,8 @@ namespace Ooda.Turn
             if (!manualBomber && !planning && phase != Phase.Playing)   // planning and playing, the quadrant beside it says the throttle
                 Shadow(new Rect(left.x, left.y - 18, left.width, 20), gaugeWep ? $"Throttle {gaugeThrottle * 100:F0}%  {WepName}" : $"Throttle {gaugeThrottle * 100:F0}%", cap);
             bool steer = planning && !plan.HasMarks;
-            Shadow(new Rect(mid.x - 40, ctl.stickTop + 1, mid.width + 80, 20), steer ? "Stick: drag to steer" : "Stick", cap);   // over the lights along the dash
+            // the stick's caption, over the lights along the dash: only for the first turns of a fight, while it is news
+            if (steer && battle.turn < HintTurns) Shadow(new Rect(mid.x - 40, ctl.stickTop + 1, mid.width + 80, 20), "Stick: drag to steer", cap);
             if (!manualBomber) guiRects.Add(left);
             guiRects.Add(mid);
             stickRect = mid;
@@ -1151,6 +1171,7 @@ namespace Ooda.Turn
                 if (st.magnitude > 1f) st = st.normalized;
                 SetAim(AimFromStick(st));
             }
+            if (Pressed(Key.Q) && !showMoves) MaxPull();   // (with the timeline open Q and E are its bank)
             if (Pressed(Key.X) || (pad != null && pad.leftShoulder.wasPressedThisFrame)) { if (plan.HasMarks) ClearMarks(); else { SetAim(env.fwd); if (plan.rudder != 0) { plan.rudder = 0; dirty = true; } } }
 
             // Throttle and WEP
@@ -1183,15 +1204,15 @@ namespace Ooda.Turn
             }
             else
             {
-                if (Pressed(Key.B) || (pad != null && pad.buttonWest.wasPressedThisFrame))
+                if ((Pressed(Key.B) || (pad != null && pad.buttonWest.wasPressedThisFrame)) && !DuelCold(WeaponSet.Guns))
                 {
                     burstPreset = (burstPreset + 1) % BurstPresets.Length;
                     plan.burstStart = BurstPresets[burstPreset].a;
                     plan.burstEnd = BurstPresets[burstPreset].b;
                     dirty = true;
                 }
-                if (Pressed(Key.F) || (pad != null && pad.rightShoulder.wasPressedThisFrame)) FireAtPredicted();
-                if (Pressed(Key.G)) ArmMissile(!plan.missile);
+                if ((Pressed(Key.F) || (pad != null && pad.rightShoulder.wasPressedThisFrame)) && !DuelCold(WeaponSet.Guns)) FireAtPredicted();
+                if (Pressed(Key.G) && !DuelCold(WeaponSet.Heat)) { if (cloudDuel) CycleDuelMissile(); else ArmMissile(!plan.missile); }
                 ExtrasInput(kb, pad);
                 FunnelInput(kb, dt);
             }
@@ -1234,6 +1255,24 @@ namespace Ooda.Turn
         }
 
         /// <summary>The arrow may go past the ring into the overpull band: past the stall line, toward a spin.</summary>
+        /// <summary>
+        /// Max pull (Q, or the button over FLY TURN): the hardest turn the wing will give without overpulling, in the
+        /// direction the stick already leans, or straight back when it is centred. It puts the stick on its white ring in
+        /// one press, where dragging it there takes a careful hand. On the timeline it sets the pull at the slider's
+        /// moment to all the G the wing has at your speed.
+        /// </summary>
+        void MaxPull()
+        {
+            if (phase != Phase.Planning || !CanPlanCurrentWave || battle == null || battle.Out(0) || IsManualBomber(0)) return;
+            if (plan.HasMarks) { SetG(battle.planes[0].numbers.AvailableG(battle.planes[0].Kias)); return; }
+            env.Polar(plan.aim, out double phi, out double theta);
+            if (theta < MaxPullDeadRad) phi = 0;   // centred: straight back
+            SetAim(env.Direction(phi, env.MaxAngle(phi)));
+        }
+
+        /// <summary>A stick nearer the centre than this (radians off the nose) counts as centred for Max pull, which then pulls straight back.</summary>
+        const double MaxPullDeadRad = 0.01;
+
         void SetAim(Vec3d d)
         {
             plan.aim = env.Clamp(d, true);
@@ -1321,6 +1360,13 @@ namespace Ooda.Turn
         void ArmMissile(bool on)
         {
             if (on && battle.missiles[0] <= 0) on = false;
+            if (cloudDuel)
+            {
+                // by hand: the MFD's button sets it to fire 1 s into the turn, or safes it (G steps the moment)
+                duelLaunchStep = on ? 1 : -1;
+                ApplyDuelMissile();
+                return;
+            }
             plan.missile = on;
             plan.missileTarget = focus;
             dirty = true;
@@ -1386,7 +1432,7 @@ namespace Ooda.Turn
             var j = new PreviewJob { of = battle, turn = battle.turn, epoch = previewEpoch, turnSec = turnSec };
             j.sim = battle.Clone();
             j.sim.dispersion = false;
-            j.plans = WithLikeliest(plan);
+            j.plans = WithLikeliest(DuelPreviewPlan(plan));   // (the Cloud Duel's hand-fired missile isn't flown in the preview)
             j.notch = NotchWatch(j.sim, turnSec);
             // The gun line: the same turn with the trigger held all the way and the enemy unbreakable, so every chance shows
             var full = plan; full.burstStart = 0; full.burstEnd = turnSec; full.missile = false; full.radarMissile = false;
@@ -1716,10 +1762,16 @@ namespace Ooda.Turn
             {
                 if (tr.owner != 0 && (!showProjection || (!PredictorOn && !WhatIfMode && !InitiativeOn) && FromEnemy(tr.owner)) || HiddenFromMe(tr.owner) || JammedFrom(tr.owner) || tr.shell) continue;   // the enemies' (and flak's) only with the predictor or Initiative/What-If; heavy flak: no tracer
                 if (tr.missile) { DrawPreviewTrace(tr, tr.radar && tr.owner != 0 ? new Color(1f, 0.35f, 0.3f, 0.85f) : new Color(1f, 1f, 1f, 0.8f), 1.0f, 0.3f); continue; }
+                // your own rounds that miss are not drawn one by one while the funnel's arc is in the overview: a line for
+                // each round of a burst in a turn is a fan across the sky, saying again what the arc says in one stroke
+                // (rounds only: a mine, a gravity well and the other specials keep their paths)
+                bool round = !(tr.chaff || tr.mine || tr.well || tr.magnet || tr.bubble || tr.snow || tr.flip || tr.shell);
+                if (tr.owner == 0 && round && !tr.hit && FunnelInOverview) continue;
                 DrawPreviewTrace(tr, OutcomeColor(tr, MagnetTint(tr, TracerColor(tr.owner))), (tr.hit ? 0.5f : 0.35f) * (tr.magnet ? 1.5f : 1f), tr.hit ? 0.5f : tr.magnet ? 0.3f : 0.1f);   // magnet rounds a little bolder
             }
             // The gun line: where a burst would go, faint, until a burst is set
-            if (showGunLine && !sightView && gunPreview != null && plan.burstEnd == plan.burstStart)
+            // (not with the funnel's arc in the overview, which is the same rounds drawn as one line)
+            if (showGunLine && !sightView && !FunnelInOverview && gunPreview != null && plan.burstEnd == plan.burstStart)
                 foreach (var tr in gunPreview.traces)
                 {
                     if (tr.owner != 0 || tr.missile) continue;
@@ -1967,6 +2019,8 @@ namespace Ooda.Turn
             float speed = playbackSpeed * PlaySpeedFactor();
             prevPlayT = playT;
             playT = Mathf.Min(playT + Time.deltaTime * speed, turnSec);
+            IrLockSound();       // the seeker's growl and lock tone while the turn plays (TurnBattle.IrLock)
+            LiveFlaresInput();   // Space pops a flare now: the turn is flown again from its start with it (TurnBattle.LiveFlares)
             int n = last.FrameCount - 1;
             float f = playT / (float)last.dt;
             int i = Mathf.Min(n - 1, Mathf.FloorToInt(f));
@@ -2021,6 +2075,7 @@ namespace Ooda.Turn
 
             if (playT >= turnSec - 1e-4f)
             {
+                if (newTurn) LiveFlaresPlayoutEnds();   // a fight a live flare didn't save is settled now
                 if (phaseAfterPlayback == Phase.Over) phase = Phase.Over;
                 else if (newTurn) BeginPlanning();
                 else phase = Phase.Planning;   // back to the plan in hand after a replay
@@ -2115,6 +2170,14 @@ namespace Ooda.Turn
             if (!menuOpen || ev == EventType.Repaint || ev == EventType.Layout) BattleGUI(sw, sh);
             IrGui(sw, sh);
             RadarGui(sw, sh);
+            CloudDuelGui(sw, sh);
+            LiveFlaresGui(sw, sh);
+            IrLockGui(sw, sh);
+            NotchMeterGui(sw, sh);
+            RadarTargetsGui(sw, sh);
+            HarmCueGui(sw, sh);   // with the HARM live: every enemy radar that is on (TurnBattle.DuelRadar)
+            RangeViewGui(sw, sh);
+            RadarFlashGui(sw, sh);
             if (menuOpen) MenuGUI(sw, sh);
         }
 
@@ -2259,6 +2322,7 @@ namespace Ooda.Turn
                 GUI.Label(new Rect(0, sh * 0.22f, sw, 30), notice, Centred(label, "notice", 18));
             NetGUI(sw, label);
             float hudY = DrawInitiativeBarGUI(sw);
+            topCentreBottom = hudY;
             DrawWhatIfAndTimerGUI(sw, hudY);
             // the first two turns of a fight, with the help closed: the one thing to do, and where the rest is
             if (!showHelp && !tutorial && !bot && !InitiativeOn && !WhatIfMode && planning && battle.turn < 2 && warning == null)
@@ -2267,6 +2331,7 @@ namespace Ooda.Turn
                 DrawChessCard(hint);
                 string hintText = IsManualBomber(0)
                     ? "Drag 4 engine levers (left) for thrust & yaw · Drag 3D orb / Gunner MFD (IJKL) to aim 1,100 ft gunners · F fire · Enter Fly."
+                    : DuelHudOn ? "Drag the stick to plan your turn, then hit ACT! (Enter).   H: help   F6: the cockpit   Esc: menu"
                     : "Drag the stick to plan your turn, then hit FLY TURN (Enter).   H: help   Esc: menu";
                 GUI.Label(hint, hintText, Centred(label, "hint", 16));
             }
@@ -2315,7 +2380,7 @@ namespace Ooda.Turn
         /// <summary>Every key and the gamepad's buttons, for the menu's Controls page.</summary>
         string FullControlsText() =>
             "FLYING\n" +
-            "Drag the stick, or WASD / the arrow keys (S pulls up, like the stick). X: straight ahead.\n" +
+            "Drag the stick, or WASD / the arrow keys (S pulls up, like the stick). X: straight ahead. Q: max pull, the hardest turn the way the stick leans.\n" +
             "The bar or pedals under the stick are the rudder, also Z / C (slow and nose-high it swings the nose: hammerhead).\n" +
             "Drag the throttle lever, or Shift / Ctrl. Space: full throttle (a jet: the burner).\n" +
             "Enter: fly the turn.  T: the timeline, to change bank, pull and throttle partway through the turn.\n" +
@@ -2342,7 +2407,7 @@ namespace Ooda.Turn
 
         /// <summary>
         /// Planning: the engine switches beside the throttle (left), and the gun MFD (right) with the flare and specials
-        /// switches over it. The timeline itself opens above the stick.
+        /// switches over it. The timeline is a page of that MFD (T).
         /// </summary>
         /// <summary>
         /// While the turn plays the throttle quadrant, the MFD and the weapon switches stay in the dash, looking but not taking clicks: the
@@ -2353,9 +2418,10 @@ namespace Ooda.Turn
             float keepT = sightT;
             controlsLocked = true;
             sightT = Mathf.Clamp(playT, 0f, (float)turnSec);
-            QuadrantGUI(ctl.quadrant);
-            WeaponSwitches(ctl.switchRow.x, ctl.switchRow.y, ctl.switchRow.width);
+            // (the lean screen has no switch boxes: its flare and brake buttons are the head-up display's)
+            if (!HudControlsOn) { QuadrantGUI(ctl.quadrant); WeaponSwitches(ctl.switchRow.x, ctl.switchRow.y, ctl.switchRow.width); }
             GunMfd(ctl.weapons);
+            if (HudControlsOn) StoresMfd(hudStores);
             sightT = keepT;
             controlsLocked = false;
             burstRect = Rect.zero;   // no setting the burst mid-turn
@@ -2366,19 +2432,24 @@ namespace Ooda.Turn
 
         void PlanningPanel(float sw, float sh)
         {
-            QuadrantGUI(ctl.quadrant);
+            bool boxes = !HudControlsOn;   // the lean screen's flare and brake buttons are the head-up display's
+            if (boxes) QuadrantGUI(ctl.quadrant);
             Rect wp = ctl.weapons;
 
-            // the weapon switches (flares, the specials) and the gun MFD; the timeline opens over the stick
+            // the weapon switches (flares, the specials) and the gun MFD; the timeline is a page of the MFD
             float mw = Mathf.Min(640, sw - 40);
-            if (showMoves || plan.HasMarks) MovesPanel((sw - mw) / 2, ctl.stickTop - 196 - 4, mw);
-            else movesRect = Rect.zero;
-            WeaponSwitches(ctl.switchRow.x, ctl.switchRow.y, ctl.switchRow.width);
+            // the timeline is a page of the gun MFD (TurnBattle.MfdTime.cs), which sets movesRect when it draws it; only a
+            // bomber flown by hand, whose MFD is the gunner's, still gets the old panel over the stick
+            movesRect = Rect.zero;
+            if (MovesPanelLift > 0) MovesPanel((sw - mw) / 2, ctl.stickTop - 196 - 4, mw);
+            if (boxes) WeaponSwitches(ctl.switchRow.x, ctl.switchRow.y, ctl.switchRow.width);
             GunMfd(wp);
+            if (HudControlsOn) StoresMfd(hudStores);   // the weapons screen, left of the stick (TurnBattle.MfdStores.cs)
         }
 
         /// <summary>
-        /// The timeline: a slider through the turn with a tick for each point, and the bank, pull, throttle, rudder and WEP
+        /// The timeline as a panel over the stick, now only for a bomber flown by hand (everyone else has it on the gun
+        /// MFD, TurnBattle.MfdTime.cs): a slider through the turn with a tick for each point, and the bank, pull, throttle, rudder and WEP
         /// in force at the slider's moment. Changing one sets it from that moment on (a point is made there);
         /// the x beside a setting the point sets lets it carry on from before instead.
         /// </summary>
@@ -2396,10 +2467,12 @@ namespace Ooda.Turn
             var st = plan.StateAt(markT);
 
             string head = !plan.HasMarks
-                ? $"Timeline at {markT:F1} s: flying to the arrow. Change anything below to set it from this moment instead."
+                ? $"Timeline at {markT:F1} s: following the arrow. Move a slider to change course from this moment."
                 : at >= 0 ? $"Point at {markT:F1} s: bright settings change here, dim ones carry on from before."
                           : $"At {markT:F1} s (no point here): change anything to put a point here.";
-            GUI.Label(new Rect(px, py, pw, 22), head, small);
+            GUI.Label(new Rect(px, py, pw - 84, 22), head, small);
+            // with no points set the panel is only open because T (or the MFD's TIME) opened it: the same again closes it
+            if (!plan.HasMarks && GUI.Button(new Rect(px + pw - 78, py - 4, 78, 22), "Hide (T)")) showMoves = false;
 
             // the bar: ticks for points, the white slider, seconds under it
             movesRect = new Rect(px + 30, py + 22, pw - 60, 22);

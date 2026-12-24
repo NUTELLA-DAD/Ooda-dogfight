@@ -14,7 +14,9 @@ namespace Ooda.Turn
     /// a small green outline of your aircraft where it is then, and the target's bright ghost where it is then. Seen from
     /// behind, the ribbon narrows with range like a gunsight's funnel: when the target's wings fit across it, the rounds
     /// fired around then hit. The moment follows the mouse over the burst bar (a green mark shows it), or [ and ] while the
-    /// timeline is shut, and starts each turn where your rounds first connect. K hides the funnel; the old lead ring on the
+    /// timeline is shut, and starts each turn where your rounds first connect. The ribbon shows when the camera is lined
+    /// up behind your ghost (the mouse on the burst bar), and in the overview all through planning, where it is the arc
+    /// of your rounds, named where it starts. K hides the funnel; the old lead ring on the
     /// target's path is a toggle now (L), off at first.
     /// </summary>
     public partial class TurnBattle
@@ -77,7 +79,7 @@ namespace Ooda.Turn
         void FunnelInput(Keyboard kb, float dt)
         {
             if (kb == null) return;
-            if (kb[Key.K].wasPressedThisFrame) NextSightMode();
+            if (kb[Key.K].wasPressedThisFrame && SetReady(WeaponSet.Guns)) NextSightMode();   // (in the duel K is the HARM's when the guns aren't live)
             if (kb[Key.L].wasPressedThisFrame) showLeadRing = !showLeadRing;
             if (showMoves) return;   // [ and ] are the timeline's slider then
             float scrub = 0;
@@ -151,10 +153,14 @@ namespace Ooda.Turn
             return false;
         }
 
+        /// <summary>The whole-second rungs on the overview's arc this frame: where each is in the scene, and when its round was fired (s into the turn).</summary>
+        readonly List<(Vector3 at, float firedSec)> funnelMarks = new List<(Vector3, float)>(4);
+
         /// <summary>The funnel in the world (with the other planning lines): the ribbon, your outline and the target's, at the moment.</summary>
         void DrawFunnel()
         {
-            if (!showSight || phase != Phase.Planning || gunPreview == null || battle.Out(0)) return;
+            funnelMarks.Clear();
+            if (!showSight || phase != Phase.Planning || gunPreview == null || battle.Out(0) || !SetReady(WeaponSet.Guns)) return;   // the duel: guns live only
             var gp = gunPreview;
             int j = FunnelTarget();
             bool sv = SightViewOn;
@@ -166,7 +172,9 @@ namespace Ooda.Turn
                     if (h.shooter == 0 && (h.target == j || j < 0)) first = Math.Min(first, h.fireTime - gp.startTime);
                 sightT = (float)(double.IsInfinity(first) ? turnSec / 2 : first);
             }
-            if (!sv) return;   // only lined up: from the overview chase it is just a long green trail
+            // lined up it is the gunsight's funnel. From the overview it is the arc of your rounds off your ghost's nose,
+            // drawn all through planning (FunnelInOverview)
+            if (!sv && !FunnelInOverview) return;
             int f = FunnelFrame();
             var me = gp.frames[0][f];
             if (me.down) return;
@@ -174,18 +182,23 @@ namespace Ooda.Turn
             // in the lined-up chase view, everything of the funnel moves with the camera off the seat (see SightCamera)
             Vector3 shift = sv && view != null ? view.sightPos - UnityFrame.Pos(me.pos) : Vector3.zero;
 
-            // the stream: every round of yours in the air at this moment, nearest first
-            var stream = new List<(double range, Vec3d at)>();
+            // the stream: every round of yours in the air at this moment, the newest (nearest the muzzle) first. They are
+            // joined in the order they were fired, which is the order they lie along the stream however hard you are
+            // turning. (Joined by how far ahead they are along the gun line now, the rounds fired early in a hard turn,
+            // which lie far out to one side, fell between the newer ones, and the ribbon zigzagged out to them and back.)
+            // Lined up, a round's range is how far ahead it is along the gun line, as the gunsight shows it; from the
+            // overview it is how far from you it really is, so nothing far out to the side is drawn.
+            var stream = new List<(double range, Vec3d at, int fired)>();
             foreach (var tr in gp.traces)
             {
                 if (tr.owner != 0 || tr.missile) continue;
                 var p = tr.At(f);
                 if (p == null) continue;
-                double r = Vec3d.Dot(p.Value - me.pos, gun);
+                double r = sv ? Vec3d.Dot(p.Value - me.pos, gun) : (p.Value - me.pos).Length;
                 if (r < (sv ? Mathf.Max(funnelMinFt, 350f) : funnelMinFt) || r > funnelMaxFt) continue;   // lined up, it starts past your ghost
-                stream.Add((r, p.Value));
+                stream.Add((r, p.Value, tr.startFrame));
             }
-            stream.Sort((x, y) => x.range.CompareTo(y.range));
+            stream.Sort((x, y) => x.fired != y.fired ? y.fired.CompareTo(x.fired) : x.range.CompareTo(y.range));
 
             // the ribbon: a wingspan wide across your wings, so a target whose wings fit across it is in the rounds' path
             double half = SpanFt(j) / 2;
@@ -204,7 +217,24 @@ namespace Ooda.Turn
                 lines.Strip(rightEdge, wide, col, false, new Color(col.r, col.g, col.b, col.a * 0.6f));
                 // rungs across it every 500 ft (from your seat only the 1,000 ft ones, so they don't read as one bar)
                 if (!sv) lines.Line(left[0], rightEdge[0], 0.6f, col);
-                for (double tick = 500; tick < funnelMaxFt; tick += 500)
+                // from the overview the rungs mark time, not range: one across the arc at the round fired each half second
+                // of the turn, and at each whole second its moment written beside it (SightGUI), so the arc reads from
+                // the nose end (the rounds just fired) out to the far end (the rounds fired first)
+                if (!sv)
+                    for (int step = 0; step <= Mathf.RoundToInt((float)turnSec * 2); step++)
+                    {
+                        int want = Mathf.RoundToInt(step * 0.5f / (float)gp.dt), k = -1, off = 2;   // (within a frame of it, or no rung)
+                        for (int i = 0; i < stream.Count; i++)
+                        {
+                            int d = Math.Abs(stream[i].fired - want);
+                            if (d < off) { off = d; k = i; }
+                        }
+                        if (k < 0) continue;
+                        bool whole = step % 2 == 0;
+                        lines.Line(left[k], rightEdge[k], whole ? 0.7f : 0.4f, new Color(col.r, col.g, col.b, col.a * (whole ? 0.9f : 0.5f)));
+                        if (whole) funnelMarks.Add(((left[k] + rightEdge[k]) * 0.5f, step * 0.5f));
+                    }
+                for (double tick = 500; sv && tick < funnelMaxFt; tick += 500)
                 {
                     int k = stream.FindIndex(s => s.range >= tick);
                     if (k <= 0) continue;
@@ -237,7 +267,7 @@ namespace Ooda.Turn
         void ShowFunnelTarget()
         {
             HideSpread();
-            if (!SightViewOn || view == null) return;
+            if (!SightViewOn || view == null || !SetReady(WeaponSet.Guns)) return;
             int j = FunnelTarget();
             if (j < 1 || j >= holos.Length || holos[j] == null || battle.Out(j)) return;
             int f = FunnelFrame();
@@ -275,6 +305,25 @@ namespace Ooda.Turn
                 if (q != null && (q.Value - p).Length <= reach) return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// The few words that answer "do I have a shot", written on the arc of your rounds in the overview. With a burst
+        /// set that hits: how many hits. With none set but a shot there to take this turn (the trigger held all turn
+        /// would connect): when to fire, and the key. Otherwise: no shot (the arc is not on the bandit).
+        /// </summary>
+        string ShotVerdict(int target, out bool haveShot)
+        {
+            int planned = 0;
+            if (preview != null) foreach (var h in preview.hits) if (h.shooter == 0) planned++;
+            double first = double.PositiveInfinity;
+            if (gunPreview != null)
+                foreach (var h in gunPreview.hits)
+                    if (h.shooter == 0 && (h.target == target || target < 0)) first = Math.Min(first, h.fireTime - gunPreview.startTime);
+            haveShot = planned > 0 || !double.IsInfinity(first);
+            if (planned > 0) return $"FIRING: {planned} HIT{(planned == 1 ? "" : "S")}";
+            if (haveShot) return $"SHOT AT {first:F1} s: PRESS F";
+            return "NO SHOT";
         }
 
         /// <summary>On the screen: the moment from the burst bar, its mark, the label by the target, and the K and L toggles.</summary>
@@ -326,13 +375,32 @@ namespace Ooda.Turn
                 double range = (them.pos - me.pos).Length;
                 at = them.pos;
                 if (hitNow) { tag.normal.textColor = hitTracer; text = $"ON TARGET {range:F0} ft  (fired {fired:F2} s)"; }
-                else text = $"{range:F0} ft";
+                else text = DuelHudOn ? $"{range:N0} FT  ·  {RangeBand(range)}" : $"{range:F0} ft";   // (the lean screen says which weapon reaches)
             }
-            if (!SightViewOn) return;   // the funnel and its labels show only lined up
-            Vector3 shift = view != null ? view.sightPos - UnityFrame.Pos(me.pos) : Vector3.zero;
+            if (!SightViewOn && !FunnelInOverview) return;   // the funnel and its labels show while the funnel is on
+            if (!SightViewOn)
+            {
+                // from the overview nothing else says what the green ribbon is: name it where it starts, off the nose
+                GunAxes(me, out var gunLine, out _, out _);
+                var start = GuiPoint(UnityFrame.Pos(me.pos + gunLine * funnelMinFt));
+                var name = Derive(tag, "TurnBattle.Funnel:name");
+                string verdict = ShotVerdict(j, out bool haveShot);
+                name.normal.textColor = haveShot ? hitTracer : sightColor;
+                if (start != null) Shadow(new Rect(start.Value.x + 14, start.Value.y - 10, 460, 20), verdict, name);
+                // when each part of the arc was fired, at its whole-second rungs
+                var when = Derive(tag, "TurnBattle.Funnel:when");
+                when.normal.textColor = sightColor; when.fontSize = 11;
+                foreach (var mk in funnelMarks)
+                {
+                    var gm = GuiPoint(mk.at);
+                    if (gm != null) Shadow(new Rect(gm.Value.x + 8, gm.Value.y + 4, 120, 16), $"fired {mk.firedSec:F0} s", when);
+                }
+            }
+            Vector3 shift = SightViewOn && view != null ? view.sightPos - UnityFrame.Pos(me.pos) : Vector3.zero;
             if (j >= 0 && ProjectionOn && read != null && read.target == j && read.pred != null && j < read.pred.Length && read.pred[j] != null) text += $"  {read.pred[j].chance[0] * 100:F0}%";
             var g = GuiPoint(UnityFrame.Pos(at) + shift);
-            if (g != null) Shadow(new Rect(g.Value.x + 16, g.Value.y + 8, 360, 20), text, tag);
+            // (from the overview it goes above the target: the board's words about it are under it)
+            if (g != null) Shadow(new Rect(g.Value.x + 16, g.Value.y + (SightViewOn ? 8 : -28), 360, 20), text, tag);
             // the less likely moves: their chance, and ON TARGET when your rounds are at them then
             if (j < 0 || !ProjectionOn || read == null || read.target != j || read.spread == null) return;
             var pr = read.pred[j];

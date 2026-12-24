@@ -5,7 +5,7 @@ namespace Ooda.Turn
     /// <summary>
     /// The turn battle's camera: an orbit around one aircraft (or the middle of the fight), turned by dragging
     /// and zoomed with the wheel, or the pilot's own view from the cockpit. TurnBattle feeds it the input.
-    /// The orbit eases to where you put it, pivots a little above the aircraft so it sits low in the frame with
+    /// The orbit eases to where you put it, pivots a little above the aircraft so it sits low in the clear part of the frame (above the cockpit) with
     /// the sky and its path ahead in view, follows the aircraft's heading as it turns (so a hard turn in the
     /// playback doesn't leave you looking at its side), can be panned off the aircraft, and stays above the ground.
     /// </summary>
@@ -24,6 +24,12 @@ namespace Ooda.Turn
         public float orbitSharpness = 14f;
         [Tooltip("How far above the aircraft the orbit pivots, as a fraction of the distance: the aircraft sits that much below the middle of the view.")]
         public float framingLift = 0.14f;
+        /// <summary>
+        /// Set by the battle each frame: how much of the view, from the top, is clear of the cockpit drawn along the
+        /// bottom (1 when nothing covers it, about 0.65 while planning). The orbit frames the aircraft in that clear
+        /// part, not in the whole screen, so it never sits down behind the dash and the words over it.
+        /// </summary>
+        [System.NonSerialized] public float clearFraction = 1f;
         [Tooltip("Swing the orbit round with the aircraft's heading as it turns, so the view keeps its place relative to the nose.")]
         public bool followHeading = true;
         [Tooltip("The least height the camera keeps above the ground.")]
@@ -52,6 +58,14 @@ namespace Ooda.Turn
         public bool cinePose;
         public Vector3 cinePos, cineLook;
         public float cineFov = 50f;
+
+        /// <summary>
+        /// Set by the battle for the Cloud Duel's range view (TurnBattle.RangeView): the camera hangs overheadHeight m straight
+        /// above overheadCentre looking down, with overheadUp (a level direction) toward the top of the screen.
+        /// </summary>
+        public bool overheadPose;
+        public Vector3 overheadCentre, overheadUp = Vector3.forward;
+        public float overheadHeight = 5000f, overheadFov = 60f;
 
         Camera cam;
         Vector3 centre;
@@ -196,6 +210,16 @@ namespace Ooda.Turn
 
         void Place()
         {
+            if (overheadPose)
+            {
+                Cam.nearClipPlane = 1f;
+                Cam.fieldOfView = overheadFov;
+                Vector3 up = overheadUp; up.y = 0;
+                if (up.sqrMagnitude < 1e-4f) up = Vector3.forward;
+                transform.SetPositionAndRotation(overheadCentre + Vector3.up * overheadHeight, Quaternion.LookRotation(Vector3.down, up.normalized));
+                placed = false;
+                return;
+            }
             if (sightPose)
             {
                 Cam.nearClipPlane = 0.3f;
@@ -247,8 +271,11 @@ namespace Ooda.Turn
             float d = shownDistance;
             if (focus == Focus.Both && enemy != null) d = Mathf.Max(d, Vector3.Distance(player.position, enemy.position) * 0.9f);
             Quaternion rot = Quaternion.Euler(shownPitch, shownYaw, 0);
-            // the pivot sits a little above the aircraft (along the view's up), so the aircraft rides low in the frame
-            Vector3 pivot = centre + shownPan + rot * Vector3.up * (d * framingLift);
+            // the pivot sits a little above the aircraft (along the view's up), so the aircraft rides low in the frame.
+            // The frame is the clear part of the view: with the cockpit over the bottom of the screen, the middle of what
+            // is left is half the covered height above the screen's middle, and the pivot comes down by that much.
+            float lift = framingLift - (1f - Mathf.Clamp(clearFraction, 0.4f, 1f)) * Mathf.Tan(Cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            Vector3 pivot = centre + shownPan + rot * Vector3.up * (d * lift);
             Vector3 pos = pivot - rot * Vector3.forward * d;
 
             // never under the ground: lift the camera clear and look back down at the pivot

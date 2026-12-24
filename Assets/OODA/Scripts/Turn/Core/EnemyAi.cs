@@ -270,10 +270,46 @@ namespace Ooda.Turn.Core
                 best.radarTarget = them;
                 if (battle.radarMissiles[me] > 0 && battle.routes[me] == null && !best.cloak && battle.InRadarCone(me, them)) best.radarMissile = true;
             }
+            // the Wild Weasel: a HARM at an enemy radar that is on, and its own radar off while a HARM rides it in (unless its own radar missile still needs it)
+            if (battle.dopplerRadar)
+            {
+                if (battle.harms[me] > 0 && battle.routes[me] == null && battle.RadarEmitting(them)) best.harm = true;
+                bool harmOnMe = false, myMissileUp = false;
+                foreach (var b in battle.bullets)
+                    if (b is Missile hm && hm.Tracking)
+                    {
+                        if (hm.arm && hm.target == me) harmOnMe = true;
+                        if (hm.radar && !hm.arm && hm.owner == me) myMissileUp = true;
+                    }
+                if (harmOnMe && !myMissileUp) { best.radarOff = true; best.radarMissile = false; }
+            }
+            if (battle.weaponSets) ChooseSet(battle, me, them, ref best);
             return best;
         }
 
-        /// <summary>Me, my target, then the nearest others that are still flying.</summary>
+        /// <summary>
+        /// The duel's weapon sets: the set that suits the range to the target (WeaponSets' bands), or any set with something
+        /// left in it when the live one is empty. Asks for a change (which spends the turn) only when the live set is wrong.
+        /// </summary>
+        static void ChooseSet(Battle battle, int me, int them, ref TurnPlan best)
+        {
+            if (them < 0 || battle.Out(them)) return;
+            double r = (battle.planes[them].state.pos - battle.planes[me].state.pos).Length;
+            var live = battle.weaponSet[me];
+            bool heat = battle.missiles[me] > 0, radar = battle.radarMissiles[me] > 0;
+            bool harm = battle.harms[me] > 0 && battle.RadarEmitting(them);
+            WeaponSet far = radar ? WeaponSet.Radar : harm ? WeaponSet.Harm : heat ? WeaponSet.Heat : WeaponSet.Guns;
+            WeaponSet want = live;
+            if (r < WeaponSets.GunsFt) want = WeaponSet.Guns;
+            else if (r >= WeaponSets.HeatFromFt && r <= WeaponSets.HeatToFt) want = heat ? WeaponSet.Heat : WeaponSet.Guns;
+            else if (r >= WeaponSets.RadarFromFt) want = far;
+            if (want == WeaponSet.Heat && !heat) want = WeaponSet.Guns;
+            if (want == WeaponSet.Radar && !radar) want = far;
+            if (want == WeaponSet.Harm && battle.harms[me] <= 0) want = far;
+            if (want != live) best.switchTo = 1 + (int)want;
+        }
+
+        /// <summary>Me, my target, then the nearest others that are still flying.
         int[] Nearby(Battle battle, int them)
         {
             var keep = new List<int> { me, them };
@@ -672,7 +708,7 @@ namespace Ooda.Turn.Core
         /// <summary>Fire across the part of the turn whose rounds would hit the projected target, if any.</summary>
         void PlanBurst(Battle sub, ref TurnPlan plan, double turnSec)
         {
-            if (sub.ammo[0] <= 0) return;
+            if (sub.gunHeatLimit ? sub.time < sub.gunLockUntil[0] : sub.ammo[0] <= 0) return;
             var test = plan;
             test.burstStart = 0; test.burstEnd = turnSec;
             var sim = sub.Clone();
@@ -695,6 +731,13 @@ namespace Ooda.Turn.Core
             if (last < first) return;
             plan.burstStart = Math.Max(0, first - 0.15);
             plan.burstEnd = Math.Min(turnSec, last + 0.15);
+            // guns that overheat: never a burst that would cook them, keeping a tenth of a second in hand
+            if (sub.gunHeatLimit)
+            {
+                double room = GunHeat.FullSec - sub.gunHeat[0] - 0.1;
+                if (room <= 0.2) { plan.burstEnd = plan.burstStart; return; }
+                plan.burstEnd = Math.Min(plan.burstEnd, plan.burstStart + room);
+            }
         }
     }
 

@@ -301,9 +301,22 @@ namespace Ooda.Turn
             // Compact by default: your speed and the planned end of the turn, ammo, and one line on the bandit with who
             // has the energy. A click on the card opens the details (the bandit's speed and height, its damage), kept.
             bool detail = Ooda.App.Progress.HudDetail;
+            // In the Cloud Duel the board says how your speed stands against corner speed and who has the energy, so the
+            // compact card leaves both out (the energy line comes back with the details).
+            bool edgeLine = !cloudDuel || detail;
+            // The Cloud Duel's compact card is only what nothing else on the screen says: where the plan leaves you at
+            // the end of the turn, and what you have left to shoot. Your speed, height and G now are on the dials in the
+            // cockpit (when the dials are drawn), and the bandit's range and height are written on the board by it.
+            bool lean = DuelHudOn;
+            // (On the lean screen the head-up display has your speed, the end of the turn and what you have left to
+            // shoot, so the card is down to the plane's name and the turn.)
+            bool nowRow = !lean, foeRow = !lean;
+            havePlanEnd &= !lean;
+            // The lean screen has no corner card at all: the head-up display says everything (F6 brings the card back).
+            if (lean) return 10f;
             float cardW = 412f;
             float y = 16f;
-            float cardH = 6f + 28f + 21f + (havePlanEnd ? 22f : 0f) + (ownRow ? 20f : 0f) + 23f + 6f + 20f + 22f
+            float cardH = 6f + 28f + (nowRow ? 21f : 0f) + (havePlanEnd ? 22f : 0f) + (ownRow ? 20f : 0f) + (lean ? 0f : 23f) + (foeRow ? 6f + 20f : 0f) + (edgeLine ? 22f : 12f)
                         + (detail ? 19f + 20f + 12f : 0f) + 8f;   // (the details end with a row as wide as the card: room under it for the "less")
             Rect card = new Rect(10, 10, cardW, cardH);
             guiRects.Add(card);
@@ -332,8 +345,11 @@ namespace Ooda.Turn
             // Current speed, altitude, G, plus corner-speed reference
             string extra = me.RocketBurning ? "  ROCKET" : me.brakeOut ? "  BRAKE" : "";
             double corner = me.numbers.CornerKias;
-            GUI.Label(new Rect(20, y, cardW - 24f, 20), $"{me.Kias:F0} KT  ·  {me.AltFt:N0} FT  ·  {me.g:F1} G{extra}", line);
-            y += 21f;
+            if (nowRow)
+            {
+                GUI.Label(new Rect(20, y, cardW - 24f, 20), $"{me.Kias:F0} KT  ·  {me.AltFt:N0} FT  ·  {me.g:F1} G{extra}", line);
+                y += 21f;
+            }
 
             // Planned end-of-turn Energy Delta (single crisp non-wrapping line)
             if (havePlanEnd)
@@ -345,7 +361,8 @@ namespace Ooda.Turn
                 deltaStyle.normal.textColor = plan.overpull > 0 || endKias < me.numbers.stallKias * 1.15 ? ChessRed
                     : Math.Abs(endKias - corner) <= 35 ? ChessGold
                     : dKias >= 0 ? ChessGreen : ChessAmber;
-                GUI.Label(new Rect(20, y, cardW - 24f, 19), $"END {endKias:F0} KT ({dKias:+0;-0;0})  ·  {dAlt:+0;-0;0} FT  ·  CNR {corner:F0}", deltaStyle);
+                GUI.Label(new Rect(20, y, cardW - 24f, 19), cloudDuel ? $"END OF TURN  {endKias:F0} KT ({dKias:+0;-0;0})  ·  {dAlt:+0;-0;0} FT"
+                                    : $"END {endKias:F0} KT ({dKias:+0;-0;0})  ·  {dAlt:+0;-0;0} FT  ·  CNR {corner:F0}", deltaStyle);
                 y += 22f;
             }
 
@@ -354,6 +371,8 @@ namespace Ooda.Turn
                 SystemsRow(new Rect(20, y + 2, cardW - 24f, 14), Shown(0), battle.Out(0));
                 y += 20f;
             }
+
+            if (lean) return card.yMax + 8f;
 
             // Show missiles/flares only when this aircraft actually carries them (clean Ammo bar in pure Tactical mode)
             string ordText = IsManualBomber(0)
@@ -365,6 +384,8 @@ namespace Ooda.Turn
             Bar(new Rect(20, y + 2, cardW - 24f, 14), battle.ammo[0] / Math.Max(0.1, battle.combat[0].ammoSec),
                 new Color(0.9f, 0.75f, 0.2f), ordText);
             y += 23f;
+
+            if (!foeRow) return card.yMax + 8f;
 
             // Divider between YOU and BANDIT
             Fill(new Rect(20, y, cardW - 24f, 1), new Color(ChessPanelEdge.r, ChessPanelEdge.g, ChessPanelEdge.b, 0.45f));
@@ -403,8 +424,11 @@ namespace Ooda.Turn
             if (energyDiff >= EnergyEdgeFt) { edgeText = $"+ ENERGY EDGE (+{energyDiff:F0} FT He)"; edgeStyle.normal.textColor = ChessGreen; }
             else if (energyDiff <= -EnergyEdgeFt) { edgeText = $"- BANDIT ENERGY EDGE ({energyDiff:F0} FT He)"; edgeStyle.normal.textColor = ChessRed; }
             else { edgeText = "= EVEN ENERGY - POSITION DECIDES"; edgeStyle.normal.textColor = ChessAmber; }
-            GUI.Label(new Rect(20, y, cardW - 110f, 19), edgeText, edgeStyle);
-            y += 22f;
+            if (edgeLine)
+            {
+                GUI.Label(new Rect(20, y, cardW - 110f, 19), edgeText, edgeStyle);
+                y += 22f;
+            }
 
             if (detail) SystemsRow(new Rect(20, y, cardW - 24f, 14), Shown(focus), battle.Out(focus), themName);
             return card.yMax + 8f;
@@ -427,16 +451,20 @@ namespace Ooda.Turn
             float topY = 12f, pillH = 32f, gap = 8f;
             float rx = sw - 12f;
 
-            Rect menuBtn = new Rect(rx - 122f, topY, 122f, pillH);
-            guiRects.Add(menuBtn);
-            if (GUI.Button(menuBtn, "MENU (ESC)", chessPillBtn)) OpenMenu(true);
-            rx = menuBtn.x - gap;
-
-            if (view != null)
+            // (on the lean screen both are on the gun screen's options page while that screen is drawn: TurnBattle.MfdOptions.cs)
+            if (!MfdHasMenu)
             {
-                Rect camBtn = new Rect(rx - 134f, topY, 134f, pillH);
-                guiRects.Add(camBtn);
-                if (GUI.Button(camBtn, $"CAM: {view.focus}", chessPillBtn)) view.NextFocus();
+                Rect menuBtn = new Rect(rx - 122f, topY, 122f, pillH);
+                guiRects.Add(menuBtn);
+                if (GUI.Button(menuBtn, "MENU (ESC)", chessPillBtn)) OpenMenu(true);
+                rx = menuBtn.x - gap;
+
+                if (view != null)
+                {
+                    Rect camBtn = new Rect(rx - 134f, topY, 134f, pillH);
+                    guiRects.Add(camBtn);
+                    if (GUI.Button(camBtn, $"CAM: {view.focus}", chessPillBtn)) view.NextFocus();
+                }
             }
 
             // Hero FLY TURN CTA anchored right above the MFD / weapon switches (where planning finishes)
@@ -448,6 +476,8 @@ namespace Ooda.Turn
                 float anchorY = hasSwitches ? Mathf.Min(ctl.switchRow.y, ctl.weapons.y) : ctl.weapons.y;
                 float flyY = anchorY - flyH - 10f;
                 if (flyY < 60f) flyY = 60f;
+                // the Cloud Duel's lean screen keeps the corners clear: the buttons stand over the panel at the bottom centre
+                if (DuelHudOn) { var act = DuelHudActionsRect(sw); flyW = act.width; flyH = act.height; flyX = act.x; flyY = act.y; }
                 Rect flyRect = new Rect(flyX, flyY, flyW, flyH);
                 guiRects.Add(flyRect);
                 bool was = GUI.enabled;
@@ -455,8 +485,20 @@ namespace Ooda.Turn
                 GUI.enabled = canCommit;
                 string flyText = !canCommit ? (InitiativeWaiting || netWaiting ? "WAITING FOR OPPONENT..." : "THINKING...")
                     : (InitiativeOn && !IsFinalWave) ? "LOCK IN MOVE (ENTER)" : "FLY TURN (ENTER)";
-                if (GUI.Button(flyRect, flyText, chessFlyBtn)) Commit();
+                // on the lean screen it is ACT!, the A of OODA, in the head-up display's green
+                bool hud = DuelHudOn;
+                if (hud) { EnsureHudButtonStyles(); if (canCommit) flyText = "ACT!  (ENTER)"; }
+                if (GUI.Button(flyRect, flyText, hud ? hudGoBtn : chessFlyBtn)) Commit();
                 GUI.enabled = was;
+
+                // Max pull, over FLY TURN: the hardest turn without overpulling, in one press
+                if (canCommit && !IsManualBomber(0))
+                {
+                    Rect pullRect = DuelHudOn ? new Rect(flyX - HudActionGap - HudPullW, flyY, HudPullW, flyH)   // beside FLY TURN, to its left
+                                              : new Rect(flyX, flyY - 40f, flyW, 34f);
+                    guiRects.Add(pullRect);
+                    if (GUI.Button(pullRect, "MAX PULL (Q)", DuelHudOn ? hudPlainBtn : chessPillBtn)) MaxPull();
+                }
 
                 // Contextual trigger pill beside FLY TURN: manual bombers fire strictly along their aimed turret line
                 if (canCommit && IsManualBomber(0))
@@ -468,6 +510,8 @@ namespace Ooda.Turn
                         if (GUI.Button(fireRect, "FIRE GUNNERS (F)", chessLockBtn)) ToggleGunnerFire();
                     }
                 }
+                else if (canCommit && DuelHudOn)
+                    HudArmFireButton(new Rect(flyRect.xMax + HudActionGap, flyY, HudArmW, flyH));   // right of ACT! (TurnBattle.HudButtons.cs)
                 else if (canCommit && hitWindows != null && hitWindows.Count > 0 && plan.burstEnd <= plan.burstStart)
                 {
                     Rect lockRect = new Rect(flyRect.x - 210f - 10f, flyY + 4f, 210f, 40f);
@@ -497,6 +541,8 @@ namespace Ooda.Turn
             if (phase != Phase.Planning || plan.HasMarks || !ctl.pictures) return;
             EnsureChessStyles();
             bool over = plan.overpull > 0.01;
+            // (the lean screen's stick pad shows both: the dot on its ring, red past it; no pill there)
+            if (HudControlsOn) return;
             bool cornerPull = !over && gauge != null && gauge.Shake > 0.05f;
             if (!over && !cornerPull) return;
 
@@ -504,7 +550,7 @@ namespace Ooda.Turn
             float bx = ctl.stick.center.x - bw / 2f;
             // Clear both the stick caption and the ghostReport line above it (no overlap!)
             float by = ctl.stickTop - bh - 6f - (ghostReport != null ? 30f : 0f);
-            if (showMoves || plan.HasMarks) by -= 206f;
+            by -= MovesPanelLift;
             Rect r = new Rect(bx, by, bw, bh);
             Fill(r, over ? new Color(0.62f, 0.10f, 0.08f, 0.92f) : new Color(0.24f, 0.20f, 0.05f, 0.92f));
             Fill(new Rect(r.x, r.y, r.width, 2), over ? ChessRed : ChessGold);

@@ -662,9 +662,22 @@ namespace Ooda.Turn
 
         // ---------- OODA Initiative Turn-Order HUD Strip ----------
 
+        /// <summary>How many pips stand at each score on the OODA scale (kept, so drawing it makes no garbage).</summary>
+        readonly Dictionary<int, int> oodaPipStack = new Dictionary<int, int>();
+
+        /// <summary>The names over the pips when there are few enough aircraft to name each one (kept between frames).</summary>
+        readonly List<(float x, string text, Color colour)> oodaPipNames = new List<(float, string, Color)>(4);
+
+        /// <summary>Up to this many aircraft, each pip on the OODA scale carries its name and score; above it, pips are told apart by colour alone.</summary>
+        const int OodaNamedPips = 4;
+
+        /// <summary>Where the top-centre HUD ends (points from the top), so the missile warning and the IR mark go under it, not over it.</summary>
+        float topCentreBottom = 8f;
+
         /// <summary>
-        /// Draws the top-center OODA Initiative Turn-Order Strip cleanly BELOW the aircraft roster & orders bar
-        /// (so it never blocks the top aircraft selector, top-left telemetry card, or top-right Replay/Cam/Menu pills).
+        /// The OODA panel at the top centre, below the roster and orders bar. Three things, each said once:
+        /// who plans first (one plain line, the thing the score decides), what the score is made of (only the parts that
+        /// are helping or hurting now), and the scale with everyone on it.
         /// </summary>
         float DrawInitiativeBarGUI(float sw)
         {
@@ -678,12 +691,21 @@ namespace Ooda.Turn
             int myWire = WireOf(0);
             OodaScore myOoda = myWire >= 0 && myWire < oodaSched.scores.Length ? oodaSched.scores[myWire] : default;
 
-            var hdr = Kept(small, "Ooda.Hdr3", g =>
+            var hdr = Kept(small, "Ooda.Hdr4", g =>
             {
                 g.alignment = TextAnchor.MiddleCenter;
                 g.fontStyle = FontStyle.Bold;
+                g.fontSize = 15;
+                g.wordWrap = false;
+                g.clipping = TextClipping.Overflow;
+            });
+            var why = Kept(small, "Ooda.Why", g =>
+            {
+                g.alignment = TextAnchor.MiddleCenter;
+                g.fontStyle = FontStyle.Normal;
                 g.fontSize = 12;
                 g.wordWrap = false;
+                g.richText = true;
                 g.clipping = TextClipping.Overflow;
             });
             var chipSt = Kept(small, "Ooda.Chip3", g =>
@@ -694,106 +716,171 @@ namespace Ooda.Turn
                 g.wordWrap = false;
                 g.clipping = TextClipping.Overflow;
             });
-            var arrSt = Kept(small, "Ooda.Arr3", g =>
-            {
-                g.alignment = TextAnchor.MiddleCenter;
-                g.fontStyle = FontStyle.Bold;
-                g.fontSize = 13;
-                g.wordWrap = false;
-            });
-            arrSt.normal.textColor = new Color(0.68f, 0.76f, 0.86f, 0.9f);
 
             int nWaves = oodaSched.waves.Length;
-            bool insideLoop = focus > 0 && IsRevealedLocked(focus);
-            string planeTag = flight.Count > 1 ? CallSign(0).ToUpperInvariant() : "YOUR";
-            string modeTag = oodaWaitingWave ? "WAITING FOR OPPONENT"
-                : insideLoop ? "INSIDE THEIR OODA LOOP"
-                : nWaves == 1 ? "SIMULTANEOUS TURN"
-                : "LOCK IN FIRST";
-            string headerText = $"{planeTag} OODA {myOoda.score} ({myOoda.Breakdown()})  ·  {modeTag}";
-
-            // Compact, clear wave chips that always fit between the left telemetry and right buttons
-            var chipTexts = new string[nWaves];
-            var chipWidths = new float[nWaves];
-            float arrowW = 16f;
-            float totalChipsW = 0f;
+            int myWave = -1, planners = 0;
             for (int w = 0; w < nWaves; w++)
             {
-                var wave = oodaSched.waves[w];
-                bool done = w < oodaWave;
-                bool active = w == oodaWave;
-                bool hasMine = WaveHasMyPlane(w);
-                bool hasFoe = wave.planes.Any(wire => { int l = LocalOf(wire); return l >= 0 && l < battle.Count && battle.side[l] != battle.side[0]; });
-
-                string who;
-                if (hasMine && hasFoe) who = "TIED";
-                else if (hasMine)
-                {
-                    int myCount = wave.planes.Count(wire => { int l = LocalOf(wire); return l >= 0 && l < battle.Count && (Online ? net.seating.Mine(l) : battle.side[l] == battle.side[0]); });
-                    who = myCount == 1 ? (flight.Count > 1 ? CallSign(LocalOf(wave.planes[0])).ToUpperInvariant() : "YOU") : $"YOUR FLIGHT ({myCount})";
-                }
-                else
-                {
-                    who = wave.planes.Length == 1 ? EnemyName(LocalOf(wave.planes[0])).ToUpperInvariant() : $"BANDITS ({wave.planes.Length})";
-                }
-
-                string badge = done ? "OK" : active ? (hasMine && !oodaWaitingWave ? "NOW" : "...") : "NEXT";
-                chipTexts[w] = $"{w + 1}. {who} · {wave.ScoreLabel} ({badge})";
-                chipWidths[w] = Mathf.Max(128f, chipSt.CalcSize(new GUIContent(chipTexts[w])).x + 20f);
-                totalChipsW += chipWidths[w];
-                if (w < nWaves - 1) totalChipsW += arrowW;
+                planners += oodaSched.waves[w].planes.Length;
+                if (myWave < 0 && WaveHasMyPlane(w)) myWave = w;
             }
+            bool named = planners <= OodaNamedPips;
+            // Compact (a few aircraft, the details shut): one line and the scale with the names on it, nothing else. A
+            // click on the panel, like a click on the card at the top left, opens the details: what the score is made
+            // of, the waves' numbers, and which end of the scale is which.
+            bool compact = named && !Ooda.App.Progress.HudDetail;
 
-            float headerW = hdr.CalcSize(new GUIContent(headerText)).x + 28f;
-            float panelW = Mathf.Max(360f, Mathf.Max(totalChipsW + 22f, headerW));
-            float panelH = 60f;
+            // The one thing the score decides, in plain words: do you choose before the others, or after seeing their moves.
+            string who = flight.Count > 1 ? $"{CallSign(0).ToUpperInvariant()} PLANS" : "YOU PLAN";
+            string headerText;
+            Color headerColor;
+            if (oodaWaitingWave) { headerText = "WAITING FOR OPPONENT"; headerColor = ChessAmber; }
+            else if (nWaves == 1 || myWave < 0) { headerText = "ALL PLAN AT ONCE  ·  no one sees a move"; headerColor = ChessCream; }
+            else if (myWave == nWaves - 1) { headerText = $"{who} LAST  ·  you see their move"; headerColor = ChessGreen; }
+            else if (myWave == 0) { headerText = $"{who} FIRST  ·  they see your move"; headerColor = ChessRed; }
+            else { headerText = $"{who} {myWave + 1} OF {nWaves}  ·  you see the moves before yours"; headerColor = ChessAmber; }
+
+            // What the score is made of: the base, then only the parts that are helping (green) or hurting (red) now.
+            string whyText = $"OODA {myOoda.score} = {OodaInitiative.BaseScore} base";
+            bool anyFactor = false;
+            var whyParts = oodaWhyParts; whyParts.Clear();
+            foreach (var f in myOoda.Factors())
+            {
+                if (f.value == 0) continue;
+                anyFactor = true;
+                whyParts.Add((f.name, f.value));
+                whyText += $"   <color=#{ColorUtility.ToHtmlStringRGB(FactorColor(f.value))}>{Signed(f.value)} {f.name}</color>";
+            }
+            if (!anyFactor) whyText += "   (nothing helping or hurting)";
+
+            // The OODA scale: one ruler of scores, low on the left (plans first) to high on the right (plans last, seeing
+            // the moves locked in before it). Each aircraft is a pip at its score (yours gold, your side blue, theirs
+            // red), stacked where scores tie; each planning wave is a band over the scores it covers, green once locked in,
+            // gold when it is yours to plan now, red while the other side plans, dim when still to come. With a few
+            // aircraft each pip carries its name and score; with many (16 a side) pips stack, a tall stack folds into a
+            // count, and the ruler's numbers and a colour key take the names' place.
+            int lo = 100, hi = 5;
+            for (int w = 0; w < nWaves; w++) { lo = Mathf.Min(lo, oodaSched.waves[w].score); hi = Mathf.Max(hi, oodaSched.waves[w].maxScore); }
+            lo = Mathf.Max(5, lo - 10); hi = Mathf.Min(100, hi + 10);
+            while (hi - lo < 40) { if (lo > 5) lo -= 5; if (hi - lo < 40 && hi < 100) hi += 5; if (lo <= 5 && hi >= 100) break; }
+
+            // the lean screen has its own: thin lines on the sky, no box (TurnBattle.OodaStrip.cs)
+            if (DuelHudOn && compact) return DuelOodaStrip(sw, y, myWave, nWaves, lo, hi, whyParts);
+
+            float panelW = compact ? Mathf.Max(380f, hdr.CalcSize(new GUIContent(headerText)).x + 28f)
+                                   : Mathf.Max(560f, hdr.CalcSize(new GUIContent(headerText)).x + 28f, why.CalcSize(new GUIContent(whyText)).x + 28f);
+            float panelH = compact ? 66f : named ? 112f : 126f;
             float px = (sw - panelW) * 0.5f;
             if (y < 235f && px < 432f) px = Mathf.Min(432f, sw - panelW - 12f);
 
             Rect panel = new Rect(px, y, panelW, panelH);
             guiRects.Add(panel);
-            DrawChessCard(panel);
+            if (DuelHudOn) HudFrame(panel); else DrawChessCard(panel);   // green-edged like the rest of the head-up display
+            if (named && GUI.Button(panel, GUIContent.none, GUIStyle.none)) Ooda.App.Progress.HudDetail = !Ooda.App.Progress.HudDetail;
 
-            hdr.normal.textColor = insideLoop ? ChessGreen
-                : oodaWaitingWave ? ChessAmber
-                : ChessCream;
+            hdr.normal.textColor = headerColor;
             GUI.Label(new Rect(px + 8f, y + 5f, panelW - 16f, 20f), headerText, hdr);
+            why.normal.textColor = ChessMuted;
+            if (!compact) GUI.Label(new Rect(px + 8f, y + 25f, panelW - 16f, 16f), whyText, why);
 
-            float cx = px + (panelW - totalChipsW) * 0.5f;
-            float cy = y + 29f;
-            float ch = 25f;
-            arrSt.normal.textColor = ChessPanelEdge;
+            float rx = px + 22f, rw = panelW - 44f, bandTop = compact ? y + 14f : y + 44f, baseY = compact ? y + 57f : y + 90f;
+            float X(int score) => rx + (score - lo) / (float)Mathf.Max(1, hi - lo) * rw;
 
+            // the waves' bands, with their order and state on top
             for (int w = 0; w < nWaves; w++)
             {
-                bool done = w < oodaWave;
-                bool active = w == oodaWave;
-                bool hasMine = WaveHasMyPlane(w);
+                var wave = oodaSched.waves[w];
+                bool done = w < oodaWave, active = w == oodaWave, hasMine = WaveHasMyPlane(w);
+                Color c = done ? ChessGreen : active && hasMine && !oodaWaitingWave ? ChessGold : active ? ChessRed : ChessPanelEdge;
+                float x0 = X(wave.score) - 9f, x1 = X(wave.maxScore) + 9f;
+                Fill(new Rect(x0, bandTop + 14f, x1 - x0, baseY - bandTop - 14f), new Color(c.r, c.g, c.b, active ? 0.22f : 0.10f));
+                Fill(new Rect(x0, bandTop + 14f, x1 - x0, 2f), new Color(c.r, c.g, c.b, active ? 1f : 0.6f));
+                string badge = done ? "done" : active ? (hasMine && !oodaWaitingWave ? "NOW" : "planning") : "next";
+                chipSt.normal.textColor = active ? c : done ? ChessGreen : ChessMuted;
+                if (!compact) GUI.Label(new Rect((x0 + x1) / 2 - 50f, bandTop - 1f, 100f, 15f), $"{w + 1} {badge}", chipSt);
+            }
 
-                Rect cr = new Rect(cx, cy, chipWidths[w], ch);
-                Color bg = done ? new Color(0.10f, 0.22f, 0.13f, 0.94f)
-                    : active && hasMine && !oodaWaitingWave ? new Color(0.28f, 0.23f, 0.10f, 0.96f)
-                    : active ? new Color(0.36f, 0.12f, 0.10f, 0.94f)
-                    : new Color(0.11f, 0.13f, 0.09f, 0.88f);
-                Color topBar = done ? ChessGreen
-                    : active && hasMine && !oodaWaitingWave ? ChessGold
-                    : active ? ChessRed
-                    : new Color(ChessPanelEdge.r, ChessPanelEdge.g, ChessPanelEdge.b, 0.55f);
-                Fill(cr, bg);
-                Fill(new Rect(cr.x, cr.y, cr.width, 2f), topBar);
-                Fill(new Rect(cr.x, cr.yMax - 1f, cr.width, 1f), new Color(topBar.r, topBar.g, topBar.b, 0.35f));
-                chipSt.normal.textColor = active && hasMine && !oodaWaitingWave ? ChessGold
-                    : active ? ChessCream
-                    : done ? ChessGreen
-                    : ChessMuted;
-                GUI.Label(cr, chipTexts[w], chipSt);
+            // the ruler: a tick every 5, and (when the pips carry no names) a number every 10
+            Fill(new Rect(rx, baseY, rw, 1.5f), new Color(ChessCream.r, ChessCream.g, ChessCream.b, 0.7f));
+            var tickSt = Kept(small, "Ooda.Tick", g => { g.alignment = TextAnchor.UpperCenter; g.fontSize = 10; g.wordWrap = false; g.clipping = TextClipping.Overflow; });
+            tickSt.normal.textColor = ChessMuted;
+            for (int s = (lo + 4) / 5 * 5; s <= hi; s += 5)
+            {
+                bool ten = s % 10 == 0;
+                Fill(new Rect(X(s) - 0.5f, baseY, 1f, ten ? 5f : 3f), new Color(ChessCream.r, ChessCream.g, ChessCream.b, ten ? 0.8f : 0.45f));
+                if (ten && !named) GUI.Label(new Rect(X(s) - 14f, baseY + 4f, 28f, 12f), s.ToString(), tickSt);
+            }
 
-                cx += chipWidths[w];
-                if (w < nWaves - 1)
+            // the pips: everyone planning this turn, at their score, stacked where they tie
+            var stack = oodaPipStack;
+            stack.Clear();
+            oodaPipNames.Clear();
+            float pip = named ? 10f : 8f;
+            const float gap = 2f;
+            const int maxStack = 4;
+            for (int w = 0; w < nWaves; w++)
+                foreach (int wire in oodaSched.waves[w].planes)
                 {
-                    GUI.Label(new Rect(cx, cy, arrowW, ch), ">", arrSt);
-                    cx += arrowW;
+                    int l = LocalOf(wire);
+                    if (l < 0 || l >= battle.Count || wire < 0 || wire >= oodaSched.scores.Length) continue;
+                    int s = oodaSched.scores[wire].score;
+                    stack.TryGetValue(s, out int k);
+                    stack[s] = k + 1;
+                    float cx = X(s);
+                    if (k >= maxStack) continue;   // counted, drawn as "+n" over the stack below
+                    bool mine = l == 0, ours = battle.side[l] == battle.side[0];
+                    Color pc = mine ? ChessGold : ours ? new Color(0.45f, 0.72f, 1f, 1f) : ChessRed;
+                    var pr = new Rect(cx - pip / 2, baseY - 3f - (k + 1) * (pip + gap), pip, pip);
+                    Fill(pr, pc);
+                    if (mine)
+                    {
+                        Fill(new Rect(pr.x - 1.5f, pr.y - 1.5f, pr.width + 3f, 1.5f), ChessCream);
+                        Fill(new Rect(pr.x - 1.5f, pr.yMax, pr.width + 3f, 1.5f), ChessCream);
+                    }
+                    if (named)
+                    {
+                        // kept in order from left to right, so names that would run into each other can be moved apart
+                        string text = $"{(mine ? "YOU" : ours ? CallSign(l).ToUpperInvariant() : EnemyName(l).ToUpperInvariant())} {s}";
+                        int at = oodaPipNames.Count;
+                        while (at > 0 && oodaPipNames[at - 1].x > cx) at--;
+                        oodaPipNames.Insert(at, (cx, text, pc));
+                    }
                 }
+            foreach (var kv in stack)
+                if (kv.Value > maxStack)
+                {
+                    tickSt.normal.textColor = ChessCream;
+                    GUI.Label(new Rect(X(kv.Key) - 14f, baseY - 3f - (maxStack + 1) * (pip + gap) - 2f, 28f, 12f), $"+{kv.Value - maxStack}", tickSt);
+                }
+
+            // the names: each over its pip, moved right when the one before it is in the way
+            if (named)
+            {
+                var nameSt = Kept(small, "Ooda.PipName", g => { g.alignment = TextAnchor.MiddleLeft; g.fontStyle = FontStyle.Bold; g.fontSize = 12; g.wordWrap = false; g.clipping = TextClipping.Overflow; });
+                float nameY = baseY - 3f - (pip + gap) - 17f, prevRight = px + 4f;
+                foreach (var n in oodaPipNames)
+                {
+                    float nw = nameSt.CalcSize(new GUIContent(n.text)).x;
+                    float nx = Mathf.Max(n.x - nw / 2, prevRight);
+                    nameSt.normal.textColor = n.colour;
+                    GUI.Label(new Rect(nx, nameY, nw + 4f, 15f), n.text, nameSt);
+                    prevRight = nx + nw + 8f;
+                }
+            }
+
+            // which end is which, and (only when the pips carry no names) what the colours mean, on a row of its own
+            if (compact) return y + panelH + 6f;
+            var endSt = Kept(small, "Ooda.Ends", g => { g.fontSize = 10; g.wordWrap = false; g.clipping = TextClipping.Overflow; });
+            endSt.normal.textColor = ChessMuted;
+            float endY = named ? baseY + 5f : y + panelH - 16f;
+            endSt.alignment = TextAnchor.MiddleLeft;
+            GUI.Label(new Rect(rx, endY, 120f, 14f), "< PLANS FIRST", endSt);
+            endSt.alignment = TextAnchor.MiddleRight;
+            GUI.Label(new Rect(rx + rw - 120f, endY, 120f, 14f), "PLANS LAST >", endSt);
+            if (!named)
+            {
+                endSt.alignment = TextAnchor.MiddleCenter;
+                GUI.Label(new Rect(rx + 124f, endY, rw - 248f, 14f), "gold you · blue friends · red bandits", endSt);
             }
 
             return y + panelH + 6f;

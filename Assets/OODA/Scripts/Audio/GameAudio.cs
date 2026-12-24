@@ -29,9 +29,9 @@ namespace Ooda.Audio
         static float volume = -1;
 
         AudioClip[] clips;
-        AudioClip piston, jet, wind;
+        AudioClip piston, jet, wind, growl, tone;
         AudioSource[] voices;
-        AudioSource engine, air, ui;
+        AudioSource engine, air, ui, seeker;
         readonly float[] lastPlayed = new float[Enum.GetValues(typeof(Sfx)).Length];
         float engineLevel, engineThrottle, airLevel;
         bool engineJet, silent;
@@ -67,6 +67,8 @@ namespace Ooda.Audio
             piston = Clip("piston", Synth.PistonLoop());
             jet = Clip("jet", Synth.JetLoop());
             wind = Clip("wind", Synth.WindLoop());
+            growl = Clip("seeker growl", Synth.SeekerGrowl());
+            tone = Clip("seeker tone", Synth.SeekerTone());
 
             voices = new AudioSource[Voices];
             for (int i = 0; i < Voices; i++) voices[i] = Source(false);
@@ -74,6 +76,7 @@ namespace Ooda.Audio
             ui.ignoreListenerPause = true;   // the menu's buttons still tick while the battle is paused
             engine = Source(true);
             air = Source(true);
+            seeker = Source(true);
             for (int i = 0; i < lastPlayed.Length; i++) lastPlayed[i] = -10;
         }
 
@@ -160,6 +163,19 @@ namespace Ooda.Audio
         }
         int engineSetFrame = -10;
 
+        /// <summary>
+        /// The heat-seeker's sound, set every frame by whoever shows it: 0 quiet, 1 the growl (it sees heat), 2 the lock
+        /// tone. Left alone for a moment it goes quiet, like the engine.
+        /// </summary>
+        public static void Seeker(int mode)
+        {
+            var a = Get();
+            if (a == null) return;
+            a.seekerMode = mode;
+            a.seekerSetFrame = Time.frameCount;
+        }
+        int seekerMode, seekerSetFrame = -10;
+
         void Update()
         {
             AudioListener.volume = silent ? 0 : Volume;
@@ -182,6 +198,11 @@ namespace Ooda.Audio
             air.clip = wind;
             air.volume = Mathf.MoveTowards(air.volume, set ? airLevel * 0.35f : 0f, dt * 0.5f);
             Run(air);
+            int sm = Time.frameCount - seekerSetFrame <= 2 ? seekerMode : 0;
+            var sc = sm == 2 ? tone : growl;
+            if (sm != 0 && seeker.clip != sc) { seeker.clip = sc; if (seeker.isPlaying) seeker.Play(); }
+            seeker.volume = Mathf.MoveTowards(seeker.volume, sm == 0 ? 0f : sm == 2 ? 0.32f : 0.22f, dt * 6f);
+            Run(seeker);
         }
 
         static void Run(AudioSource s)

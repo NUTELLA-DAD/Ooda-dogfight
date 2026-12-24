@@ -59,5 +59,21 @@ namespace Ooda.Turn
             if (GUI.Button(new Rect(x, y, 87, 30), "Recenter")) RecenterView();
             if (GUI.Button(new Rect(x + 93, y, 87, 30), view.followHeading ? "Follow: on" : "Follow: off")) ToggleFollow();
         }
+
+        /// <summary>
+        /// How much of the view, from the top, is clear of the cockpit along the bottom of the screen: 1 with no cockpit
+        /// drawn (the replay, the briefing, the turn playing once the cockpit has faded), else down to the top of the
+        /// dash (the stick's caption). The camera frames the fight in that part (TurnCamera.clearFraction), and it eases
+        /// with the cockpit's fade, so the view doesn't jump when a turn starts or ends.
+        /// </summary>
+        float CockpitClearFraction()
+        {
+            if (replaying || briefing || ctl.stickTop <= 0) return 1f;
+            float sh = Screen.height / Mathf.Max(1f, guiScale);
+            return Mathf.Lerp(1f, Mathf.Clamp(ctl.stickTop / sh, MinClearFraction, 1f), hudAlpha);
+        }
+
+        /// <summary>The cockpit is never taken to cover more than this much less than the whole view, whatever the window's shape.</summary>
+        const float MinClearFraction = 0.5f;
     }
 }

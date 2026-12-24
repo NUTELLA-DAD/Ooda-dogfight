@@ -58,7 +58,7 @@ namespace Ooda.UI
         int shot;
         Vector3 flybyAt;
 
-        static bool tutorialFromArgs;
+        static bool tutorialFromArgs, cloudDuelFromArgs;
 
         void Start()
         {
@@ -66,6 +66,7 @@ namespace Ooda.UI
             var args = System.Environment.GetCommandLineArgs();
             if (System.Array.IndexOf(args, "-squadshots") >= 0 || System.Array.IndexOf(args, "-castleshots") >= 0) { pick = System.Array.IndexOf(args, "-war") >= 0 ? (int)TurnBattle.Mission.AllOutWar : 0; Play(); return; }   // (-war: the same self-tests in All-Out War)   // the squad controls' and the castle raid's self-tests (see TurnBattle.SquadShots, TurnBattle.CastleShots)
             if (System.Array.IndexOf(args, "-dogfight") >= 0 || System.Array.IndexOf(args, "-dogfightbot") >= 0 || System.Array.IndexOf(args, "-damageshots") >= 0 || System.Array.IndexOf(args, "-grappleshots") >= 0 || System.Array.IndexOf(args, "-portalshots") >= 0) { pick = 2; LoadBattle(); return; }   // straight into the one on one (the bot flies it, see TurnBattle.Bot)
+            if (!cloudDuelFromArgs && System.Array.IndexOf(args, "-cloudduel") >= 0) { cloudDuelFromArgs = true; ChosenMission = (int)TurnBattle.Mission.Dogfight; SceneManager.LoadScene(battleScene); return; }   // -cloudduel: straight into the Cloud Duel (TurnBattle.CloudDuelSetUp reads it), once
             if (!tutorialFromArgs && System.Array.IndexOf(args, "-tutorial") >= 0) { tutorialFromArgs = true; ChosenMission = (int)TurnBattle.Mission.Dogfight; SceneManager.LoadScene(battleScene); return; }   // -tutorial N: straight into lesson N (TurnBattle.TutorialSetUp reads N), once
             if (cam == null) cam = Camera.main;
             setup.stage.craftPrefabs = craftPrefabs != null && craftPrefabs.Length > 0 ? craftPrefabs : new[] { fighterPrefab };
@@ -175,7 +176,7 @@ namespace Ooda.UI
             if (setup.open) { SetupKeys(setup.Keys()); return; }   // the dogfight's briefing has the keys while it is up
             if (hangar.open) { HangarKeys(hangar.Keys()); return; }   // and the hangar while it is
             if (settingsOpen) { if (kb != null && (kb.escapeKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame) || pad != null && pad.buttonEast.wasPressedThisFrame) settingsOpen = false; return; }
-            if (moreModesOpen) { if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) moreModesOpen = false; return; }
+            if (moreModesOpen) { if (kb != null && kb.dKey.wasPressedThisFrame) { moreModesOpen = false; PlayCloudDuel(); return; } if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) moreModesOpen = false; return; }
             if (offerOpen)   // training offered: Enter or T takes it, Esc goes back to the title
             {
                 if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.tKey.wasPressedThisFrame) || pad != null && pad.buttonSouth.wasPressedThisFrame) { offerOpen = false; PlayTutorial(); }
@@ -184,6 +185,7 @@ namespace Ooda.UI
             }
             if (kb != null && kb.oKey.wasPressedThisFrame) { OpenLobby(); return; }
             if (kb != null && kb.tKey.wasPressedThisFrame) { PlayTutorial(); return; }
+            if (kb != null && kb.dKey.wasPressedThisFrame) { PlayCloudDuel(); return; }   // the Cloud Duel prototype
             // C (pad X) opens the squadron briefing to change the fight; M (pad Y) the other modes
             if ((kb != null && kb.cKey.wasPressedThisFrame) || (pad != null && pad.buttonWest.wasPressedThisFrame)) { Customize(); return; }
             if ((kb != null && kb.mKey.wasPressedThisFrame) || (pad != null && pad.buttonNorth.wasPressedThisFrame)) { moreModesOpen = true; return; }
@@ -397,16 +399,27 @@ namespace Ooda.UI
             SceneManager.LoadScene(battleScene);
         }
 
+        /// <summary>The Cloud Duel prototype: a one on one over the Cloud Sea with hand-fired missiles (TurnBattle.CloudDuel.cs).</summary>
+        public void PlayCloudDuel()
+        {
+            TurnBattle.CloudDuelRequested = true;
+            ChosenMission = (int)TurnBattle.Mission.Dogfight;
+            SceneManager.LoadScene(battleScene);
+        }
+
         bool settingsOpen, moreModesOpen;
 
         void MoreModesGUI(float sw, float sh)
         {
             bool hasJet = Application.CanStreamedLevelBeLoaded(jetScene);
-            float w = 560, h = hasJet ? 430 : 354, x = (sw - w) / 2, y = (sh - h) / 2;
+            float w = 560, h = (hasJet ? 430 : 354) + 70, x = (sw - w) / 2, y = (sh - h) / 2;
             GUI.Box(new Rect(x, y, w, h), GUIContent.none);
             GUI.Box(new Rect(x, y, w, h), GUIContent.none);
             GUI.Label(new Rect(x, y + 14, w, 40), "MORE MODES", sub);
             float bx = x + 32, bw = w - 64, ry = y + 66;
+            if (GUI.Button(new Rect(bx, ry, bw, 56), "Cloud Duel (prototype, D)\nP-51 v Bf 109 in the clouds: turn-circle board, missiles fired by hand", button))
+            { moreModesOpen = false; PlayCloudDuel(); }
+            ry += 70;
             if (GUI.Button(new Rect(bx, ry, bw, 56), "Online (O)\nA dogfight with a friend on another machine", button))
             { moreModesOpen = false; OpenLobby(); }
             ry += 70;
