@@ -765,6 +765,8 @@ namespace Ooda.Turn
             while (hi - lo < 40) { if (lo > 5) lo -= 5; if (hi - lo < 40 && hi < 100) hi += 5; if (lo <= 5 && hi >= 100) break; }
 
             // the lean screen has its own: thin lines on the sky, no box (TurnBattle.OodaStrip.cs)
+            // (with wingmen it is a timeline of who plans when, by name)
+            if (DuelHudOn && planners >= OodaOrderMin && planners <= OodaOrderMax) return DuelOodaOrder(sw, y, myWave, nWaves, planners, whyParts);
             if (DuelHudOn && compact) return DuelOodaStrip(sw, y, myWave, nWaves, lo, hi, whyParts);
 
             float panelW = compact ? Mathf.Max(380f, hdr.CalcSize(new GUIContent(headerText)).x + 28f)
