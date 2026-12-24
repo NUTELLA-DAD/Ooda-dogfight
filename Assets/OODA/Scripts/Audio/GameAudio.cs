@@ -37,6 +37,13 @@ namespace Ooda.Audio
         bool engineJet, silent;
         int hotBefore;
 
+        /// <summary>No sound at all (the self-tests); film mode turns it on while it records the replay.</summary>
+        public static bool Silent
+        {
+            get { var a = Get(); return a == null || a.silent; }
+            set { var a = Get(); if (a != null) a.silent = value; }
+        }
+
         public static GameAudio Get()
         {
             if (instance != null || quitting) return instance;

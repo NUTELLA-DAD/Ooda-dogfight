@@ -7,17 +7,20 @@ using UnityEngine.Video;
 namespace Ooda.UI
 {
     /// <summary>
-    /// The first thing the game shows, in three cards, while the title loads behind them.
+    /// The first thing the game shows, in four cards, while the title loads behind them.
     /// <list type="number">
     /// <item>The studio card: the Lost Wingman Rejoin Co. film (<c>Resources/Logos/RejoinCo.mp4</c>), the four-ship
     /// flying in and rejoining into the logo, as on the Lost Wingman site.</item>
     /// <item>The game card (<c>Resources/Logos/OodaFurball.mp4</c>), the screen in two halves: on the left the red and
     /// blue planes loop into the OODA logo, with "Flight model and AI engine" under it, then on the right the red and
     /// blue planes turn round the cloud into the FURBALL! logo.</item>
+    /// <item>The gameplay montage (<c>Resources/Logos/Montage.mp4</c>): thirty seconds of the after-action replay's best
+    /// moments from AI fights, with the game's own sound over a music bed, made with film mode (TurnBattle.Film,
+    /// <c>-film</c>). Any key, click or pad button ends it at once, and <c>-nomontage</c> leaves it out.</item>
     /// <item>The legal card: the copyright and trademark lines (<see cref="LegalLines"/>, placeholders for now). It
     /// holds for at least <see cref="legalSeconds"/> and until the title has loaded, then fades out over the title.</item>
     /// </list>
-    /// All three are on the site's night navy. Any key, click or pad button jumps to the end of the film playing. The films are made from the site by
+    /// All four are on the site's night navy. Any key, click or pad button jumps to the end of the logo film playing (and ends the montage). The logo films are made from the site by
     /// <c>Tools~/ArtPipeline/logos/film_logos.js</c>. The screen lives in <c>Scenes/Boot.unity</c> (made by
     /// OODA > Build Boot Screen, and by every Build Windows Game, which puts it first in the build). Start the game
     /// with <c>-nologos</c> to go straight to the legal card.
@@ -86,6 +89,8 @@ namespace Ooda.UI
             {
                 yield return Play("Logos/RejoinCo", Night);
                 yield return Play("Logos/OodaFurball", Night);
+                if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nomontage") < 0)
+                    yield return Play("Logos/Montage", Night, true);
             }
 
             // the legal card, over the last film (or the ground), until the title is ready and it has been readable
@@ -108,14 +113,21 @@ namespace Ooda.UI
         }
 
         /// <summary>Plays one film from Resources to its end, or jumps to its last frame if a key cuts it short. A film
-        /// already up fades out to the ground first, and this one fades in over it.</summary>
-        IEnumerator Play(string clipPath, Color around)
+        /// already up fades out to the ground first, and this one fades in over it. A montage plays its sound (at the
+        /// game's volume) and a key ends it at once rather than jumping to its last frame.</summary>
+        IEnumerator Play(string clipPath, Color around, bool montage = false)
         {
             var clip = Resources.Load<VideoClip>(clipPath);
             if (clip == null) { Debug.LogWarning($"OODA: the loading screen can't find the film {clipPath}."); yield break; }
             for (float t = 0, from = filmShown; from > 0f && t < crossSeconds; t += Time.unscaledDeltaTime) { filmShown = from * (1f - t / crossSeconds); yield return null; }
             filmShown = 0f;
             player.clip = clip;
+            player.audioOutputMode = montage && clip.audioTrackCount > 0 ? VideoAudioOutputMode.Direct : VideoAudioOutputMode.None;
+            if (montage && clip.audioTrackCount > 0)
+            {
+                player.EnableAudioTrack(0, true);
+                player.SetDirectAudioVolume(0, Ooda.Audio.GameAudio.Volume);
+            }
             player.Prepare();
             for (float wait = 0; !player.isPrepared && wait < 5f; wait += Time.unscaledDeltaTime) yield return null;
             if (!player.isPrepared) { Debug.LogWarning($"OODA: the film {clipPath} would not start."); yield break; }
@@ -131,6 +143,7 @@ namespace Ooda.UI
                 if (skip)
                 {
                     skip = false;
+                    if (montage) { player.Stop(); break; }   // straight on to the legal card
                     if (!player.canSetTime) break;
                     player.frame = last;   // straight to the finished logo
                     for (float t = 0; t < 0.6f; t += Time.unscaledDeltaTime) yield return null;
@@ -138,7 +151,7 @@ namespace Ooda.UI
                 }
                 yield return null;
             }
-            player.Pause();   // keep the last picture up while the next card comes
+            if (player.isPlaying) player.Pause();   // keep the last picture up while the next card comes
         }
 
         void Update()
