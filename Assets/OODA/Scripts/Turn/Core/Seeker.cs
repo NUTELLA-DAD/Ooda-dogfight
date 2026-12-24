@@ -4,10 +4,11 @@ using Ooda.Flight.Core;
 namespace Ooda.Turn.Core
 {
     /// <summary>
-    /// The heat-seeker's eye when the pilot fires it by hand (the Cloud Duel; Battle.manualSeekers). There is no lock tone
-    /// and no auto launch: the missile leaves at the moment the plan says (TurnPlan.missileAt), and its seeker takes
-    /// whatever looks hottest inside its narrow cone off the nose at that moment. Nothing hot enough there, and it flies
-    /// on dumb. The pilot judges the shot from the IR view, the same picture the seeker sees.
+    /// The heat-seeker's eye when the pilot fires it by hand (the Cloud Duel; Battle.manualSeekers). There is no auto
+    /// launch: the missile leaves at the moment the plan says (TurnPlan.missileAt). Before that the seeker locks (Watch,
+    /// Battle.TrackIrLocks): an enemy held in its cone for LockSec with a strong enough signal, and a missile fired locked
+    /// goes for it. Fired without a lock, it takes whatever looks hottest inside the cone at that moment (Acquire), and
+    /// with nothing hot enough there it flies on dumb. The HUD shows the lock (Turn/TurnBattle.IrLock.cs).
     ///
     /// What the seeker sees: every other aircraft's engine heat (Heat.Of, so mostly from astern), and every burning flare.
     /// A cloud between the seeker and a heat source hides it (Battle.CloudBetween). Point it near the sun and the sun
@@ -28,13 +29,60 @@ namespace Ooda.Turn.Core
         /// cone (Missile.LockConeDeg): the shot is the pilot's to line up. (The AIM-9B's seeker saw about 4 degrees across;
         /// this is wider so a 3 second turn's arrow can put it there.)
         /// </summary>
-        public const double ConeDeg = 8;
+        public const double ConeDeg = 10;
         /// <summary>The weakest signal the seeker takes (1: a full-throttle piston engine from dead astern at 9,000 ft).</summary>
         public const double MinSignal = 1;
         /// <summary>Pointing within this many degrees of the sun, the seeker takes the sun.</summary>
         public const double SunConeDeg = 12;
         /// <summary>The sun must be at least this many degrees above the horizon to blind the seeker.</summary>
         public const double SunMinElevDeg = 0;
+
+        /// <summary>
+        /// The lock (Battle.irLockSec): a target held in the cone with a strong enough signal for LockSec locks it; out of the
+        /// cone or too faint the lock drains LockDrain times as fast. A lock lost and won back within ShakySec counts as
+        /// shaky: the HUD's lock light flashes instead of burning steady.
+        /// </summary>
+        public const double LockSec = 1.0, LockDrain = 2.0, ShakySec = 1.0;
+
+        /// <summary>What the seeker sees in its cone now, for the HUD: tracking toward a lock, locked, or why it can't.</summary>
+        public enum Status : byte { None, Tracking, Locked, TooFar, TooClose, TooCold, Cloud, Sun }
+
+        /// <summary>The lock light: off, flashing (tracking, or a shaky lock), steady (a solid lock).</summary>
+        public enum Light : byte { Off, Flash, Steady }
+
+        /// <summary>
+        /// One look for the lock: the enemy nearest the nose inside the cone (-1 none), and what the seeker makes of it, with
+        /// its range and how far away the seeker could take it as it looks now (both ft).
+        /// </summary>
+        public static Status Watch(Battle b, int shooter, out int seen, out double rangeFt, out double reachFt)
+        {
+            seen = -1; rangeFt = reachFt = 0;
+            var m = b.planes[shooter];
+            Vec3d eye = m.state.pos, fwd = m.Forward;
+            if (SunInCone(b.sunDir, fwd)) return Status.Sun;
+            double cos = Math.Cos(ConeDeg * Math.PI / 180), best = -2;
+            for (int j = 0; j < b.Count; j++)
+            {
+                if (j == shooter || b.Out(j) || b.side[j] == b.side[shooter]) continue;
+                Vec3d r = b.planes[j].state.pos - eye;
+                double range = r.Length;
+                if (range < 1) continue;
+                double d = Vec3d.Dot(r * (1 / range), fwd);
+                if (d >= cos && d > best) { best = d; seen = j; rangeFt = range; }
+            }
+            if (seen < 0) return Status.None;
+            double heat = b.HeatOf(seen, eye);
+            reachFt = ReachFt(heat);
+            if (rangeFt < Missile.MinRangeFt) return Status.TooClose;
+            if (Battle.CloudBetween(eye, b.planes[seen].state.pos)) return Status.Cloud;
+            if (rangeFt > reachFt)
+            {
+                // would it take this one hot and tail-on? then it's too cold as it looks now; if not, simply too far
+                double hottest = Heat.Engine(b.combat[seen], 1, true, false);
+                return rangeFt <= ReachFt(hottest) ? Status.TooCold : Status.TooFar;
+            }
+            return Status.Tracking;
+        }
 
         /// <summary>What a seeker took at launch.</summary>
         public enum Took { Nothing, Aircraft, Flare, Sun }

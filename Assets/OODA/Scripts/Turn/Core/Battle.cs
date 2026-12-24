@@ -79,6 +79,14 @@ namespace Ooda.Turn.Core
         /// </summary>
         public bool gunHeatLimit;
         public double[] gunHeat = new double[0], gunLockUntil = new double[0];
+        /// <summary>
+        /// The heat-seekers' locks, with manualSeekers (see Seeker.Watch, TrackIrLocks): whom each one is locking (-1 no
+        /// one) and for how long it has held them (s, locked at Seeker.LockSec), when it last lost a lock (battle time, for
+        /// the shaky light), and the last look (status, the enemy in the cone, range and reach, ft).
+        /// </summary>
+        public int[] irLockTarget = new int[0], irSeen = new int[0];
+        public double[] irLockSec = new double[0], irLostAt = new double[0], irRangeFt = new double[0], irReachFt = new double[0];
+        public Seeker.Status[] irStatus = new Seeker.Status[0];
         public int[] missiles = new int[0];          // missiles left
         public int[] flares = new int[0];            // flares left
         /// <summary>Radar missiles and chaff left (see Radar); jets only.</summary>
@@ -153,6 +161,9 @@ namespace Ooda.Turn.Core
             Array.Resize(ref orders, n + 1); orders[n] = Order.AutoFight;
             Array.Resize(ref ammo, n + 1); ammo[n] = c.ammoSec;
             Array.Resize(ref gunHeat, n + 1); Array.Resize(ref gunLockUntil, n + 1);
+            Array.Resize(ref irLockTarget, n + 1); irLockTarget[n] = -1; Array.Resize(ref irSeen, n + 1); irSeen[n] = -1;
+            Array.Resize(ref irLockSec, n + 1); Array.Resize(ref irLostAt, n + 1); irLostAt[n] = double.NegativeInfinity;
+            Array.Resize(ref irRangeFt, n + 1); Array.Resize(ref irReachFt, n + 1); Array.Resize(ref irStatus, n + 1);
             Array.Resize(ref missiles, n + 1); missiles[n] = c.missiles;
             Array.Resize(ref flares, n + 1); flares[n] = c.flares;
             Array.Resize(ref radarMissiles, n + 1); radarMissiles[n] = c.radarRangeFt > 0 ? c.radarMissiles : 0;
@@ -270,7 +281,7 @@ namespace Ooda.Turn.Core
             void S<T>(T[] arr) { var t = arr[a]; arr[a] = arr[b]; arr[b] = t; }
             int Map(int i) => i == a ? b : i == b ? a : i;
             side = (int[])side.Clone(); combat = (CombatNumbers[])combat.Clone();   // new arrays: clones share these two
-            S(planes); S(combat); S(side); S(routes); S(flightOf); S(number); S(orders); S(ammo); S(gunHeat); S(gunLockUntil); S(missiles); S(flares); S(radarMissiles); S(chaff); S(radarTrack); S(trackSec); S(balloonMines); S(heatBlades); S(stealths); S(jammers); S(wells); S(slowBombs); S(blinks); S(mirrors); S(mirrorUntil); S(grapples); S(snowClouds); S(lanes); S(flips); S(portals); S(jammedUntil); S(ramOn); S(cloakUntil); S(down); S(crashed); S(hitObstacle); S(fireClock);
+            S(planes); S(combat); S(side); S(routes); S(flightOf); S(number); S(orders); S(ammo); S(gunHeat); S(gunLockUntil); S(irLockTarget); S(irSeen); S(irLockSec); S(irLostAt); S(irRangeFt); S(irReachFt); S(irStatus); S(missiles); S(flares); S(radarMissiles); S(chaff); S(radarTrack); S(trackSec); S(balloonMines); S(heatBlades); S(stealths); S(jammers); S(wells); S(slowBombs); S(blinks); S(mirrors); S(mirrorUntil); S(grapples); S(snowClouds); S(lanes); S(flips); S(portals); S(jammedUntil); S(ramOn); S(cloakUntil); S(down); S(crashed); S(hitObstacle); S(fireClock);
             foreach (var bl in bullets)
             {
                 if (bl.owner >= 0) bl.owner = Map(bl.owner);
@@ -280,6 +291,7 @@ namespace Ooda.Turn.Core
                 if (bl is Tether tl && tl.target >= 0) tl.target = Map(tl.target);
             }
             for (int i = 0; i < Count; i++) if (radarTrack[i] >= 0) radarTrack[i] = Map(radarTrack[i]);
+            for (int i = 0; i < Count; i++) { if (irLockTarget[i] >= 0) irLockTarget[i] = Map(irLockTarget[i]); if (irSeen[i] >= 0) irSeen[i] = Map(irSeen[i]); }
             foreach (var g in flak)
             {
                 if (g.carrier >= 0) g.carrier = Map(g.carrier);
@@ -353,6 +365,8 @@ namespace Ooda.Turn.Core
             c.flights = flights.ConvertAll(f => f.Copy());
             c.ammo = (double[])ammo.Clone(); c.missiles = (int[])missiles.Clone(); c.flares = (int[])flares.Clone();
             c.gunHeat = (double[])gunHeat.Clone(); c.gunLockUntil = (double[])gunLockUntil.Clone();
+            c.irLockTarget = (int[])irLockTarget.Clone(); c.irSeen = (int[])irSeen.Clone(); c.irLockSec = (double[])irLockSec.Clone(); c.irLostAt = (double[])irLostAt.Clone();
+            c.irRangeFt = (double[])irRangeFt.Clone(); c.irReachFt = (double[])irReachFt.Clone(); c.irStatus = (Seeker.Status[])irStatus.Clone();
             c.radarMissiles = (int[])radarMissiles.Clone(); c.chaff = (int[])chaff.Clone(); c.radarTrack = (int[])radarTrack.Clone(); c.trackSec = (double[])trackSec.Clone();
             c.balloonMines = (int[])balloonMines.Clone(); c.heatBlades = (int[])heatBlades.Clone(); c.stealths = (int[])stealths.Clone(); c.jammers = (int[])jammers.Clone(); c.wells = (int[])wells.Clone(); c.slowBombs = (int[])slowBombs.Clone(); c.blinks = (int[])blinks.Clone(); c.mirrors = (int[])mirrors.Clone(); c.mirrorUntil = (double[])mirrorUntil.Clone(); c.grapples = (int[])grapples.Clone(); c.snowClouds = (int[])snowClouds.Clone(); c.lanes = (int[])lanes.Clone(); c.flips = (int[])flips.Clone(); c.portals = (int[])portals.Clone(); c.jammedUntil = (double[])jammedUntil.Clone();
             c.ramOn = (bool[])ramOn.Clone(); c.cloakUntil = (double[])cloakUntil.Clone();
@@ -385,6 +399,50 @@ namespace Ooda.Turn.Core
                 foreach (var f in modelFields) f.SetValue(keepPlanes[i], f.GetValue(c.planes[i]));
             planes = keepPlanes;
             frameStore = null;
+        }
+
+        /// <summary>
+        /// Each step with manualSeekers: every plane with a heat-seeker left looks down its seeker (Seeker.Watch). An enemy
+        /// it could take adds the step to the lock on it (a new one starts afresh); anything else drains the lock at
+        /// Seeker.LockDrain. Losing a held lock notes the moment, so a lock won back soon after shows shaky.
+        /// </summary>
+        void TrackIrLocks()
+        {
+            for (int i = 0; i < Count; i++)
+            {
+                if (Out(i) || missiles[i] <= 0 || combat[i].manualTurret)
+                {
+                    irStatus[i] = Seeker.Status.None; irSeen[i] = irLockTarget[i] = -1; irLockSec[i] = 0;
+                    continue;
+                }
+                var st = Seeker.Watch(this, i, out int seen, out double range, out double reach);
+                irSeen[i] = seen; irRangeFt[i] = range; irReachFt[i] = reach;
+                bool wasLocked = IrLocked(i);
+                if (st == Seeker.Status.Tracking)
+                {
+                    if (irLockTarget[i] != seen) { irLockTarget[i] = seen; irLockSec[i] = 0; }
+                    irLockSec[i] = Math.Min(Seeker.LockSec, irLockSec[i] + StepSec);   // held no longer than a lock: so it drains in a fraction of a second
+                }
+                else
+                {
+                    irLockSec[i] = Math.Max(0, irLockSec[i] - StepSec * Seeker.LockDrain);
+                    if (irLockSec[i] <= 0) irLockTarget[i] = -1;
+                }
+                if (irLockTarget[i] >= 0 && Out(irLockTarget[i])) { irLockTarget[i] = -1; irLockSec[i] = 0; }
+                if (wasLocked && !IrLocked(i)) irLostAt[i] = time + StepSec;
+                irStatus[i] = IrLocked(i) && st == Seeker.Status.Tracking ? Seeker.Status.Locked : st;
+            }
+        }
+
+        /// <summary>Plane i's heat-seeker holds a lock (Seeker.LockSec on one target).</summary>
+        public bool IrLocked(int i) => i >= 0 && i < irLockSec.Length && irLockTarget[i] >= 0 && irLockSec[i] >= Seeker.LockSec - 1e-9;
+
+        /// <summary>Plane i's lock light: steady on a lock held since it was last lost ShakySec ago, flashing while tracking or shaky.</summary>
+        public Seeker.Light IrLight(int i)
+        {
+            if (!manualSeekers || i >= irLockSec.Length) return Seeker.Light.Off;
+            if (IrLocked(i) && time - irLostAt[i] >= Seeker.ShakySec) return Seeker.Light.Steady;
+            return irLockSec[i] > 0 ? Seeker.Light.Flash : Seeker.Light.Off;
         }
 
         /// <summary>A step of firing with gunHeatLimit: the guns warm by the seconds fired, and lock for GunHeat.LockSec when full.</summary>
@@ -679,7 +737,8 @@ namespace Ooda.Turn.Core
                         if (k < steps && t + StepSec <= Math.Max(0, plans[i].missileAt) + 1e-9) continue;
                         ms = Missile.Make(i, side[i], -1, m.state.pos + m.Forward * 20 - m.Up * 4, m.state.vel + m.Forward * 60, time + StepSec);
                         var look = Seeker.Acquire(this, i, m.state.pos, m.Forward);
-                        if (look.took == Seeker.Took.Aircraft) { ms.target = look.index; ms.aimedAt = look.index; }
+                        if (IrLocked(i)) { ms.target = irLockTarget[i]; ms.aimedAt = irLockTarget[i]; }   // locked: it goes for the lock
+                        else if (look.took == Seeker.Took.Aircraft) { ms.target = look.index; ms.aimedAt = look.index; }
                         else if (look.took == Seeker.Took.Flare) ms.decoy = look.index;
                         else ms.lost = look.took == Seeker.Took.Sun ? MissileLoss.Sun : MissileLoss.Nothing;
                     }
@@ -689,10 +748,9 @@ namespace Ooda.Turn.Core
                         if (tgt < 0) continue;
                         if (manualSeekers)
                         {
-                            // the AI's launch on its own judgment still goes through the same seeker: it takes what it sees
-                            var look = Seeker.Acquire(this, i, m.state.pos, m.Forward);
-                            if (look.took != Seeker.Took.Aircraft) continue;
-                            tgt = look.index;
+                            // the AI's launch on its own judgment waits for its seeker's lock, as yours would
+                            if (!IrLocked(i)) continue;
+                            tgt = irLockTarget[i];
                         }
                         ms = Missile.Make(i, side[i], tgt, m.state.pos + m.Forward * 20 - m.Up * 4, m.state.vel + m.Forward * 60, time + StepSec);
                     }
@@ -903,6 +961,7 @@ namespace Ooda.Turn.Core
                 // The heat blade's sonic boom (after the cut, so the shock never pushes a plane out of the blade's way): built
                 // by flying straight, then the shock cone scatters the enemies level with and behind the booming plane
                 SonicBoom(k, velBefore, ramHeat, sonic, shoved, res);
+                if (manualSeekers) TrackIrLocks();
 
                 time += StepSec;
                 strike?.Step(this);
@@ -1340,6 +1399,9 @@ namespace Ooda.Turn.Core
             var m = planes[i];
             return new AircraftFrame
             {
+                irStatus = i < irStatus.Length ? irStatus[i] : Seeker.Status.None, irSeen = i < irSeen.Length ? irSeen[i] : -1,
+                irLockTarget = i < irLockTarget.Length ? irLockTarget[i] : -1, irLockSec = i < irLockSec.Length ? irLockSec[i] : 0,
+                irRangeFt = i < irRangeFt.Length ? irRangeFt[i] : 0, irReachFt = i < irReachFt.Length ? irReachFt[i] : 0, irLight = IrLight(i),
                 time = time, pos = m.state.pos, vel = m.state.vel, up = m.state.up,
                 alphaDeg = m.AlphaDeg, g = m.g, throttle = m.throttle, eng1 = m.eng1, eng2 = m.eng2, eng3 = m.eng3, eng4 = m.eng4,
                 firing = firing, stalled = m.stalled, departed = m.Departed, down = down[i],
@@ -1771,6 +1833,7 @@ namespace Ooda.Turn.Core
             c.planes = new FlightModel[n]; c.combat = new CombatNumbers[n]; c.side = new int[n]; c.routes = new Route[n];
             c.ammo = new double[n]; c.missiles = new int[n]; c.flares = new int[n]; c.down = new bool[n];
             c.gunHeat = new double[n]; c.gunLockUntil = new double[n];
+            c.irLockTarget = new int[n]; c.irSeen = new int[n]; c.irLockSec = new double[n]; c.irLostAt = new double[n]; c.irRangeFt = new double[n]; c.irReachFt = new double[n]; c.irStatus = new Seeker.Status[n];
             c.radarMissiles = new int[n]; c.chaff = new int[n]; c.radarTrack = new int[n]; c.trackSec = new double[n];
             c.balloonMines = new int[n]; c.heatBlades = new int[n]; c.stealths = new int[n]; c.jammers = new int[n]; c.wells = new int[n]; c.portals = new int[n]; c.flips = new int[n]; c.lanes = new int[n]; c.snowClouds = new int[n]; c.grapples = new int[n]; c.slowBombs = new int[n]; c.blinks = new int[n]; c.mirrors = new int[n]; c.mirrorUntil = new double[n]; c.jammedUntil = new double[n]; c.ramOn = new bool[n]; c.cloakUntil = new double[n]; c.crashed = new bool[n]; c.hitObstacle = new bool[n]; c.fireClock = new double[n];
             var map = new Dictionary<int, int>();
@@ -1780,6 +1843,7 @@ namespace Ooda.Turn.Core
                 c.planes[j] = planes[i].Clone(); c.combat[j] = combat[i]; c.side[j] = side[i]; c.routes[j] = routes[i]?.Copy();
                 c.ammo[j] = ammo[i]; c.missiles[j] = missiles[i]; c.flares[j] = flares[i];
                 c.gunHeat[j] = gunHeat[i]; c.gunLockUntil[j] = gunLockUntil[i];
+                c.irLockSec[j] = irLockSec[i]; c.irLostAt[j] = irLostAt[i]; c.irRangeFt[j] = irRangeFt[i]; c.irReachFt[j] = irReachFt[i]; c.irStatus[j] = irStatus[i];
                 c.radarMissiles[j] = radarMissiles[i]; c.chaff[j] = chaff[i]; c.trackSec[j] = trackSec[i];
                 c.balloonMines[j] = balloonMines[i]; c.heatBlades[j] = heatBlades[i]; c.stealths[j] = stealths[i]; c.jammers[j] = jammers[i]; c.wells[j] = wells[i]; c.slowBombs[j] = slowBombs[i]; c.blinks[j] = blinks[i]; c.mirrors[j] = mirrors[i]; c.mirrorUntil[j] = mirrorUntil[i]; c.grapples[j] = grapples[i]; c.snowClouds[j] = snowClouds[i]; c.lanes[j] = lanes[i]; c.flips[j] = flips[i]; c.portals[j] = portals[i]; c.jammedUntil[j] = jammedUntil[i]; c.ramOn[j] = ramOn[i]; c.cloakUntil[j] = cloakUntil[i];
                 c.down[j] = down[i]; c.crashed[j] = crashed[i]; c.hitObstacle[j] = hitObstacle[i]; c.fireClock[j] = fireClock[i];
@@ -1826,6 +1890,13 @@ namespace Ooda.Turn.Core
                 kept.Add(g);
             }
             c.flak = kept.ToArray();
+            for (int j = 0; j < n; j++)
+            {
+                int i = keep[j];
+                c.irLockTarget[j] = irLockTarget[i] >= 0 && map.TryGetValue(irLockTarget[i], out int lj) ? lj : -1;
+                c.irSeen[j] = irSeen[i] >= 0 && map.TryGetValue(irSeen[i], out int sj) ? sj : -1;
+                if (c.irLockTarget[j] < 0) c.irLockSec[j] = 0;
+            }
             c.strike = null;   // the AI's quick tries leave out the look-out and the runway (the ones waiting are left out of them anyway)
             return c;
         }

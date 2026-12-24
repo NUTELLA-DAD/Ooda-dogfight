@@ -11,8 +11,8 @@ namespace Ooda.Turn
     /// The Cloud Duel (a prototype of the trimmed-down game): Cloud Duel under More on the title screen, or -cloudduel on the
     /// command line, opens a one on one in the Cloud Sea, your P-51 against a Bf 109, two heat-seekers and six flares each
     /// (Turn/Core CloudDuel). The missile is yours to fire by hand: G steps when in the turn it leaves (0, 1, 2 or 3 s, then
-    /// safe), and it leaves then whatever is ahead. There is no lock tone, no LOCK on the MFD, and the preview doesn't fly it:
-    /// you judge the shot. A ring ahead of your ghost at that moment shows the seeker's cone (Seeker.ConeDeg), and a red mark
+    /// safe). Locked (hold the bandit in the seeker's cone a second: TurnBattle.IrLock.cs) it goes for the lock; unlocked
+    /// it takes whatever is hottest ahead then. The MFD never says LOCK and the preview doesn't fly it: you judge the shot. A ring ahead of your ghost at that moment shows the seeker's cone (Seeker.ConeDeg), and a red mark
     /// where the enemy's likeliest move puts it then; the IR view (I) shows how hot it looks. Cloud between you hides its
     /// heat from the IR view and from the seeker, and the sun blinds it. The turn-circle chessboard lies under you
     /// (TurnBattle.Chessboard.cs).

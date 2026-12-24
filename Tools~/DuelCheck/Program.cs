@@ -352,6 +352,49 @@ static class Program
             Check(Math.Abs(q.HeatOf(0, eye) - Heat.Engine(q.combat[0], q.planes[0].throttle, q.planes[0].wepOn, false)) < 1e-6, "the duel's seekers see heat by the duel's rule");
         }
 
+        Console.WriteLine("\nThe heat-seeker's lock and its light");
+        {
+            TurnPlan?[] Straight(double fireAt = -1) => new TurnPlan?[]
+            {
+                new TurnPlan { aim = new Vec3d(0, 1, 0), throttle = 1, missile = fireAt >= 0, missileManual = true, missileAt = fireAt },
+                new TurnPlan { aim = new Vec3d(0, 1, 0), throttle = 1 },
+            };
+            AircraftFrame At(TurnResult r, double sec) => r.frames[0][Math.Min(r.FrameCount - 1, (int)Math.Round(sec / r.dt))];
+            var b = Pair(0, 3000);
+            var r = b.Resolve(Straight(), 3);
+            var f05 = At(r, 0.5); var f15 = At(r, 1.5); var f3 = At(r, 3);
+            Console.WriteLine($"  a Bf 109 3,000 ft dead ahead, tail-on: at 0.5 s {f05.irStatus} ({f05.irLockSec:0.0} s, light {f05.irLight}), at 1.5 s {f15.irStatus} (light {f15.irLight}); reach {f15.irReachFt:N0} ft");
+            Check(f05.irStatus == Seeker.Status.Tracking && f05.irLight == Seeker.Light.Flash && f05.irSeen == 1, "half a second in: tracking, the light flashing");
+            Check(f15.irStatus == Seeker.Status.Locked && f15.irLight == Seeker.Light.Steady && f15.irLockTarget == 1 && b.IrLocked(0), "after a second: locked, the light steady");
+            Check(Math.Abs(f3.irRangeFt - (b.planes[1].state.pos - b.planes[0].state.pos).Length) < 1, "the range is recorded for the HUD's bar");
+
+            // losing it and winning it back: shaky
+            var c = Pair(0, 3000);
+            c.Resolve(Straight(), 3);
+            c.planes[1].state.pos = c.planes[0].state.pos + new Vec3d(3000, 300, 0);   // knocked out of the cone
+            var r2 = c.Resolve(Straight(), 0.3);
+            var lost = r2.frames[0][r2.FrameCount - 1];
+            c.planes[1].state.pos = c.planes[0].state.pos + new Vec3d(0, 3000, 0);    // back in front
+            c.planes[1].state.vel = c.planes[0].state.vel;
+            var r3 = c.Resolve(Straight(), 0.6);
+            var back = r3.frames[0][r3.FrameCount - 1];
+            Check(!c.IrLocked(0) || lost.irLight == Seeker.Light.Flash,
+                  $"out of the cone for 0.3 s: the lock drains (light {lost.irLight})");
+            Check(back.irStatus == Seeker.Status.Locked && back.irLight == Seeker.Light.Flash, $"won back within a second: locked again but shaky, the light flashing ({back.irStatus}, {back.irLight})");
+
+            // why it can't lock
+            Seeker.Status Why(double y, double hdg, double throttle) { var q = Pair(0, y, hdg, throttle); q.Resolve(Straight(), 0.1); return q.irStatus[0]; }
+            var close = Why(800, Math.PI / 2, 1); var far = Why(16000, Math.PI / 2, 1); var cold = Why(6000, -Math.PI / 2, 0);
+            Console.WriteLine($"  800 ft: {close}; 16,000 ft: {far}; 6,000 ft head-on at idle: {cold}");
+            Check(close == Seeker.Status.TooClose && far == Seeker.Status.TooFar && cold == Seeker.Status.TooCold, "it says why: too close, too far, too cold");
+
+            // fired locked, it goes for the lock; the AI waits for its own lock
+            var d = Pair(0, 3000);
+            var rd = d.Resolve(Straight(2), 3);
+            var shot = rd.traces.FirstOrDefault(tr => tr.missile && tr.owner == 0);
+            Check(shot != null && d.bullets.OfType<Missile>().Any(mm => mm.owner == 0 && mm.aimedAt == 1), "fired 2 s in, locked: the missile goes for the Bf 109");
+        }
+
         Console.WriteLine(fails == 0 ? "\nAll good." : $"\n{fails} failed.");
         return fails;
     }

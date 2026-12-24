@@ -633,6 +633,16 @@ namespace Ooda.Turn.Core
         public bool blink;
         /// <summary>Came out of a portal in the step that ends here (the jump from the frame before is not flown).</summary>
         public bool warped;
+        /// <summary>
+        /// The heat-seeker's lock (Cloud Duel; see Seeker.Watch): what it sees in its cone (irStatus; None and the rest are
+        /// meaningless), the enemy nearest the nose there (irSeen), the one it is locking or locked on (irLockTarget, -1
+        /// none) and how long it has held it (irLockSec), the range to irSeen and how far away the seeker could take it
+        /// (ft), and the lock light.
+        /// </summary>
+        public Seeker.Status irStatus;
+        public int irSeen, irLockTarget;
+        public double irLockSec, irRangeFt, irReachFt;
+        public Seeker.Light irLight;
         /// <summary>The nose along vel when it isn't recorded.</summary>
         public Vec3d Nose => nose.Length > 0.5 ? nose : vel.Normalized;    // the heat blade glowing; stealthy (unseen by the other side)
     }

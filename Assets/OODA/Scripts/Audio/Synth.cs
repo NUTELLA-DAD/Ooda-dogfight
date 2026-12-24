@@ -125,6 +125,39 @@ namespace Ooda.Audio
             return Finish(x, 0.9, 0);
         }
 
+        /// <summary>
+        /// The heat-seeker's growl, 1 s: what the pilot hears while the seeker sees heat but has no lock. A low buzzing note
+        /// (330 Hz with its odd harmonics) warbling eighteen times a second, with a little hiss. Loops.
+        /// </summary>
+        public static float[] SeekerGrowl()
+        {
+            int n = Rate;
+            var hp = new LowPass();
+            var hiss = LoopNoise(n, 41, (w, i) => w - hp.Step(w, 2500));
+            var x = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                double t = i / (double)Rate;
+                double tone = Math.Sin(Tau * 330 * t) + 0.35 * Math.Sin(Tau * 990 * t) + 0.15 * Math.Sin(Tau * 1650 * t);
+                double warble = 0.55 + 0.45 * Math.Sin(Tau * 18 * t);
+                x[i] = Math.Tanh((tone * warble * 0.6 + hiss[i] * 0.05) * 1.4);
+            }
+            return Finish(x, 0.6, 0);
+        }
+
+        /// <summary>The heat-seeker's lock tone, 1 s: a high, steady, slightly buzzy note (1,100 Hz). Loops.</summary>
+        public static float[] SeekerTone()
+        {
+            int n = Rate;
+            var x = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                double t = i / (double)Rate;
+                x[i] = Math.Tanh((Math.Sin(Tau * 1100 * t) + 0.25 * Math.Sin(Tau * 3300 * t)) * 1.6);
+            }
+            return Finish(x, 0.55, 0);
+        }
+
         // ---------- one-shots ----------
 
         /// <summary>A short burst of heavy machine guns: three rounds at 13 a second, each a crack and a thump.</summary>

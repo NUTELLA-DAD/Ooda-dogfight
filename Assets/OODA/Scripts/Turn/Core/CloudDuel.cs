@@ -6,8 +6,8 @@ namespace Ooda.Turn.Core
     /// <summary>
     /// The Cloud Duel, a prototype of the trimmed-down game: one on one in the Cloud Sea, your P-51 against a Bf 109, both
     /// carrying four heat-seekers and a big bucket of flares, popped live with Space while the turn plays (see
-    /// Heat.LiveFlareChance). The missiles are fired by hand: no lock tone, no auto launch. You pick the moment, and the
-    /// seeker takes whatever looks hottest in its narrow cone then (see Seeker), so you judge the shot from the IR view. A cloud between a seeker and its target hides the heat. The turn-circle chessboard (TurnGrid) lies
+    /// Heat.LiveFlareChance). The missiles are fired by hand, no auto launch: hold the bandit in the seeker's cone for a
+    /// second to lock (the light goes steady), then pick the moment; unlocked, the seeker takes whatever looks hottest in its narrow cone then (see Seeker), so you judge the shot from the IR view. A cloud between a seeker and its target hides the heat. The turn-circle chessboard (TurnGrid) lies
     /// under the fight. The rest is the ordinary dogfight, so it can grow (radar, debris, bigger flights) without a new engine.
     /// </summary>
     public static class CloudDuel

@@ -2010,6 +2010,7 @@ namespace Ooda.Turn
             float speed = playbackSpeed * PlaySpeedFactor();
             prevPlayT = playT;
             playT = Mathf.Min(playT + Time.deltaTime * speed, turnSec);
+            IrLockSound();       // the seeker's growl and lock tone while the turn plays (TurnBattle.IrLock)
             LiveFlaresInput();   // Space pops a flare now: the turn is flown again from its start with it (TurnBattle.LiveFlares)
             int n = last.FrameCount - 1;
             float f = playT / (float)last.dt;
@@ -2162,6 +2163,7 @@ namespace Ooda.Turn
             RadarGui(sw, sh);
             CloudDuelGui(sw, sh);
             LiveFlaresGui(sw, sh);
+            IrLockGui(sw, sh);
             if (menuOpen) MenuGUI(sw, sh);
         }
 

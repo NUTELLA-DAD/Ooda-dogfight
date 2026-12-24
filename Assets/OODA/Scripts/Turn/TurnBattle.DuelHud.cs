@@ -85,7 +85,7 @@ namespace Ooda.Turn
             var left = Kept(small, "DuelHud.Left", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleLeft; g.wordWrap = false; g.fontSize = 14; });
             Color gunColour = ChessCream;
             string have = battle.gunHeatLimit ? GunHeatWords(out gunColour) : $"GUN {battle.ammo[0]:F1} s";
-            if (battle.combat[0].missiles > 0) have += $"   ·   MSL {battle.missiles[0]}";
+            if (battle.combat[0].missiles > 0) have += $"   ·   MSL {battle.missiles[0]}{(battle.missiles[0] > 0 && battle.IrLocked(0) ? " · LOCKED" : "")}";
             if (battle.combat[0].flares > 0) have += $"   ·   FLR {battle.flares[0]}";
             bool sun = battle.missiles[0] > 0 && Seeker.SunInCone(battle.sunDir, me.Forward);
             string msl = battle.combat[0].missiles <= 0 ? null

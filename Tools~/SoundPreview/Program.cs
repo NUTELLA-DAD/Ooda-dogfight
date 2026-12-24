@@ -14,7 +14,7 @@ static class Program
         Directory.CreateDirectory(dir);
         var sounds = new List<(string name, float[] s, bool loop)>
         {
-            ("engine_piston_loop", Synth.PistonLoop(), true), ("engine_jet_loop", Synth.JetLoop(), true), ("wind_loop", Synth.WindLoop(), true),
+            ("engine_piston_loop", Synth.PistonLoop(), true), ("engine_jet_loop", Synth.JetLoop(), true), ("wind_loop", Synth.WindLoop(), true), ("seeker_growl_loop", Synth.SeekerGrowl(), true), ("seeker_tone_loop", Synth.SeekerTone(), true),
             ("gun_burst", Synth.Gun(), false), ("hit", Synth.Hit(), false), ("explosion", Synth.Blast(), false),
             ("missile_launch", Synth.MissileLaunch(), false), ("click", Synth.Click(), false), ("fly_turn", Synth.Commit(), false),
             ("warning", Synth.Warning(), false), ("win", Synth.Win(), false), ("lose", Synth.Lose(), false),
