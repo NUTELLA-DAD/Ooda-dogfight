@@ -12,12 +12,12 @@ namespace Ooda.UI
     /// <item>The studio card: the Lost Wingman Rejoin Co. film (<c>Resources/Logos/RejoinCo.mp4</c>), the four-ship
     /// flying in and rejoining into the logo, as on the Lost Wingman site.</item>
     /// <item>The game card (<c>Resources/Logos/OodaFurball.mp4</c>), the screen in two halves: on the left the red and
-    /// blue planes loop into the OODA logo, then on the right the red and blue planes turn round the cloud into the
-    /// FURBALL! logo.</item>
+    /// blue planes loop into the OODA logo, with "Flight model and AI engine" under it, then on the right the red and
+    /// blue planes turn round the cloud into the FURBALL! logo.</item>
     /// <item>The legal card: the copyright and trademark lines (<see cref="LegalLines"/>, placeholders for now). It
     /// holds for at least <see cref="legalSeconds"/> and until the title has loaded, then fades out over the title.</item>
     /// </list>
-    /// Any key, click or pad button jumps to the end of the film playing. The films are made from the site by
+    /// All three are on the site's night navy. Any key, click or pad button jumps to the end of the film playing. The films are made from the site by
     /// <c>Tools~/ArtPipeline/logos/film_logos.js</c>. The screen lives in <c>Scenes/Boot.unity</c> (made by
     /// OODA > Build Boot Screen, and by every Build Windows Game, which puts it first in the build). Start the game
     /// with <c>-nologos</c> to go straight to the legal card.
@@ -44,8 +44,7 @@ namespace Ooda.UI
             "This is a work of fiction. Any resemblance to real animals, pilots or squadrons is coincidental.",
         };
 
-        static readonly Color Cream = new Color32(253, 247, 238, 255);     // the site's daytime ground, #fdf7ee
-        static readonly Color Night = new Color32(5, 22, 42, 255);         // the site's night ground, #05162a
+        static readonly Color Night = new Color32(5, 22, 42, 255);         // the site's night navy, #05162a: every card's ground
         static readonly Color LegalInk = new Color(0.96f, 0.97f, 1f);       // the legal card's words, on night
         const float LegalTextHeight = 0.024f;    // one legal line's letter size, of the screen's height
 
@@ -53,7 +52,7 @@ namespace Ooda.UI
         RenderTexture film;
         Texture2D fill;
         GUIStyle legalStyle;
-        Color ground = Cream;    // what shows behind and around the film
+        Color ground = Night;    // what shows behind and around the film
         float filmShown;         // the film's strength, 0 to 1
         float legal;             // the legal card's strength over the film, 0 to 1
         float alpha = 1f;        // the whole screen's strength, falling to 0 as it fades out over the title
@@ -85,7 +84,7 @@ namespace Ooda.UI
 
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nologos") < 0)
             {
-                yield return Play("Logos/RejoinCo", Cream);
+                yield return Play("Logos/RejoinCo", Night);
                 yield return Play("Logos/OodaFurball", Night);
             }
 
