@@ -122,8 +122,11 @@ namespace Ooda.Turn
             int left = liveBase.flares[0] - liveTimes.Count;
             var s = Kept(small, "LiveFlares.Line", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleCenter; g.wordWrap = false; g.fontSize = missileOnYou ? 18 : 13; });
             s.normal.textColor = missileOnYou ? (Mathf.Repeat(Time.unscaledTime, 0.6f) < 0.35f ? missileWarnColor : ChessAmber) : ChessMuted;
-            string text = missileOnYou ? $"MISSILE!  SPACE: FLARE  ({left} left, best in the last second)" : $"SPACE: flare ({left} left)";
-            Shadow(new Rect(sw / 2 - 300, sh * 0.70f, 600, 26), text, s);
+            // how hot you glow to it, on the colour scale: the redder, the more flares it takes (Heat.ColourLure)
+            var me = battle.planes[0];
+            string glow = Heat.ColourName(Heat.Engine(battle.combat[0], me.throttle, me.wepOn, me.RocketBurning));
+            string text = missileOnYou ? $"MISSILE!  SPACE: FLARE  ({left} left, best in the last second, you glow {glow})" : $"SPACE: flare ({left} left)";
+            Shadow(new Rect(sw / 2 - 400, sh * 0.70f, 800, 26), text, s);
         }
     }
 }

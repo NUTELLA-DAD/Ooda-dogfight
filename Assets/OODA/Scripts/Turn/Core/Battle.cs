@@ -1431,7 +1431,7 @@ namespace Ooda.Turn.Core
         /// <summary>
         /// Each step: every flare a pilot popped by hand (TurnPlan.flareTimes) whose moment falls in this step goes out behind
         /// the plane, as an automatic one does, and has one chance on every heat-seeker tracking that plane: the usual lure
-        /// (Heat.Lure, against how hot the plane looks to it) scaled by how close the missile is to arriving
+        /// (Heat.ColourLure, against how hot the plane looks to it) scaled by how close the missile is to arriving
         /// (Heat.LiveFlareChance). Popped early, the seeker sees the flare fall away and keeps on the plane.
         /// </summary>
         void LiveFlares(TurnPlan[] plans, TurnResult res, Dictionary<Bullet, Trace> traceOf, int k, double t)
@@ -1474,6 +1474,7 @@ namespace Ooda.Turn.Core
         /// Each step: for every seeker still on its target and closing inside FlareWarnFt, the target lets go a flare (if it has
         /// any and isn't holding them), up to FlaresPerMissile for that missile, FlareGapSec apart. Each flare has one chance
         /// (Heat.Lure, against how hot the target looks to that seeker) to pull every seeker on that target, close by, off onto itself.
+        /// In a battle with hand-fired seekers (the Cloud Duel) it is Heat.ColourLure instead, the same rule the player's live flares use.
         /// </summary>
         void DropFlares(TurnPlan[] plans, TurnResult res, Dictionary<Bullet, Trace> traceOf, int k)
         {
@@ -1500,7 +1501,7 @@ namespace Ooda.Turn.Core
                     mm.flaresDrawn++;
                     mm.nextFlareAt = time + Heat.FlareGapSec;
                     double seen = HeatOf(i, mm.pos);
-                    if (rng.Next() < Heat.Lure(seen)) { mm.target = -1; mm.decoy = f.id; }
+                    if (rng.Next() < (manualSeekers ? Heat.ColourLure(seen) : Heat.Lure(seen))) { mm.target = -1; mm.decoy = f.id; }
                 }
             }
         }

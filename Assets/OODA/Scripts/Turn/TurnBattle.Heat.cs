@@ -22,6 +22,12 @@ namespace Ooda.Turn
     /// The flares go by themselves: a pair at each heat-seeker that closes inside 3,000 ft. 3 (or the Flares button) holds
     /// them for the turn. A red warning says when a missile is tracking you. In playback they are bright sparks falling
     /// away behind the plane with a short smoke tail.
+    ///
+    /// The Cloud Duel shows heat in colour instead (Heat.ColourName, Heat.ColourLure): the cold world dark blue, and each
+    /// glow coloured by how hot it looks against a flare. A fresh flare is orange; a plane hotter than that is red, and
+    /// blazing red at full throttle with WEP, tail-on; cooler it fades to yellow, green and blue. The redder you glow to
+    /// the missile behind you, the harder your flares find it to pull the seeker off, so a strip under the IR mark shows
+    /// where you sit on the scale from behind.
     /// </summary>
     public partial class TurnBattle
     {
@@ -32,6 +38,22 @@ namespace Ooda.Turn
         public float irGlowSize = 2.2f;
         public Color flareColor = new Color(1f, 0.93f, 0.75f, 1f);
         public Color missileWarnColor = new Color(1f, 0.25f, 0.2f, 1f);
+        [Tooltip("The Cloud Duel's IR view: the tint of the cold world under the coloured glows (the IR shader's grey times this).")]
+        public Color irColourWorldTint = new Color(0.32f, 0.45f, 1f, 1f);
+
+        /// <summary>
+        /// The colour heat scale (Cloud Duel), as stops of heat over Heat.ColourFlareHeat: blue when cold, through teal,
+        /// green and yellow to orange at a flare's heat, red above it, and pure blazing red at Heat.ColourBlazing and over.
+        /// </summary>
+        static readonly float[] ColourStops = { 0f, 0.25f, 0.5f, 0.8f, 1f, 1.2f, (float)Heat.ColourBlazing };
+        static readonly Color[] ColourHues =
+        {
+            new Color(0.2f, 0.3f, 1f), new Color(0.1f, 0.8f, 0.95f), new Color(0.3f, 1f, 0.3f), new Color(1f, 0.95f, 0.2f),
+            new Color(1f, 0.55f, 0.08f), new Color(1f, 0.14f, 0.05f), new Color(1f, 0f, 0f),
+        };
+
+        /// <summary>Whether the IR view shows heat in colour (the Cloud Duel) rather than white-hot.</summary>
+        bool IrInColour => cloudDuel;
 
         GameObject irScreen, irGlowObj;
         Mesh irGlowMesh;
@@ -111,6 +133,11 @@ namespace Ooda.Turn
                     // without the IR shader: a dark see-through veil, so the glows still stand out
                     mat = new Material(Shader.Find("Sprites/Default")) { color = new Color(0.02f, 0.05f, 0.03f, 0.7f), renderQueue = 2990 };
                 }
+                if (IrInColour && mat.HasProperty("_Tint"))
+                {
+                    mat = new Material(mat);   // a copy, so the shared IR look of the other modes is untouched
+                    mat.SetColor("_Tint", irColourWorldTint);
+                }
                 r.sharedMaterial = mat;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
@@ -165,7 +192,9 @@ namespace Ooda.Turn
         Vector3 irCamPos, irRight, irUp;
 
         /// <summary>One glow: a dot facing the camera, pulled a little toward it so the aircraft's own skin doesn't hide it.</summary>
-        void Glow(Vector3 p, float r, float a)
+        void Glow(Vector3 p, float r, float a) => Glow(p, r, a, new Color(1f, 1f, 0.97f));
+
+        void Glow(Vector3 p, float r, float a, Color tint)
         {
             if (r <= 0 || a <= 0.01f) return;
             Vector3 toCam = irCamPos - p;
@@ -175,21 +204,46 @@ namespace Ooda.Turn
             int b = irVerts.Count;
             Vector3 x = irRight * r, y = irUp * r;
             irVerts.Add(p - x - y); irVerts.Add(p + x - y); irVerts.Add(p + x + y); irVerts.Add(p - x + y);
-            var c = new Color(1f, 1f, 0.97f, Mathf.Clamp01(a));
+            var c = new Color(tint.r, tint.g, tint.b, Mathf.Clamp01(a));
             for (int k = 0; k < 4; k++) irCols.Add(c);
             irUvs.Add(new Vector2(0, 0)); irUvs.Add(new Vector2(1, 0)); irUvs.Add(new Vector2(1, 1)); irUvs.Add(new Vector2(0, 1));
             irTris.Add(b); irTris.Add(b + 1); irTris.Add(b + 2); irTris.Add(b); irTris.Add(b + 2); irTris.Add(b + 3);
         }
 
         /// <summary>A heat source of this heat (seeker units) at p: a soft halo and a hot core, both growing with the heat and the range.</summary>
-        void HeatGlow(Vector3 p, double heat)
+        /// <param name="colourHeat">In the colour view, the heat that picks the colour (the whole source's, when the glow is
+        /// one of several spots or a piece of plume); below zero, heat itself.</param>
+        void HeatGlow(Vector3 p, double heat, double colourHeat = -1)
         {
             if (heat <= 0.01) return;
             float s = Mathf.Sqrt((float)heat);
             float dist = Vector3.Distance(irCamPos, p);
             float r = irGlowSize * s + dist * 0.004f * s;
-            Glow(p, r * 2.2f, 0.25f + 0.2f * Mathf.Min(1.5f, s));   // the halo
-            Glow(p, r * 0.7f, 0.65f + 0.35f * Mathf.Min(1f, s));     // the core
+            if (!IrInColour)
+            {
+                Glow(p, r * 2.2f, 0.25f + 0.2f * Mathf.Min(1.5f, s));   // the halo
+                Glow(p, r * 0.7f, 0.65f + 0.35f * Mathf.Min(1f, s));     // the core
+                return;
+            }
+            double ch = colourHeat >= 0 ? colourHeat : heat;
+            Color hue = HeatColour(ch);
+            Glow(p, r * 2.2f, 0.3f + 0.2f * Mathf.Min(1.5f, s), hue * 0.8f);   // the halo, the same colour, dimmer
+            Glow(p, r * 0.7f, 0.8f + 0.2f * Mathf.Min(1f, s), hue);           // the core
+            if (ch >= Heat.ColourFlareHeat * Heat.ColourBlazing)               // blazing: a flickering white-hot heart
+            {
+                float flick = 0.75f + 0.25f * Mathf.Sin(Time.time * 41f + p.x * 0.7f);
+                Glow(p, r * 0.3f * flick, 0.9f, new Color(1f, 0.8f, 0.65f));
+            }
+        }
+
+        /// <summary>The colour of a heat on the colour scale (Cloud Duel).</summary>
+        static Color HeatColour(double heat)
+        {
+            float x = (float)(heat / Heat.ColourFlareHeat);
+            if (x <= ColourStops[0]) return ColourHues[0];
+            for (int k = 1; k < ColourStops.Length; k++)
+                if (x < ColourStops[k]) return Color.Lerp(ColourHues[k - 1], ColourHues[k], (x - ColourStops[k - 1]) / (ColourStops[k] - ColourStops[k - 1]));
+            return ColourHues[ColourHues.Length - 1];
         }
 
         void BuildGlows(Camera cam)
@@ -241,14 +295,15 @@ namespace Ooda.Turn
                 foreach (var tr in r.flares)
                 {
                     var p = tr.At(now);
-                    if (p != null) HeatGlow(UnityFrame.Pos(p.Value), Heat.Flare(tr.age0 + (now - tr.startFrame) * r.dt));
+                    double age = tr.age0 + (now - tr.startFrame) * r.dt;
+                    if (p != null) HeatGlow(UnityFrame.Pos(p.Value), Heat.Flare(age), Heat.ColourFlare(age));
                 }
             }
             else
                 foreach (var b in battle.bullets)
                 {
                     if (b is Missile ms) HeatGlow(UnityFrame.Pos(ms.pos), Heat.Missile(ms.age, ms.burnSec));
-                    else if (b is Core.Flare) HeatGlow(UnityFrame.Pos(b.pos), Heat.Flare(b.age));
+                    else if (b is Core.Flare) HeatGlow(UnityFrame.Pos(b.pos), Heat.Flare(b.age), Heat.ColourFlare(b.age));
                 }
 
             irGlowMesh.Clear();
@@ -294,20 +349,21 @@ namespace Ooda.Turn
             double aspect = Heat.Aspect(fwd, eye);
             // the airframe is warm all over: a faint glow the size of the plane, so it shows as a shape
             float span = v.Model.numbers != null && v.Model.numbers.name != null && v.Model.numbers.name.Contains("B-17") ? 16f : 6f;
-            Glow(t.position, span + Vector3.Distance(irCamPos, t.position) * 0.003f, ram ? 0.7f : 0.16f);
+            if (IrInColour) Glow(t.position, span + Vector3.Distance(irCamPos, t.position) * 0.003f, 0.22f, ColourHues[0]);   // a cold blue shape
+            else Glow(t.position, span + Vector3.Distance(irCamPos, t.position) * 0.003f, ram ? 0.7f : 0.16f);
             if (down) { HeatGlow(t.position, 1.5); return; }   // burning
             if (c.iced || rimed) return;   // cased in ice (or rimed over from a snow cloud): as cold as the sky, only its faint shape shows
             if (ram) HeatGlow(t.position, Specials.BladeHeat);   // the heat blade: red hot all over, from every side
             double heat = Heat.Engine(c, v.Model.throttle, v.Wep, rocket) * aspect;
             var spots = EngineSpots(v.Model.numbers?.name);
             double each = heat / spots.Length;
-            foreach (var s in spots) HeatGlow(t.TransformPoint(s), each);
+            foreach (var s in spots) HeatGlow(t.TransformPoint(s), each, heat);   // coloured by the whole plane's heat: what the seeker weighs
             // the hot exhaust trailing behind: a plume, long for a jet in afterburner or the rocket
             bool jet = IsJetTail(spots);
             float plume = (v.Wep && jet) || rocket ? 1f : 0.35f;
             Vector3 back = -t.forward, from = jet ? t.TransformPoint(new Vector3(0, spots[0].y, spots[0].z)) : t.position;
             for (int k = 1; k <= 4; k++)
-                HeatGlow(from + back * (k * 3.5f * plume * (jet ? 1.6f : 1f)), heat * plume * (1 - k * 0.2f) * 0.6);
+                HeatGlow(from + back * (k * 3.5f * plume * (jet ? 1.6f : 1f)), heat * plume * (1 - k * 0.2f) * 0.6, heat * (1 - k * 0.15f));
         }
 
         // ---------- flares in playback ----------
@@ -342,6 +398,39 @@ namespace Ooda.Turn
         /// under the top-centre HUD (the OODA panel, the wave clock), never over it: the warning is the one thing on
         /// screen that must be read at once, so it gets a row and a dark plate of its own, and few words.
         /// </summary>
+        /// <summary>
+        /// The colour scale under the IR mark (Cloud Duel): a strip from blue to blazing red, the flare's orange marked, and a
+        /// tick for how hot you look from behind with the throttle you have planned (or are flying). Returns the next row's top.
+        /// </summary>
+        float ColourScaleGui(float sw, float top)
+        {
+            const float W = 360f, H = 10f, MaxX = 1.8f;   // the strip spans heat 0 to 1.8 times a flare's
+            float x0 = sw / 2 - W / 2;
+            const int Cells = 48;
+            for (int k = 0; k < Cells; k++)
+                Fill(new Rect(x0 + k * W / Cells, top, W / Cells + 1f, H), HeatColour((k + 0.5f) / Cells * MaxX * Heat.ColourFlareHeat));
+            var lab = Kept(GUI.skin.label, "TurnBattle.Heat:ColourScale", g => { g.fontSize = 11; g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.UpperCenter; g.wordWrap = false; });
+            lab.normal.textColor = new Color(0.85f, 0.9f, 1f, 0.95f);
+            GUI.Label(new Rect(x0 - 30, top + H, 60, 16), "COLD", lab);
+            GUI.Label(new Rect(x0 + W / MaxX - 30, top + H, 60, 16), "FLARE", lab);
+            GUI.Label(new Rect(x0 + W - 30, top + H, 60, 16), "BLAZING", lab);
+            Fill(new Rect(x0 + W / MaxX - 1, top - 2, 2, H + 4), Color.white);
+
+            // you, from behind
+            bool planningNow = !replaying && (phase == Phase.Planning || phase == Phase.Thinking);
+            var m = battle.planes[0];
+            double you = Heat.Engine(battle.combat[0], planningNow ? plan.throttle : m.throttle, planningNow ? plan.wep : m.wepOn, m.RocketBurning);
+            float yx = x0 + Mathf.Clamp01((float)(you / Heat.ColourFlareHeat) / MaxX) * W;
+            Fill(new Rect(yx - 2, top - 5, 4, H + 10), Color.white);
+            Fill(new Rect(yx - 1, top - 4, 2, H + 8), Color.black);
+            double lure = Heat.ColourLure(you) / Heat.ColourLure(Heat.ColourFlareHeat);
+            string word = lure >= 1.3 ? "flares work well" : lure >= 0.85 ? "flares fair" : "flares weak: throttle back or turn away";
+            var y = Kept(GUI.skin.label, "TurnBattle.Heat:ColourYou", g => { g.fontSize = 13; g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.UpperCenter; g.wordWrap = false; });
+            y.normal.textColor = HeatColour(you);
+            GUI.Label(new Rect(sw / 2 - 260, top + H + 15, 520, 18), $"YOU FROM BEHIND: {Heat.ColourName(you)}  ·  {word}", y);
+            return top + H + 36f;
+        }
+
         void IrGui(float sw, float sh)
         {
             if (battle == null || briefing) return;
@@ -351,8 +440,9 @@ namespace Ooda.Turn
             {
                 var s = Kept(GUI.skin.label, "TurnBattle.Heat:336", gs_ => { gs_.fontSize = 18; gs_.fontStyle = FontStyle.Bold; gs_.alignment = TextAnchor.UpperCenter; });
                 s.normal.textColor = new Color(0.92f, 1f, 0.94f, 0.95f);
-                GUI.Label(new Rect(sw / 2 - 160, top, 320, 26), "IR  WHITE HOT   (I to leave)", s);
+                GUI.Label(new Rect(sw / 2 - 160, top, 320, 26), IrInColour ? "IR  COLOUR HEAT   (I to leave)" : "IR  WHITE HOT   (I to leave)", s);
                 top += 28f;
+                if (IrInColour) top = ColourScaleGui(sw, top);
             }
             if (replaying || phase != Phase.Planning) return;
             // a seeker on you now

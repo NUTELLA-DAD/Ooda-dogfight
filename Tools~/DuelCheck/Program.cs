@@ -261,6 +261,42 @@ static class Program
             Check(Heat.LiveFlareChance(1, 500, 1000) > Heat.LiveFlareChance(1, 2500, 1000) && Heat.LiveFlareChance(1, 4000, 1000) == 0 && Heat.LiveFlareChance(1, 500, -50) == 0,
                   "a live flare's chance: best close in, nothing 3 s out, nothing if it isn't closing");
             Check(CloudDuel.Missiles == 4 && CloudDuel.Flares == 30, "four missiles and thirty flares each in the duel");
+
+            // the colour heat scale: hot shows red and holds the seeker, cool shows green and lets go
+            var mc = CombatNumbers.P51D();
+            double full = Heat.Engine(mc, 1, false, false), wep = Heat.Engine(mc, 1, true, false), idleH = Heat.Engine(mc, 0, false, false);
+            Console.WriteLine($"  colour scale, P-51 tail-on: idle {idleH:0.00} {Heat.ColourName(idleH)}, full {full:0.00} {Heat.ColourName(full)}, WEP {wep:0.00} {Heat.ColourName(wep)}; a fresh flare {Heat.ColourFlare(0.2):0.00} {Heat.ColourName(Heat.ColourFlare(0.2))}");
+            Console.WriteLine($"  one flare's lure (before the live-flare share and timing): idle {Heat.ColourLure(idleH):0.00}, full {Heat.ColourLure(full):0.00}, WEP {Heat.ColourLure(wep):0.00}");
+            Check(Heat.ColourName(Heat.ColourFlare(0.2)) == "ORANGE", "a fresh flare reads orange");
+            Check(Heat.ColourName(full) == "RED" && Heat.ColourName(wep) == "BLAZING RED" && Heat.ColourName(idleH) == "GREEN",
+                  "tail-on, full throttle reads red, WEP blazing red, idle green");
+            Check(Heat.ColourLure(wep) < Heat.ColourLure(full) && Heat.ColourLure(full) < 0.6 * Heat.ColourLure(idleH),
+                  "the redder you glow, the weaker each flare: hot takes about twice the flares of cool");
+
+            // flares it takes: mash one every 0.1 s from 1 s out until the missile is off, hot (WEP) against cool (idle)
+            double SpentToShake(uint sd, bool hot)
+            {
+                var b0 = Setup(sd); double h = HitAt(b0.Resolve(Plans(b0, null), 3));
+                if (h <= 0) return -1;
+                var times = Enumerable.Range(0, 10).Select(q => h - 1.0 + q * 0.1).Where(x => x >= 0).ToArray();
+                var bb = Setup(sd); var pp = Plans(bb, times); var q0 = pp[0].Value;
+                if (hot) { q0.throttle = 1; q0.wep = true; bb.planes[0].wepOn = true; } else { q0.throttle = 0; bb.planes[0].throttle = 0; }
+                pp[0] = q0;
+                int before = bb.flares[0];
+                var rr = bb.Resolve(pp, 3);
+                return HitAt(rr) > 0 ? -2 : before - bb.flares[0];
+            }
+            int savedHot = 0, savedCool = 0, triesHot = 0, triesCool = 0;
+            for (uint sd = 1; sd <= n; sd++)
+            {
+                double a1 = SpentToShake(sd, true), a2 = SpentToShake(sd, false);
+                if (a1 == -1) continue;
+                triesHot++; triesCool++;
+                if (a1 >= 0) savedHot++;
+                if (a2 >= 0) savedCool++;
+            }
+            Console.WriteLine($"  ten mashed in the last second: saved {savedHot} of {triesHot} glowing blazing red (WEP), {savedCool} of {triesCool} glowing green (idle)");
+            Check(savedCool > savedHot, "glowing green, the same flares save you more often than glowing blazing red");
         }
 
         Console.WriteLine(fails == 0 ? "\nAll good." : $"\n{fails} failed.");

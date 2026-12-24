@@ -506,7 +506,8 @@ namespace Ooda.Turn.Core
         /// Live flares (popped by hand during the playout, the Cloud Duel): one popped while the missile is this many seconds
         /// or less from arriving gets the full lure; popped earlier its chance falls away to nothing at LiveFlareZeroSec, as
         /// the seeker watches the flare fall behind. Each one gets LiveFlareShare of the usual lure, so mashing helps but
-        /// drains the bucket, and a cool, turning target still does far better than a hot one tail-on.
+        /// drains the bucket, and a cool, turning target does far better than a hot one tail-on (ColourLure: a plane that
+        /// glows redder than the flare holds the seeker hard).
         /// </summary>
         public const double LiveFlareFullSec = 1.0, LiveFlareZeroSec = 3.0, LiveFlareShare = 0.5;
 
@@ -516,7 +517,37 @@ namespace Ooda.Turn.Core
             if (closingFps <= 1) return 0;   // not closing: it isn't coming, and the flare means nothing to it
             double toGo = rangeFt / closingFps;
             double near = toGo <= LiveFlareFullSec ? 1 : toGo >= LiveFlareZeroSec ? 0 : (LiveFlareZeroSec - toGo) / (LiveFlareZeroSec - LiveFlareFullSec);
-            return LiveFlareShare * near * Lure(targetHeat);
+            return LiveFlareShare * near * ColourLure(targetHeat);
+        }
+
+        /// <summary>
+        /// The Cloud Duel's colour heat scale. A flare reads as ColourFlareHeat (orange on the IR view). A plane that looks
+        /// hotter than that to the seeker shows red, and blazing red past ColourBlazing times it; cooler, it fades through
+        /// yellow and green to blue. A piston fighter tail-on at full throttle (heat 1, 1.2 with WEP) reads red, blazing red with WEP; throttled
+        /// back (0.5) or seen from the side it reads green to blue. Fitted so a hot plane needs about twice the flares of a
+        /// cool one (DuelCheck prints the odds).
+        /// </summary>
+        public const double ColourFlareHeat = 0.85, ColourBlazing = 1.4;
+
+        /// <summary>
+        /// The chance a flare pulls a seeker off a target that looks this hot, on the colour scale (Cloud Duel). Steeper than
+        /// Lure: the flare competes with the plane on heat squared, so a plane glowing redder than the flare holds the seeker
+        /// hard, and one cooler than the flare loses it easily. 0.38 at full throttle tail-on, 0.30 with WEP, 0.67 at idle (a P-51).
+        /// </summary>
+        public static double ColourLure(double targetHeat)
+        {
+            double f = ColourFlareHeat * ColourFlareHeat, h = Math.Max(0, targetHeat);
+            return LureMax * f / (f + h * h);
+        }
+
+        /// <summary>A flare's heat at an age on the colour scale (orange when fresh, cooling as it burns down).</summary>
+        public static double ColourFlare(double age) => Flare(age) * (ColourFlareHeat / FlareHeat);
+
+        /// <summary>Words for where a heat sits on the colour scale: what the IR view shows it as.</summary>
+        public static string ColourName(double heat)
+        {
+            double x = heat / ColourFlareHeat;
+            return x >= ColourBlazing ? "BLAZING RED" : x >= 1.08 ? "RED" : x >= 0.92 ? "ORANGE" : x >= 0.72 ? "YELLOW" : x >= 0.45 ? "GREEN" : "BLUE";
         }
 
         /// <summary>The chance a fresh flare pulls a seeker off a target that looks this hot to it.</summary>
