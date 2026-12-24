@@ -86,6 +86,34 @@ namespace Ooda.Turn
             }
 
             Action clicked = null;
+            bool lean = HudControlsOn;
+            int sysWorst = lean ? MfdSystemsWatch() : 0;   // (before the page is chosen: new damage opens the systems page)
+            bool timePage = MfdTimePage;
+            // The lean screen's glass is the timeline, and its head-up display has the buttons for firing, arming and
+            // the weapons, so nothing here repeats them: only the views with no button elsewhere are left: the
+            // radar scope, the systems page (TurnBattle.MfdSystems.cs) and the infrared view.
+            if (lean)
+            {
+                float lly = glass.yMax - 16;
+                if (HasRadar)
+                {
+                    bool scopeOn = mfdPagePicked && mfdRadar;
+                    var rb = Osb(0, true); if (Button(rb, true)) clicked = () => { mfdPagePicked = true; mfdRadar = !scopeOn; mfdSystems = false; };
+                    Legend(new Rect(rb.center.x - 30, lly, 60, 14), "RADAR", scopeOn && !mfdSystems, TextAnchor.MiddleCenter, MfdGreen);
+                }
+                // SYS: green while all is whole; with damage and the page shut, it blinks in the damage's colour
+                var sb = Osb(1, true); if (Button(sb, true)) clicked = () => mfdSystems = !mfdSystems;
+                Color sysCol = sysWorst == 2 ? MfdRed : sysWorst == 1 ? sysHurt : MfdGreen;
+                if (sysWorst > 0 && !mfdSystems && Mathf.Repeat(Time.unscaledTime, 1f) > 0.6f) sysCol = MfdDim;
+                Legend(new Rect(sb.center.x - 30, lly, 60, 14), "SYS", mfdSystems, TextAnchor.MiddleCenter, sysCol);
+                if (battle.combat[0].missiles > 0 || battle.combat[0].radarMissiles > 0)
+                {
+                    var ib = Osb(3, true); if (Button(ib, true)) clicked = ToggleIr;
+                    Legend(new Rect(ib.center.x - 30, lly, 60, 14), "IR VIEW", irView, TextAnchor.MiddleCenter, MfdGreen);
+                }
+            }
+            else
+            {
             // bottom: FIRE at the hits, the missile's ARM (only when carrying missiles), the timeline, and IR view (only with missiles)
             int sparrows = battle.radarMissiles[0];
             bool hasMissiles = battle.combat[0].missiles > 0 || battle.combat[0].radarMissiles > 0;
@@ -109,7 +137,6 @@ namespace Ooda.Turn
             if (hasMissiles) Legend(new Rect(b3.center.x - 30, ly, 60, 14), "IR", irView, TextAnchor.MiddleCenter, MfdGreen);
             // left: the funnel's mode (K), the lead ring (L), the next target (N). On the TIME page the glass beside them
             // is the timeline's, so they are dark and their labels are not drawn (the keys still work).
-            bool timePage = MfdTimePage;
             var l0 = Osb(0, false); if (Button(l0, !timePage)) clicked = NextSightMode;
             var l1 = Osb(1, false); if (Button(l1, !timePage)) clicked = () => showLeadRing = !showLeadRing;
             var l2 = Osb(2, false); if (Button(l2, !timePage)) clicked = CycleTarget;
@@ -125,6 +152,7 @@ namespace Ooda.Turn
                 var l3 = Osb(3, false); if (Button(l3, !timePage)) clicked = ToggleRadarPage;
                 if (!timePage) Legend(new Rect(glass.x + 6, l3.center.y - 7, 70, 14), "RDR", rdr, TextAnchor.MiddleLeft, MfdGreen);
             }
+            }
 
             // the trigger bar along the bottom of the glass, over the button legends
             Rect bar = new Rect(glass.x + 58, glass.yMax - 46, glass.width - 66, 14);
@@ -133,7 +161,8 @@ namespace Ooda.Turn
             if (timePage) { MfdTimeline(glass, bar); clicked?.Invoke(); return; }
             // the funnel in all the room left above it, right of the left legends (its range line along its bottom)
             Rect scope = new Rect(glass.x + 58, glass.y + 16, glass.width - 64, bar.y - glass.y - 32);
-            if (rdr) { RadarHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14)); RadarScope(scope); }
+            if (lean && mfdSystems) MfdSystemsPage(new Rect(glass.x + 8, glass.y + 2, glass.width - 16, bar.y - glass.y - 20));
+            else if (rdr) { RadarHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14)); RadarScope(scope); }
             else { MfdHeader(new Rect(glass.x + 6, glass.y + 2, glass.width - 12, 14), left); MfdFunnel(scope); }
             clicked?.Invoke();
         }

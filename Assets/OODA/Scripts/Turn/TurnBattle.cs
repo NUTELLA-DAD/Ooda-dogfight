@@ -2170,6 +2170,7 @@ namespace Ooda.Turn
             RadarGui(sw, sh);
             CloudDuelGui(sw, sh);
             LiveFlaresGui(sw, sh);
+            if (phase != Phase.Planning) HudUtilityButtonsGui(sw, sh);   // the flare button, in the playout (planning draws it with the weapon buttons)
             IrLockGui(sw, sh);
             NotchMeterGui(sw, sh);
             RadarTargetsGui(sw, sh);
@@ -2415,8 +2416,8 @@ namespace Ooda.Turn
             float keepT = sightT;
             controlsLocked = true;
             sightT = Mathf.Clamp(playT, 0f, (float)turnSec);
-            QuadrantGUI(ctl.quadrant);
-            WeaponSwitches(ctl.switchRow.x, ctl.switchRow.y, ctl.switchRow.width);
+            // (the lean screen has no switch boxes: its flare and brake buttons are the head-up display's)
+            if (!HudControlsOn) { QuadrantGUI(ctl.quadrant); WeaponSwitches(ctl.switchRow.x, ctl.switchRow.y, ctl.switchRow.width); }
             GunMfd(ctl.weapons);
             sightT = keepT;
             controlsLocked = false;
@@ -2428,7 +2429,8 @@ namespace Ooda.Turn
 
         void PlanningPanel(float sw, float sh)
         {
-            QuadrantGUI(ctl.quadrant);
+            bool boxes = !HudControlsOn;   // the lean screen's flare and brake buttons are the head-up display's
+            if (boxes) QuadrantGUI(ctl.quadrant);
             Rect wp = ctl.weapons;
 
             // the weapon switches (flares, the specials) and the gun MFD; the timeline is a page of the MFD
@@ -2437,7 +2439,7 @@ namespace Ooda.Turn
             // bomber flown by hand, whose MFD is the gunner's, still gets the old panel over the stick
             movesRect = Rect.zero;
             if (MovesPanelLift > 0) MovesPanel((sw - mw) / 2, ctl.stickTop - 196 - 4, mw);
-            WeaponSwitches(ctl.switchRow.x, ctl.switchRow.y, ctl.switchRow.width);
+            if (boxes) WeaponSwitches(ctl.switchRow.x, ctl.switchRow.y, ctl.switchRow.width);
             GunMfd(wp);
         }
 

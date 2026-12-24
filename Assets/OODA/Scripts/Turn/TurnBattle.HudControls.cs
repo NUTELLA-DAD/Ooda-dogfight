@@ -6,9 +6,10 @@ namespace Ooda.Turn
     /// The Cloud Duel's flat controls: on the lean screen the painted cockpit (the dash, the steam dials, the pictures
     /// of the stick, the throttle lever and the pedals) is gone, and what you fly with is drawn as part of the head-up
     /// display instead, in its green. One panel at the bottom centre holds, left to right: the throttle as a bar you
-    /// drag up and down, the engine's switches, the stick as a pad (a dot for where the stick is, a ring for the hardest
-    /// clean turn, the rudder bar under it), and the gun screen with the timeline. The system lamps are a strip over the
-    /// panel, with MAX PULL and FLY TURN over that. Your speed and height are on the tapes, so there are no dials.
+    /// drag up and down, the stick as a pad (a dot for where the stick is, a ring for the hardest
+    /// clean turn, the rudder bar under it), and the gun screen with the timeline. The systems are a page of the gun screen
+    /// (TurnBattle.MfdSystems.cs). MAX PULL, ACT! and ARM / FIRE stand over the panel (TurnBattle.HudButtons.cs, which also has the flare and
+    /// brake buttons that replace the switch boxes). Your speed and height are on the tapes, so there are no dials.
     /// The detailed view (F6) has the painted cockpit as before, and so has every other mode.
     /// </summary>
     public partial class TurnBattle
@@ -18,9 +19,11 @@ namespace Ooda.Turn
         /// <summary>The bottom panel: its height as a share of the screen's and its least and most (points), and its width likewise.</summary>
         const float HudPanelHShare = 0.25f, HudPanelMinH = 200f, HudPanelMaxH = 240f, HudPanelWShare = 0.5f, HudPanelMaxW = 820f;
         /// <summary>The throttle bar's width, the space inside the panel's edge, and the gun screen's most width (points).</summary>
-        const float HudThrottleW = 34f, HudPanelPad = 10f, HudMfdMaxW = 300f;
-        /// <summary>MAX PULL and FLY TURN over the lamps: their widths, their height, and the gap between them (points).</summary>
-        const float HudPullW = 150f, HudFlyW = 236f, HudActionH = 44f, HudActionGap = 10f;
+        const float HudThrottleW = 34f, HudPanelPad = 10f, HudMfdMaxW = 440f;
+        /// <summary>How far the panel stands clear of the screen's foot (points): a window's foot can sit under the taskbar.</summary>
+        const float HudPanelFoot = 44f;
+        /// <summary>MAX PULL and ACT! over the panel: their widths, their height, and the gap between them (points).</summary>
+        const float HudPullW = 150f, HudFlyW = 200f, HudActionH = 44f, HudActionGap = 10f;
         /// <summary>How many dots draw each of the stick pad's rings.</summary>
         const int HudPadDots = 56;
 
@@ -31,40 +34,33 @@ namespace Ooda.Turn
         bool HudControlsOn => DuelHudOn && battle != null && !IsManualBomber(0);
 
         /// <summary>
-        /// Where the flat controls go: one panel at the bottom centre (throttle, engine switches, stick pad over the
-        /// rudder bar, gun screen), the lamps in a strip over its left half, the weapon switches right of it. No dials.
+        /// Where the flat controls go: one panel at the bottom centre (throttle, stick pad over the
+        /// rudder bar, gun screen). No dials, no lamps and no switch boxes.
         /// </summary>
         static ControlsLayout LayoutHudControls(float sw, float sh, out Rect panel)
         {
             var c = new ControlsLayout { pictures = true };
             float h = Mathf.Clamp(sh * HudPanelHShare, HudPanelMinH, HudPanelMaxH), w = Mathf.Min(sw * HudPanelWShare, HudPanelMaxW);
-            panel = new Rect((sw - w) / 2, sh - CtlBottom - h, w, h);
-            float qh = 2 * QuadRow + SwitchH;
+            panel = new Rect((sw - w) / 2, sh - HudPanelFoot - h, w, h);
             c.throttle = new Rect(panel.x + HudPanelPad, panel.y + 30, HudThrottleW, h - 30 - HudPanelPad);
-            c.quadrant = new Rect(c.throttle.xMax + 14, panel.y + HudPanelPad + 2, QuadW, qh);
-            float mw = Mathf.Min((h - 2 * HudPanelPad) * 1.3f, HudMfdMaxW);
-            c.weapons = new Rect(panel.xMax - HudPanelPad - mw, panel.y + (h - mw / 1.3f) / 2, mw, mw / 1.3f);
-            // the stick pad in the room between the switches and the gun screen, the rudder bar under it
-            float gap = c.weapons.x - c.quadrant.xMax, mid = c.quadrant.xMax + gap / 2;
-            float side = Mathf.Max(80f, Mathf.Min(h - 2 * HudPanelPad - PedalH - 6, gap - 24));
-            c.stick = new Rect(mid - side / 2, panel.y + HudPanelPad, side, side);
-            float pw = Mathf.Min(gap - 16, Mathf.Max(side, 220f));
-            c.pedals = new Rect(mid - pw / 2, c.stick.yMax + 6, pw, PedalH);
+            // the stick pad next, as big as the panel's height lets it be, the rudder bar under it
+            float side = Mathf.Max(80f, h - 2 * HudPanelPad - PedalH - 6);
+            float padX = c.throttle.xMax + 30;
+            c.stick = new Rect(padX, panel.y + HudPanelPad, side, side);
+            c.pedals = new Rect(padX, c.stick.yMax + 6, side, PedalH);
+            // and the gun screen takes the rest, up to its most width
+            float mw = Mathf.Min(panel.xMax - HudPanelPad - (c.stick.xMax + 24), HudMfdMaxW);
+            c.weapons = new Rect(panel.xMax - HudPanelPad - mw, panel.y + HudPanelPad, mw, h - 2 * HudPanelPad);
             c.panelTop = panel.y;
-            c.lights = new Rect(panel.x, panel.y - 26, Mathf.Min(420f, w * 0.55f), 20);
-            // MAX PULL and FLY TURN stand over the lamps, so what is written "above the stick" starts over them
+            // no lamp strip: the systems are a page of the gun screen (TurnBattle.MfdSystems.cs). This is only the line the buttons stand on.
+            c.lights = new Rect(panel.x, panel.y - 4, 0, 0);
+            // MAX PULL, ACT! and ARM / FIRE stand over the panel, so what is written "above the stick" starts over them
             c.stickTop = c.lights.y - HudActionH - 16;
-            c.weaponsRowW = Mathf.Max(140f, Mathf.Min(340f, sw - panel.xMax - 12 - CtlMargin));
-            c.switchRow = new Rect(panel.xMax + 12, sh - CtlBottom - SwitchH, c.weaponsRowW, SwitchH);
             return c;
         }
 
-        /// <summary>Where FLY TURN goes on the lean screen: over the lamps at the bottom centre, MAX PULL to its left.</summary>
-        Rect DuelHudActionsRect(float sw)
-        {
-            float pair = HudPullW + HudActionGap + HudFlyW;
-            return new Rect(sw / 2 - pair / 2 + HudPullW + HudActionGap, ctl.lights.y - HudActionH - 8, HudFlyW, HudActionH);
-        }
+        /// <summary>Where ACT! (fly the turn) goes on the lean screen: in the middle of the screen, over the panel. MAX PULL is on its left, ARM / FIRE on its right.</summary>
+        Rect DuelHudActionsRect(float sw) => new Rect(sw / 2 - HudFlyW / 2, ctl.lights.y - HudActionH - 8, HudFlyW, HudActionH);
 
         /// <summary>A panel of the head-up display: a faint dark-green plate with a thin green edge.</summary>
         static void HudFrame(Rect r)
@@ -133,7 +129,6 @@ namespace Ooda.Turn
             stickRect = p;
             throttleRect = planning ? t : Rect.zero;
             DrawPedals(ctl.pedals, Derive(small, "cap"));
-            if (ctl.lights.width > 0) SystemLights(ctl.lights);
         }
     }
 }

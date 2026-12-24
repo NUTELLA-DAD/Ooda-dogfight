@@ -55,7 +55,13 @@ namespace Ooda.Turn
             if (liveBase == null || !newTurn || replaying || phase != Phase.Playing || menuOpen) return;
             var kb = Keyboard.current; var pad = Gamepad.current;
             bool press = kb != null && kb.spaceKey.wasPressedThisFrame || pad != null && pad.buttonSouth.wasPressedThisFrame;
-            if (!press) return;
+            if (press) PopLiveFlare();
+        }
+
+        /// <summary>Pops a flare at this moment of the playout (Space, the pad's A, or a click on the head-up display's flare button).</summary>
+        void PopLiveFlare()
+        {
+            if (liveBase == null || !newTurn || replaying || phase != Phase.Playing) return;
             if (battle.Out(0) && !LiveWasUpAt(playT)) return;   // already down at this moment: too late
             if (liveBase.flares[0] - liveTimes.Count <= 0) { Notice("No flares left."); return; }
             if (liveLastPress >= 0 && playT - liveLastPress < LiveFlareGapSec) return;

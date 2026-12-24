@@ -472,7 +472,7 @@ namespace Ooda.Turn
                 float anchorY = hasSwitches ? Mathf.Min(ctl.switchRow.y, ctl.weapons.y) : ctl.weapons.y;
                 float flyY = anchorY - flyH - 10f;
                 if (flyY < 60f) flyY = 60f;
-                // the Cloud Duel's lean screen keeps the corners clear: the two buttons stand over the lamps at the bottom centre
+                // the Cloud Duel's lean screen keeps the corners clear: the buttons stand over the panel at the bottom centre
                 if (DuelHudOn) { var act = DuelHudActionsRect(sw); flyW = act.width; flyH = act.height; flyX = act.x; flyY = act.y; }
                 Rect flyRect = new Rect(flyX, flyY, flyW, flyH);
                 guiRects.Add(flyRect);
@@ -481,7 +481,10 @@ namespace Ooda.Turn
                 GUI.enabled = canCommit;
                 string flyText = !canCommit ? (InitiativeWaiting || netWaiting ? "WAITING FOR OPPONENT..." : "THINKING...")
                     : (InitiativeOn && !IsFinalWave) ? "LOCK IN MOVE (ENTER)" : "FLY TURN (ENTER)";
-                if (GUI.Button(flyRect, flyText, chessFlyBtn)) Commit();
+                // on the lean screen it is ACT!, the A of OODA, in the head-up display's green
+                bool hud = DuelHudOn;
+                if (hud) { EnsureHudButtonStyles(); if (canCommit) flyText = "ACT!  (ENTER)"; }
+                if (GUI.Button(flyRect, flyText, hud ? hudGoBtn : chessFlyBtn)) Commit();
                 GUI.enabled = was;
 
                 // Max pull, over FLY TURN: the hardest turn without overpulling, in one press
@@ -490,7 +493,7 @@ namespace Ooda.Turn
                     Rect pullRect = DuelHudOn ? new Rect(flyX - HudActionGap - HudPullW, flyY, HudPullW, flyH)   // beside FLY TURN, to its left
                                               : new Rect(flyX, flyY - 40f, flyW, 34f);
                     guiRects.Add(pullRect);
-                    if (GUI.Button(pullRect, "MAX PULL (Q)", chessPillBtn)) MaxPull();
+                    if (GUI.Button(pullRect, "MAX PULL (Q)", DuelHudOn ? hudPlainBtn : chessPillBtn)) MaxPull();
                 }
 
                 // Contextual trigger pill beside FLY TURN: manual bombers fire strictly along their aimed turret line
@@ -503,10 +506,11 @@ namespace Ooda.Turn
                         if (GUI.Button(fireRect, "FIRE GUNNERS (F)", chessLockBtn)) ToggleGunnerFire();
                     }
                 }
+                else if (canCommit && DuelHudOn)
+                    HudArmFireButton(new Rect(flyRect.xMax + HudActionGap, flyY, HudArmW, flyH));   // right of ACT! (TurnBattle.HudButtons.cs)
                 else if (canCommit && hitWindows != null && hitWindows.Count > 0 && plan.burstEnd <= plan.burstStart)
                 {
-                    Rect lockRect = DuelHudOn ? new Rect(flyRect.xMax + 10f, flyY + 2f, 210f, 40f)   // (MAX PULL is on the left there)
-                                              : new Rect(flyRect.x - 210f - 10f, flyY + 4f, 210f, 40f);
+                    Rect lockRect = new Rect(flyRect.x - 210f - 10f, flyY + 4f, 210f, 40f);
                     guiRects.Add(lockRect);
                     string sure = confidencePct >= 0 ? $" · {confidencePct}%" : "";
                     if (GUI.Button(lockRect, $"LOCK BURST (F){sure}", chessLockBtn)) FireAtPredicted();

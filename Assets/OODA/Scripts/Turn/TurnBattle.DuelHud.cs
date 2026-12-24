@@ -23,7 +23,11 @@ namespace Ooda.Turn
         // ---------- the head-up display's numbers ----------
 
         /// <summary>The tapes: how wide, and how tall at least and at most (points).</summary>
-        const float HudTapeW = 58f, HudTapeMinH = 170f, HudTapeMaxH = 300f;
+        const float HudTapeW = 58f, HudTapeMinH = 170f, HudTapeMaxH = 640f;
+        /// <summary>The tapes' spans below are for a tape this tall (points); a taller tape shows more in proportion, so its ticks keep their spacing.</summary>
+        const float HudTapeSpanH = 300f;
+        /// <summary>How many rows of words there is room for under the height tape (the bandit's).</summary>
+        const int HudRightRows = 4;
         /// <summary>
         /// The two columns: how far each tape's outer edge is from the middle of the screen, as a share of its width and
         /// in points at most; how far down the screen they start at least, and how far under the panels at the top
@@ -31,7 +35,7 @@ namespace Ooda.Turn
         /// </summary>
         const float HudHalfShare = 0.33f, HudHalfMax = 540f, HudTopMin = 120f, HudUnderPanels = 30f, HudColumnFoot = 20f;
         /// <summary>How many rows of words there is room for under the speed tape, and the gap between two stacked weapon buttons (points).</summary>
-        const int HudLeftRows = 4;
+        const int HudLeftRows = 3;
         const float WeaponBtnStackGap = 5f;
         /// <summary>The height of one row of words under a tape (points).</summary>
         const float HudRowH = 19f;
@@ -54,16 +58,19 @@ namespace Ooda.Turn
         readonly List<HudMark> hudMarks = new List<HudMark>(3);
 
         /// <summary>
-        /// Where the two tapes stand: left and right of centre, from under the top panels. They are as tall as leaves
-        /// room, under the speed tape, for its rows of words and the four weapon buttons stacked below those.
+        /// Where the two tapes stand: left and right of centre, from under the top panels. Each runs as far down the screen
+        /// as leaves room under it: for the speed tape, its rows of words and the four weapon buttons stacked below
+        /// those; for the height tape, the bandit's rows.
         /// </summary>
         void HudTapeRects(float sw, float sh, out Rect speed, out Rect height)
         {
             float half = Mathf.Min(sw * HudHalfShare, HudHalfMax), top = Mathf.Max(HudTopMin, topCentreBottom + HudUnderPanels);
             float under = 14f + HudLeftRows * HudRowH + 12f + WeaponSets.Count * (WeaponBtnH + WeaponBtnStackGap);
             float h = Mathf.Clamp(sh - HudColumnFoot - top - under, HudTapeMinH, HudTapeMaxH);
+            // the height tape has only the bandit's rows under it, so it runs farther down the screen
+            float hr = Mathf.Clamp(sh - HudColumnFoot - top - 14f - HudRightRows * HudRowH, HudTapeMinH, HudTapeMaxH);
             speed = new Rect(sw / 2f - half, top, HudTapeW, h);
-            height = new Rect(sw / 2f + half - HudTapeW, top, HudTapeW, h);
+            height = new Rect(sw / 2f + half - HudTapeW, top, HudTapeW, hr);
         }
 
         /// <summary>The head-up display, while planning (called from CloudDuelGui). It draws the board's words too.</summary>
@@ -79,7 +86,7 @@ namespace Ooda.Turn
             hudMarks.Clear();
             hudMarks.Add(new HudMark { value = boardCornerKias, word = "CORNER", colour = HudGreen });
             if (haveEnd) hudMarks.Add(new HudMark { value = FrameKias(preview.frames[0][preview.FrameCount - 1]), word = "END", colour = HudGreen });
-            HudTape(speedTape, me.Kias, HudKtSpan, HudKtTick, "KT", HudGreen, false);
+            HudTape(speedTape, me.Kias, HudKtSpan * speedTape.height / HudTapeSpanH, HudKtTick, "KT", HudGreen, false);
 
             // height, right of centre: the bandit's (while you can see it), and where the plan leaves you
             hudMarks.Clear();
@@ -90,7 +97,7 @@ namespace Ooda.Turn
             bool foeKnown = foe >= 0 && !battle.Out(foe) && (battle.dopplerRadar ? RadarOnNow(0) && (foeSeen || battle.radarTrack[0] == foe) : foeSeen);
             if (foeKnown) hudMarks.Add(new HudMark { value = battle.planes[foe].AltFt, word = "BANDIT", colour = ChessRed });
             if (haveEnd) hudMarks.Add(new HudMark { value = preview.frames[0][preview.FrameCount - 1].pos.z, word = "END", colour = HudGreen });
-            HudTape(heightTape, me.AltFt, HudFtSpan, HudFtTick, "FT", HudGreen, true);
+            HudTape(heightTape, me.AltFt, HudFtSpan * heightTape.height / HudTapeSpanH, HudFtTick, "FT", HudGreen, true);
 
             // your turn: the rate, the radius, and how much wider than your tightest (the first row under the speed tape)
             double rate = TurnGrid.RateDps(me.numbers, me.Kias, me.AltFt, me.systems.LiftFactor);
@@ -110,27 +117,17 @@ namespace Ooda.Turn
             Color gunColour = HudGreen;
             if (battle.gunHeatLimit) { string heat = GunHeatWords(out gunColour); hudRows.Add((heat, gunColour == ChessCream ? HudGreen : gunColour)); }
             else hudRows.Add(($"GUN {battle.ammo[0]:F1} s", battle.ammo[0] > 0 ? HudGreen : ChessRed));
-            string decoys = battle.combat[0].flares > 0 ? $"FLR {battle.flares[0]}" : "";
-            if (battle.dopplerRadar) decoys += (decoys.Length > 0 ? "   ·   " : "") + $"CHF {battle.chaff[0]}";
-            if (decoys.Length > 0) hudRows.Add((decoys, HudGreen));
-            bool sun = battle.missiles[0] > 0 && Seeker.SunInCone(battle.sunDir, me.Forward);
-            if ((!DuelSets || LiveSet == WeaponSet.Heat) && battle.combat[0].missiles > 0)
-            {
-                string msl = battle.missiles[0] <= 0 ? "NO MISSILES LEFT"
-                           : plan.missile ? $"MISSILE FIRES {plan.missileAt:F0} s IN  (G)"
-                           : battle.IrLocked(0) ? "MISSILE LOCKED  (G: arm)"
-                           : battle.turn < HintTurns ? "MISSILE SAFE  (G: arm · I: infrared)" : "MISSILE SAFE  (G)";
-                hudRows.Add((sun ? msl + "  ·  SUN IN SEEKER" : msl, sun ? ChessAmber : plan.missile ? HudGreen : HudDim));
-            }
+            // (flares are on their button and whether the weapon is armed is on ARM / FIRE, so neither has a row)
+            if (battle.dopplerRadar) hudRows.Add(($"CHAFF {battle.chaff[0]}", HudGreen));
+            bool heatLive = (!DuelSets || LiveSet == WeaponSet.Heat) && battle.missiles[0] > 0;
+            if (heatLive && Seeker.SunInCone(battle.sunDir, me.Forward)) hudRows.Add(("SUN IN SEEKER", ChessAmber));
+            else if (heatLive && battle.IrLocked(0)) hudRows.Add(("IR LOCKED", HudGreen));
             else if (DuelSets && LiveSet == WeaponSet.Radar && battle.dopplerRadar)
             {
                 // the radar's own word (ON, LOCK, OFF...) is the first piece of the radar words (TurnBattle.DuelRadar)
                 string[] pieces = DuelRadarWords().Split('·');
-                string state = pieces.Length > 1 ? pieces[1].Trim() : "RDR";
-                hudRows.Add(($"{state}   ·   {(plan.radarMissile ? "FOX3 ARMED  (J)" : "FOX3 SAFE  (J)")}", plan.radarMissile ? HudGreen : HudDim));
+                hudRows.Add((pieces.Length > 1 ? pieces[1].Trim() : "RDR", HudGreen));
             }
-            else if (DuelSets && LiveSet == WeaponSet.Harm)
-                hudRows.Add((plan.harm ? "HARM ARMED  (K)" : "HARM SAFE  (K)", plan.harm ? HudGreen : HudDim));
             var left = Kept(small, "DuelHud.RowLeft", g => { g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleLeft; g.wordWrap = false; g.fontSize = 13; g.clipping = TextClipping.Overflow; });
             for (int k = 0; k < hudRows.Count; k++)
             {
@@ -140,6 +137,7 @@ namespace Ooda.Turn
             // and under those rows, the four weapon buttons, stacked (TurnBattle.WeaponButtons.cs)
             weaponRowX = speedTape.x; weaponRowY = speedTape.yMax + 14f + HudLeftRows * HudRowH + 12f;
             WeaponButtonsGui();
+            HudUtilityButtonsGui(sw, sh);   // flares and the speed brake, beside them (TurnBattle.HudButtons.cs)
 
             // under the height tape: the bandit, while your radar gives it. Its range, its turn rate and the weapon it has
             // live, in its red. (How far above or below you it is, is the tape's BANDIT mark.)
