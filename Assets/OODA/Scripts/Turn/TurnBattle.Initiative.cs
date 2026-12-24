@@ -743,10 +743,12 @@ namespace Ooda.Turn
             // What the score is made of: the base, then only the parts that are helping (green) or hurting (red) now.
             string whyText = $"OODA {myOoda.score} = {OodaInitiative.BaseScore} base";
             bool anyFactor = false;
+            var whyParts = oodaWhyParts; whyParts.Clear();
             foreach (var f in myOoda.Factors())
             {
                 if (f.value == 0) continue;
                 anyFactor = true;
+                whyParts.Add((f.name, f.value));
                 whyText += $"   <color=#{ColorUtility.ToHtmlStringRGB(FactorColor(f.value))}>{Signed(f.value)} {f.name}</color>";
             }
             if (!anyFactor) whyText += "   (nothing helping or hurting)";
@@ -761,6 +763,9 @@ namespace Ooda.Turn
             for (int w = 0; w < nWaves; w++) { lo = Mathf.Min(lo, oodaSched.waves[w].score); hi = Mathf.Max(hi, oodaSched.waves[w].maxScore); }
             lo = Mathf.Max(5, lo - 10); hi = Mathf.Min(100, hi + 10);
             while (hi - lo < 40) { if (lo > 5) lo -= 5; if (hi - lo < 40 && hi < 100) hi += 5; if (lo <= 5 && hi >= 100) break; }
+
+            // the lean screen has its own: thin lines on the sky, no box (TurnBattle.OodaStrip.cs)
+            if (DuelHudOn && compact) return DuelOodaStrip(sw, y, myWave, nWaves, lo, hi, whyParts);
 
             float panelW = compact ? Mathf.Max(380f, hdr.CalcSize(new GUIContent(headerText)).x + 28f)
                                    : Mathf.Max(560f, hdr.CalcSize(new GUIContent(headerText)).x + 28f, why.CalcSize(new GUIContent(whyText)).x + 28f);

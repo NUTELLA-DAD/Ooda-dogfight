@@ -37,6 +37,12 @@ namespace Ooda.Turn
         public Color circleEnemy = new Color(1f, 0.32f, 0.26f, 0.45f);   // the enemy's drop line to the board (the detailed view only)
         [Tooltip("The shade of the 3D cone of where an enemy could end up this turn. Its near and far walls lie over each other, so it reads about twice this strong.")]
         public Color coneFill = new Color(1f, 0.32f, 0.26f, 0.08f);
+        /// <summary>The lean screen's cone: much fainter (the sheets lie over each other, so this adds up), with a thin outline round its far end.</summary>
+        public Color coneFillLean = new Color(1f, 0.32f, 0.26f, 0.03f), coneRim = new Color(1f, 0.36f, 0.3f, 0.55f);
+        /// <summary>The lean screen's grid lines: their colour, and their width as a share of a square.</summary>
+        public Color boardLine = new Color(0.55f, 1f, 0.65f, 0.34f);
+        const double BoardLineShare = 0.012;
+        readonly List<Vector3> coneRimPts = new List<Vector3>(ConeRoundSteps + 1);
 
         GameObject boardObj;
         Mesh boardMesh;
@@ -93,6 +99,15 @@ namespace Ooda.Turn
                     lines.Line(OnBoard(me.state.pos.x, me.state.pos.y, z), OnBoard(fp.x, fp.y, z), 0.45f, FactorColor(sc.Value.angles, 0.8f));
                 }
             }
+            // the lean screen's cones are faint, so each has a thin outline round its far end (the end of the turn, at the hardest turn every way round)
+            if (DuelHudOn && phase == Phase.Planning)
+                for (int j = 0; j < battle.Count; j++)
+                {
+                    if (!ConeShown(j)) continue;
+                    coneRimPts.Clear();
+                    for (int ri = 0; ri < ConeRoundSteps; ri++) coneRimPts.Add(ConePoint(battle.planes[j], turnSec, 1, (double)ri / ConeRoundSteps));
+                    lines.Strip(coneRimPts, 0.25f, coneRim, true);
+                }
             // where the planned turn ends
             if (preview != null && preview.frames != null && preview.frames.Length > 0 && preview.frames[0] != null && preview.frames[0].Length > 0)
             {
@@ -139,12 +154,19 @@ namespace Ooda.Turn
                     float fade = Mathf.Clamp01(1f - d / (h + 0.5f));
                     fade *= fade;
                     if (fade <= 0.01f) continue;
+                    if (DuelHudOn)
+                    {
+                        // The lean screen's board is a range grid laid over the clouds, not a floor: each square gives
+                        // its south and west edges as thin lines, which fade with distance from you.
+                        Color lc = boardLine; lc.a *= fade;
+                        double lw = gsq * BoardLineShare;
+                        BoardQuad(x0, y0 - lw / 2, x0 + gsq, y0 + lw / 2, z, lc);
+                        BoardQuad(x0 - lw / 2, y0, x0 + lw / 2, y0 + gsq, z, lc);
+                        continue;
+                    }
                     Color c = ((col + row) & 1) == 0 ? boardLight : boardDark;
                     c.a *= fade;
-                    int b = bv.Count;
-                    bv.Add(OnBoard(x0, y0, z)); bv.Add(OnBoard(x0 + gsq, y0, z)); bv.Add(OnBoard(x0 + gsq, y0 + gsq, z)); bv.Add(OnBoard(x0, y0 + gsq, z));
-                    for (int k = 0; k < 4; k++) bc.Add(c);
-                    bt.Add(b); bt.Add(b + 1); bt.Add(b + 2); bt.Add(b); bt.Add(b + 2); bt.Add(b + 3);
+                    BoardQuad(x0, y0, x0 + gsq, y0 + gsq, z, c);
                 }
             // the 3D cone of where each enemy could end up, shaded: its wall (the hardest turn every way round, along
             // the turn's time) and its far end (the end of the turn, from straight on out to the hardest turn)
@@ -162,6 +184,15 @@ namespace Ooda.Turn
             boardMesh.RecalculateBounds();
         }
 
+        /// <summary>A level rectangle of the board into its mesh, in one colour (corners in ft).</summary>
+        void BoardQuad(double x0, double y0, double x1, double y1, double z, Color c)
+        {
+            int b = bv.Count;
+            bv.Add(OnBoard(x0, y0, z)); bv.Add(OnBoard(x1, y0, z)); bv.Add(OnBoard(x1, y1, z)); bv.Add(OnBoard(x0, y1, z));
+            for (int k = 0; k < 4; k++) bc.Add(c);
+            bt.Add(b); bt.Add(b + 1); bt.Add(b + 2); bt.Add(b); bt.Add(b + 2); bt.Add(b + 3);
+        }
+
         /// <summary>
         /// An enemy gets a cone while you can see it and don't yet know its move. Once it has locked its move in ahead
         /// of you (your OODA is the better one), its real path is drawn instead, so the cone goes.
@@ -177,7 +208,7 @@ namespace Ooda.Turn
                 for (int ri = 0; ri <= ConeRoundSteps; ri++)
                 {
                     bv.Add(point(si, (double)ri / ConeRoundSteps));
-                    bc.Add(coneFill);
+                    bc.Add(DuelHudOn ? coneFillLean : coneFill);
                 }
             for (int si = 0; si < steps; si++)
                 for (int ri = 0; ri < ConeRoundSteps; ri++)
@@ -256,6 +287,7 @@ namespace Ooda.Turn
         {
             if (!BoardShown || (phase != Phase.Planning && phase != Phase.Thinking)) return;
             boardTagRects.Clear();
+            if (DuelHudOn) return;   // the lean screen writes nothing on the board: the score's parts are in the OODA strip at the top
             if (keepClear.width > 0) boardTagRects.Add(keepClear);
             var sc = OodaScoreOfLocal(0);
             var me = battle.planes[0];
