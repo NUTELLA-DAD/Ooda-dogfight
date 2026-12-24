@@ -1,55 +1,101 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
+using UnityEngine.Video;
 
 namespace Ooda.UI
 {
     /// <summary>
-    /// The first thing the game shows: Kenny's blue and red fighters chasing round their turn circles on navy, the two
-    /// circles all but touching, while the title loads behind. It lives in <c>Scenes/Boot.unity</c> (made by
-    /// OODA > Build Boot Screen, and by every Build Windows Game, which puts it first in the build), loads
-    /// <see cref="nextScene"/> in the background, holds for at least <see cref="minSeconds"/>, and fades out over the
-    /// title once that has drawn. The planes are <c>Resources/Loading/PlaneBlue.png</c> and <c>PlaneRed.png</c>, nose up;
-    /// the circles' fading trails are drawn here.
+    /// The first thing the game shows, in three cards, while the title loads behind them.
+    /// <list type="number">
+    /// <item>The studio card: the Lost Wingman Rejoin Co. film (<c>Resources/Logos/RejoinCo.mp4</c>), the four-ship
+    /// flying in and rejoining into the logo, as on the Lost Wingman site.</item>
+    /// <item>The game card (<c>Resources/Logos/OodaFurball.mp4</c>), the screen in two halves: on the left the red and
+    /// blue planes loop into the OODA logo, with "Flight model and AI engine" under it, then on the right the red and
+    /// blue planes turn round the cloud into the FURBALL! logo.</item>
+    /// <item>The legal card: the copyright and trademark lines (<see cref="LegalLines"/>, placeholders for now). It
+    /// holds for at least <see cref="legalSeconds"/> and until the title has loaded, then fades out over the title.</item>
+    /// </list>
+    /// All three are on the site's night navy. Any key, click or pad button jumps to the end of the film playing. The films are made from the site by
+    /// <c>Tools~/ArtPipeline/logos/film_logos.js</c>. The screen lives in <c>Scenes/Boot.unity</c> (made by
+    /// OODA > Build Boot Screen, and by every Build Windows Game, which puts it first in the build). Start the game
+    /// with <c>-nologos</c> to go straight to the legal card.
     /// </summary>
     public class LoadingScreen : MonoBehaviour
     {
-        [Tooltip("The scene to load behind the spinning planes.")]
+        [Tooltip("The scene to load behind the logos.")]
         public string nextScene = "Title";
-        [Tooltip("The shortest time the planes spin, seconds, so a quick load doesn't just flash.")]
-        public float minSeconds = 2f;
-        [Tooltip("Seconds for one lap of the circle.")]
-        public float lapSeconds = 2.4f;
+        [Tooltip("Seconds to cross-fade from one card to the next.")]
+        public float crossSeconds = 0.4f;
+        [Tooltip("The shortest time the legal card shows, seconds, so it can be read.")]
+        public float legalSeconds = 3f;
         [Tooltip("Seconds to fade out over the title.")]
         public float fadeSeconds = 0.5f;
 
-        static readonly Color Navy = new Color32(5, 19, 64, 255);
-        static readonly Color Blue = new Color32(0, 196, 240, 255);
-        static readonly Color Red = new Color32(242, 104, 84, 255);
+        /// <summary>The legal card's lines, top to bottom. Placeholders until the real wording is settled.</summary>
+        public static readonly string[] LegalLines =
+        {
+            "© 2026 Lost Wingman Rejoin Co. All rights reserved.",
+            "FURBALL! and OODA are trademarks of Lost Wingman Rejoin Co.",
+            "Made with Unity. Unity is a trademark or registered trademark of Unity Technologies",
+            "or its affiliates in the U.S. and elsewhere.",
+            "All other trademarks are the property of their respective owners.",
+            "This is a work of fiction. Any resemblance to real animals, pilots or squadrons is coincidental.",
+        };
 
-        Texture2D planeBlue, planeRed, trail, fill;
-        GUIStyle nameStyle;
-        float spin, alpha = 1f;
+        static readonly Color Night = new Color32(5, 22, 42, 255);         // the site's night navy, #05162a: every card's ground
+        static readonly Color LegalInk = new Color(0.96f, 0.97f, 1f);       // the legal card's words, on night
+        const float LegalTextHeight = 0.024f;    // one legal line's letter size, of the screen's height
+
+        VideoPlayer player;
+        RenderTexture film;
+        Texture2D fill;
+        GUIStyle legalStyle;
+        Color ground = Night;    // what shows behind and around the film
+        float filmShown;         // the film's strength, 0 to 1
+        float legal;             // the legal card's strength over the film, 0 to 1
+        float alpha = 1f;        // the whole screen's strength, falling to 0 as it fades out over the title
+        bool skip;               // a key or click asked to cut the film short
 
         void Awake()
         {
             DontDestroyOnLoad(gameObject);   // stays drawn over the title while it fades in
-            planeBlue = Resources.Load<Texture2D>("Loading/PlaneBlue");
-            planeRed = Resources.Load<Texture2D>("Loading/PlaneRed");
             fill = new Texture2D(1, 1);
             fill.SetPixel(0, 0, Color.white);
             fill.Apply();
-            trail = MakeTrail(512);
+            film = new RenderTexture(1920, 1080, 0) { name = "Logo film" };
+            player = gameObject.AddComponent<VideoPlayer>();
+            player.playOnAwake = false;
+            player.isLooping = false;
+            player.renderMode = VideoRenderMode.RenderTexture;
+            player.targetTexture = film;
+            player.audioOutputMode = VideoAudioOutputMode.None;
+            player.waitForFirstFrame = true;
+            player.skipOnDrop = true;
         }
 
         IEnumerator Start()
         {
-            float t0 = Time.realtimeSinceStartup;
-            yield return null;   // draw the planes once before the load starts taking the frames
+            yield return null;   // draw the first frame before the load starts taking the frames
             var op = SceneManager.LoadSceneAsync(nextScene);
             if (op == null) { Debug.LogWarning($"OODA: the loading screen can't find the scene {nextScene}."); Destroy(gameObject); yield break; }
             op.allowSceneActivation = false;
-            while (op.progress < 0.9f || Time.realtimeSinceStartup - t0 < minSeconds) yield return null;
+
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nologos") < 0)
+            {
+                yield return Play("Logos/RejoinCo", Night);
+                yield return Play("Logos/OodaFurball", Night);
+            }
+
+            // the legal card, over the last film (or the ground), until the title is ready and it has been readable
+            float shown = Time.realtimeSinceStartup;
+            for (float t = 0; t < crossSeconds; t += Time.unscaledDeltaTime) { legal = t / crossSeconds; yield return null; }
+            legal = 1f;
+            player.Stop();
+            filmShown = 0f;
+            skip = false;
+            while (op.progress < 0.9f || Time.realtimeSinceStartup - shown < legalSeconds) yield return null;
             op.allowSceneActivation = true;
             while (!op.isDone) yield return null;
             for (int i = 0; i < 3; i++) yield return null;   // let the title build its first frames under cover
@@ -61,86 +107,86 @@ namespace Ooda.UI
             Destroy(gameObject);
         }
 
-        void Update() => spin = (spin + Time.unscaledDeltaTime / Mathf.Max(0.1f, lapSeconds) * 360f) % 360f;
+        /// <summary>Plays one film from Resources to its end, or jumps to its last frame if a key cuts it short. A film
+        /// already up fades out to the ground first, and this one fades in over it.</summary>
+        IEnumerator Play(string clipPath, Color around)
+        {
+            var clip = Resources.Load<VideoClip>(clipPath);
+            if (clip == null) { Debug.LogWarning($"OODA: the loading screen can't find the film {clipPath}."); yield break; }
+            for (float t = 0, from = filmShown; from > 0f && t < crossSeconds; t += Time.unscaledDeltaTime) { filmShown = from * (1f - t / crossSeconds); yield return null; }
+            filmShown = 0f;
+            player.clip = clip;
+            player.Prepare();
+            for (float wait = 0; !player.isPrepared && wait < 5f; wait += Time.unscaledDeltaTime) yield return null;
+            if (!player.isPrepared) { Debug.LogWarning($"OODA: the film {clipPath} would not start."); yield break; }
+            player.Play();
+            for (float wait = 0; player.frame < 1 && wait < 2f; wait += Time.unscaledDeltaTime) yield return null;   // the first picture is in the texture
+            skip = false;
+            ground = around;
+            for (float t = 0; t < crossSeconds; t += Time.unscaledDeltaTime) { filmShown = t / crossSeconds; yield return null; }
+            filmShown = 1f;
+            long last = (long)clip.frameCount - 1;
+            while (player.isPlaying && player.frame < last)
+            {
+                if (skip)
+                {
+                    skip = false;
+                    if (!player.canSetTime) break;
+                    player.frame = last;   // straight to the finished logo
+                    for (float t = 0; t < 0.6f; t += Time.unscaledDeltaTime) yield return null;
+                    break;
+                }
+                yield return null;
+            }
+            player.Pause();   // keep the last picture up while the next card comes
+        }
+
+        void Update()
+        {
+            if ((Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame)
+                || (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+                || (Gamepad.current != null && (Gamepad.current.buttonSouth.wasPressedThisFrame || Gamepad.current.startButton.wasPressedThisFrame)))
+                skip = true;
+        }
 
         void OnDestroy()
         {
-            if (trail != null) Destroy(trail);
             if (fill != null) Destroy(fill);
+            if (film != null) { film.Release(); Destroy(film); }
         }
 
         void OnGUI()
         {
             GUI.depth = -1000;   // over the title's own GUI while fading
             float sw = Screen.width, sh = Screen.height;
-            var keep = GUI.matrix;
-            GUI.color = new Color(Navy.r, Navy.g, Navy.b, alpha);
-            GUI.DrawTexture(new Rect(0, 0, sw, sh), fill);
+            var screen = new Rect(0, 0, sw, sh);
 
-            // two circles side by side, a hair apart, both flown clockwise, the planes half a lap apart
-            float r = Mathf.Min(sw * 0.17f, sh * 0.24f);
-            float gap = r * 0.06f;
-            var cBlue = new Vector2(sw / 2 - r - gap / 2, sh * 0.47f);
-            var cRed = new Vector2(sw / 2 + r + gap / 2, sh * 0.47f);
-            Circle(cBlue, r, spin + 135f, Blue, planeBlue);
-            Circle(cRed, r, spin + 315f, Red, planeRed);
-            GUI.matrix = keep;
-
-            if (nameStyle == null)
+            GUI.color = new Color(ground.r, ground.g, ground.b, alpha);
+            GUI.DrawTexture(screen, fill);
+            if (filmShown > 0f)
             {
-                nameStyle = BriefingStyle.Heading(GUI.skin.label, 48);
-                nameStyle.alignment = TextAnchor.MiddleCenter;
+                GUI.color = new Color(1, 1, 1, alpha * filmShown);
+                GUI.DrawTexture(screen, film, ScaleMode.ScaleAndCrop, false);   // fills any screen shape, trimming the edges
             }
-            nameStyle.fontSize = Mathf.RoundToInt(r * 0.28f);
-            GUI.color = new Color(1f, 0.97f, 0.9f, alpha);
-            nameStyle.normal.textColor = Color.white;
-            GUI.Label(new Rect(0, cBlue.y + r * 1.35f, sw, r * 0.4f), TitleScreen.GameName.ToUpperInvariant(), nameStyle);
+            if (legal > 0f) DrawLegal(sw, sh, alpha * legal);
             GUI.color = Color.white;
         }
 
-        /// <summary>One circle: the trail fading back from the plane, and the plane on the rim heading clockwise.
-        /// <paramref name="angle"/> is the plane's place, degrees clockwise from the top.</summary>
-        void Circle(Vector2 centre, float r, float angle, Color tint, Texture2D plane)
+        /// <summary>The legal card: the lines centred on night navy, at <paramref name="a"/> strength.</summary>
+        void DrawLegal(float sw, float sh, float a)
         {
-            var keep = GUI.matrix;
-            GUIUtility.RotateAroundPivot(angle, centre);
-            float ring = r * 1.0f + r * 0.05f;   // the trail texture's outer edge sits just outside the path
-            GUI.color = new Color(tint.r, tint.g, tint.b, alpha);
-            GUI.DrawTexture(new Rect(centre.x - ring, centre.y - ring, ring * 2, ring * 2), trail);
-            if (plane != null)
+            GUI.color = new Color(Night.r, Night.g, Night.b, a);
+            GUI.DrawTexture(new Rect(0, 0, sw, sh), fill);
+            if (legalStyle == null)
             {
-                var at = new Vector2(centre.x, centre.y - r);   // the top of the circle, in the rotated frame
-                float size = r * 0.62f;
-                GUIUtility.RotateAroundPivot(90f, at);           // nose along the path, clockwise
-                GUI.color = new Color(1, 1, 1, alpha);
-                GUI.DrawTexture(new Rect(at.x - size / 2, at.y - size / 2, size, size), plane);
+                legalStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true };
+                legalStyle.normal.textColor = Color.white;
             }
-            GUI.matrix = keep;
-        }
-
-        /// <summary>A white ring, bright at the top (where the plane is) and fading away anticlockwise behind it, gone
-        /// by about seven eighths of the way round. Tinted per side when drawn.</summary>
-        static Texture2D MakeTrail(int n)
-        {
-            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            var px = new Color32[n * n];
-            float outer = n / 2f, path = outer / 1.05f, half = path * 0.045f;   // the ring's half width
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                {
-                    float dx = x + 0.5f - outer, dy = y + 0.5f - outer;   // texture rows run bottom up: dy > 0 is the top
-                    float d = Mathf.Sqrt(dx * dx + dy * dy);
-                    float edge = Mathf.Clamp01(half + 1f - Mathf.Abs(d - path));   // anti-aliased band
-                    // angle clockwise from the top; the trail is behind (anticlockwise of) the plane
-                    float a = Mathf.Atan2(dx, dy) * Mathf.Rad2Deg;   // -180..180, + is clockwise on screen
-                    float behind = a <= 0 ? -a : 360f - a;           // 0 at the plane, growing back along the path
-                    float k = Mathf.Clamp01(1f - behind / 315f);    // nothing ahead of the plane: that is 360 behind
-                    byte b = (byte)Mathf.RoundToInt(255 * Mathf.Lerp(0.55f, 1f, k));
-                    px[y * n + x] = new Color32(b, b, b, (byte)Mathf.RoundToInt(255 * edge * k * k));
-                }
-            tex.SetPixels32(px);
-            tex.Apply();
-            return tex;
+            legalStyle.fontSize = Mathf.Max(11, Mathf.RoundToInt(sh * LegalTextHeight));
+            float line = legalStyle.fontSize * 1.7f, top = (sh - line * LegalLines.Length) / 2;
+            GUI.color = new Color(LegalInk.r, LegalInk.g, LegalInk.b, a);
+            for (int i = 0; i < LegalLines.Length; i++)
+                GUI.Label(new Rect(sw * 0.08f, top + i * line, sw * 0.84f, line), LegalLines[i], legalStyle);
         }
     }
 }
