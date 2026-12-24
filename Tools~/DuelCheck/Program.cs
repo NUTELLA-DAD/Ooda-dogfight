@@ -428,6 +428,11 @@ static class Program
             off.Resolve(new TurnPlan?[] { P(N, radarOff: true), P(N) }, 3);
             Check(off.radarTrack[0] == -1 && !off.RadarEmitting(0), "radar off: it tracks nothing");
 
+            {
+                var close = Duel(0, 7000, Math.PI / 2); close.radarTrack[0] = 1; close.trackSec[0] = 3;
+                close.Resolve(new TurnPlan?[] { P(N, radarMissile: true), P(N) }, 0.5);
+                Check(close.radarMissiles[0] == Radar.DuelMissiles, $"inside {Radar.DuelMinShotFt:N0} ft (the heat-seeker's band) the radar missile stays on the rail");
+            }
             Check(Radar.ShotMaxFt(600) == 36000 && Radar.ShotMaxFt(-600) == 20000, "a radar missile is fired out to 36,000 ft at a target coming on, 20,000 ft at one running away");
             foreach (var (y, hdg, what) in new[] { (32000.0, -Math.PI / 2, "32,000 ft head-on"), (18000.0, Math.PI / 2, "18,000 ft at one running away") })
             {
@@ -460,7 +465,7 @@ static class Program
             Check(noHarm.harms[0] == 1, "no radar on out there: the HARM stays on the rail");
 
             // the one key: chaff at a radar missile, not a flare
-            var c = Duel(0, -6000, Math.PI / 2);   // the 109 6,000 ft behind, its radar locked on you
+            var c = Duel(0, -12000, Math.PI / 2);   // the 109 12,000 ft behind, its radar locked on you
             c.radarTrack[1] = 0; c.trackSec[1] = 3;
             c.Resolve(new TurnPlan?[] { P(N), P(N, radarMissile: true) }, 0.3);
             int fl = c.flares[0], ch = c.chaff[0];
@@ -474,7 +479,7 @@ static class Program
                 int target = 1 - shooter;
                 Battle Shot()
                 {
-                    var q = shooter == 0 ? Duel(0, 9000, Math.PI / 2) : Duel(0, -9000, Math.PI / 2);   // the target ahead of the shooter, running away
+                    var q = shooter == 0 ? Duel(0, 12000, Math.PI / 2) : Duel(0, -12000, Math.PI / 2);   // the target ahead of the shooter, running away
                     q.radarTrack[shooter] = target; q.trackSec[shooter] = 3;
                     var pl = new TurnPlan?[2]; pl[shooter] = P(N, radarMissile: true); pl[target] = P(N);
                     q.Resolve(pl, 0.5);

@@ -447,6 +447,11 @@ namespace Ooda.Turn.Core
         /// target coming on and 20,000 ft at one running away.
         /// </summary>
         public const double DuelRangeFt = 60000, LockConeDeg = 20, DuelMissileLifeSec = 32;
+        /// <summary>
+        /// The duel's weapons lie in bands: guns close, the heat-seeker out to its 9,000 ft tail-on reach, and the radar
+        /// missile only beyond that (no radar missile inside DuelMinShotFt), so each range has its weapon.
+        /// </summary>
+        public const double DuelMinShotFt = 9000;
         public const int DuelMissiles = 2, DuelChaff = 20, DuelHarms = 1;
 
         /// <summary>The farthest a radar missile is fired, ft: 36,000 at a target closing 500 ft/s or more, 20,000 at one running away as fast.</summary>

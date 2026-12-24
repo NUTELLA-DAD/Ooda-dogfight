@@ -78,6 +78,13 @@ namespace Ooda.Turn
             RvArc(c, fwd, halfDeg, toFt, col, w);
         }
 
+        /// <summary>A shaded band of the cone, halfDeg either side, from fromFt to toFt: filled with closely spaced arcs.</summary>
+        void RvBand(Vector3 c, Vector3 fwd, double halfDeg, double fromFt, double toFt, Color col)
+        {
+            const int Rows = 18;
+            for (int k = 0; k <= Rows; k++) RvArc(c, fwd, halfDeg, fromFt + (toFt - fromFt) * k / Rows, col, 3.0f);
+        }
+
         /// <summary>With the other world lines: every weapon's reach, flat at your altitude.</summary>
         void DrawRangeView()
         {
@@ -96,10 +103,17 @@ namespace Ooda.Turn
             RvArc(c, fwd, cone, Missile.MinRangeFt, new Color(RvIr.r, RvIr.g, RvIr.b, 0.5f), W);
             RvArc(c, fwd, cone, Seeker.ReachFt(0.5), RvIr, W);
             RvArc(c, fwd, cone, Seeker.ReachFt(Heat.ColdShare), RvIr, W);
-            // the radar missile, the search, the HARM
-            RvWedge(c, fwd, Radar.LockConeDeg, Radar.MinRangeFt, Radar.ShotMaxFt(500), RvRadar, W);
+            // the IR lock zone: shaded where the seeker takes a hot target (abeam / idle reach to tail-on reach)
+            RvBand(c, fwd, cone * 0.8, Seeker.ReachFt(0.5), Seeker.ReachFt(1.0), new Color(1f, 0.2f, 0.12f, 0.28f));
+            RvArc(c, fwd, cone * 0.8, Seeker.ReachFt(0.5), new Color(1f, 0.2f, 0.12f, 0.9f), W * 1.4f);
+            RvArc(c, fwd, cone * 0.8, Seeker.ReachFt(1.0), new Color(1f, 0.2f, 0.12f, 0.9f), W * 1.4f);
+            lines.Line(RvAt(c, fwd, -cone * 0.8, Seeker.ReachFt(0.5)), RvAt(c, fwd, -cone * 0.8, Seeker.ReachFt(1.0)), W * 1.4f, new Color(1f, 0.2f, 0.12f, 0.9f));
+            lines.Line(RvAt(c, fwd, cone * 0.8, Seeker.ReachFt(0.5)), RvAt(c, fwd, cone * 0.8, Seeker.ReachFt(1.0)), W * 1.4f, new Color(1f, 0.2f, 0.12f, 0.9f));
+            // the radar: its band starts where the heat-seeker's ends, and spreads wide
+            RvWedge(c, fwd, Radar.LockConeDeg, Radar.DuelMinShotFt, Radar.ShotMaxFt(500), RvRadar, W);
             RvArc(c, fwd, Radar.LockConeDeg, Radar.ShotMaxFt(-500), RvRadar, W);
-            RvWedge(c, fwd, Radar.ConeDeg, 0, Radar.DuelRangeFt, RvSearch, W);
+            RvWedge(c, fwd, Radar.ConeDeg, Radar.DuelMinShotFt, Radar.DuelRangeFt, RvSearch, W * 1.3f);
+            RvArc(c, fwd, Radar.ConeDeg, Radar.DuelMinShotFt, RvRadar, W * 1.4f);
             RvArc(c, fwd, Radar.HarmConeDeg, Radar.HarmRangeFt, RvHarm, W);
             // range rings every 10,000 ft (every 2,000 in the close view), faint
             double step = rangeView == 1 ? 2000 : 10000;
@@ -141,7 +155,9 @@ namespace Ooda.Turn
                 Lab(Seeker.ConeDeg, Seeker.ReachFt(Heat.ColdShare), $"IR nose-on {Seeker.ReachFt(Heat.ColdShare):N0}", RvIr);
                 Lab(Seeker.ConeDeg, Seeker.ReachFt(0.5), $"IR abeam / idle {Seeker.ReachFt(0.5):N0}", RvIr);
                 Lab(Seeker.ConeDeg, Seeker.ReachFt(1.0), $"IR tail-on {Seeker.ReachFt(1.0):N0} ft (±{Seeker.ConeDeg:F0}°)", RvIr);
+                Lab(-Seeker.ConeDeg - 14, (Seeker.ReachFt(0.5) + Seeker.ReachFt(1.0)) / 2, "IR LOCK ZONE", new Color(1f, 0.35f, 0.25f, 1f));
             }
+            Lab(-Radar.ConeDeg, Radar.DuelMinShotFt, $"RADAR from {Radar.DuelMinShotFt:N0} ft", RvRadar);
             Lab(Radar.LockConeDeg, Radar.ShotMaxFt(-500), $"RADAR MSL running away {Radar.ShotMaxFt(-500):N0}", RvRadar);
             Lab(Radar.LockConeDeg, Radar.ShotMaxFt(500), $"RADAR MSL head-on {Radar.ShotMaxFt(500):N0} ft (lock ±{Radar.LockConeDeg:F0}°)", RvRadar);
             Lab(Radar.HarmConeDeg, Radar.HarmRangeFt, $"HARM {Radar.HarmRangeFt:N0} ft (±{Radar.HarmConeDeg:F0}°)", RvHarm);

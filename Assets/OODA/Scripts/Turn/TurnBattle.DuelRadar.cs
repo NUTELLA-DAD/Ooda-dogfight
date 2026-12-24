@@ -131,7 +131,7 @@ namespace Ooda.Turn
 
         void NotchMeterGui(float sw, float sh)
         {
-            if (!cloudDuel || battle == null || !battle.dopplerRadar || briefing || replaying || small == null || battle.Out(0)) return;
+            if (!cloudDuel || battle == null || !battle.dopplerRadar || briefing || replaying || small == null || battle.Out(0) || RangeViewOn) return;
             if (phase != Phase.Planning && phase != Phase.Playing) return;
             if (!NotchThreat(out Vec3d threat, out bool missile, out double held, out Vec3d myPos, out Vec3d myVel)) return;
             double off = Radar.OffBeamDeg(myVel, myPos - threat);   // 0 dead across its line of sight, 90 straight at or away
@@ -169,14 +169,16 @@ namespace Ooda.Turn
         }
     
         /// <summary>
-        /// The sweep: while you plan, every SweepPeriodSec (real seconds; the one number to change) each enemy radar that is
-        /// on sends one level pass across its cone, left to right, lasting SweepPassSec, drawn SweepLenM long with a short
-        /// fading trail; in the playout, one pass each turn.
+        /// The sweep, while you plan: every SweepPeriodSec (real seconds; the one number to change) each radar that is on
+        /// sends one full level turn of a green line round the plane, SweepPassSec long, drawn SweepLenM out with a fading
+        /// trail behind it. Every plane on the other side it passes that the radar really sees (in its cone and reach, not
+        /// beaming it: Radar.DopplerSees) lights up green for IllumSec, brighter the better the return; if that is you, the
+        /// screen flashes too.
         /// </summary>
-        const float SweepPeriodSec = 30f, SweepPassSec = 1.0f, SweepLenM = 1400f;
+        const float SweepPeriodSec = 30f, SweepPassSec = 2.0f, SweepLenM = 2500f, IllumSec = 1.2f;
         static readonly Color SweepGreen = new Color(0.35f, 1f, 0.45f, 0.85f);
         static readonly Color RadarHudGreen = new Color(0.45f, 1f, 0.55f, 0.95f);
-        float[] sweepPrevAng = new float[0];
+        float[] sweepPrevAng = new float[0], illumAt = new float[0], illumStrength = new float[0];
         float radarFlashAt = -10f, radarFlashStrength;
 
         /// <summary>Aircraft j's radar is on at the moment on screen: the playout's frame, else the battle.</summary>
@@ -200,49 +202,63 @@ namespace Ooda.Turn
             return doppler * Math.Sqrt(Math.Max(0, 1 - range / reachFt));
         }
 
-        /// <summary>Each frame, with the other world lines: the level sweep from every enemy radar that is on, and its flash on you.</summary>
+        /// <summary>Each frame while you plan, with the other world lines: the turning sweep from every radar that is on, and the planes it lights.</summary>
         void DrawRadarSweeps()
         {
-            if (!cloudDuel || battle == null || !battle.dopplerRadar || replaying) return;
-            if (sweepPrevAng.Length != views.Length) { sweepPrevAng = new float[views.Length]; for (int q = 0; q < sweepPrevAng.Length; q++) sweepPrevAng[q] = float.NaN; }
-            bool playing = phase == Phase.Playing && last != null && last.frames.Length > 0 && last.frames[0] != null && last.frames[0].Length > 0;
-            int now = playing ? Mathf.Clamp(Mathf.RoundToInt(playT / (float)last.dt), 0, last.frames[0].Length - 1) : 0;
-            for (int j = 0; j < views.Length && j < battle.Count; j++)
+            if (!cloudDuel || battle == null || !battle.dopplerRadar || replaying || (phase != Phase.Planning && phase != Phase.Thinking)) return;
+            int n = Mathf.Min(views.Length, battle.Count);
+            if (sweepPrevAng.Length != n)
             {
-                if (battle.side[j] == battle.side[0] || views[j] == null || !views[j].isActiveAndEnabled || views[j].Crashed || !RadarOnNow(j)) { sweepPrevAng[j] = float.NaN; continue; }
-                // while you plan: one pass every SweepPeriodSec; in the playout: one pass each turn, starting half a second in
-                float cycle = playing ? playT - 0.5f - j * 0.3f : Mathf.Repeat(Time.time + j * 7.3f, SweepPeriodSec);
-                if (cycle < 0) { sweepPrevAng[j] = float.NaN; continue; }
+                sweepPrevAng = new float[n]; illumAt = new float[n]; illumStrength = new float[n];
+                for (int q = 0; q < n; q++) { sweepPrevAng[q] = float.NaN; illumAt[q] = -10f; }
+            }
+            for (int j = 0; j < n; j++)
+            {
+                if (views[j] == null || !views[j].isActiveAndEnabled || views[j].Crashed || !RadarOnNow(j)) { sweepPrevAng[j] = float.NaN; continue; }
+                float cycle = Mathf.Repeat(Time.time + j * 7.3f, SweepPeriodSec);
                 if (cycle > SweepPassSec) { sweepPrevAng[j] = float.NaN; continue; }
                 var t = views[j].transform;
                 Vector3 fwd = t.forward; fwd.y = 0;
                 if (fwd.sqrMagnitude < 1e-4f) continue;
                 fwd.Normalize();
-                float half = (float)Radar.ConeDeg;
-                float ang = Mathf.Lerp(-half, half, cycle / SweepPassSec);
-                for (int k = 0; k < 6; k++)
+                float ang = cycle / SweepPassSec * 360f;   // clockwise from the nose, seen from above
+                for (int k = 0; k < 14; k++)
                 {
-                    float a = Mathf.Max(-half, ang - k * 3f);
+                    float a = ang - k * 4f;
+                    if (a < 0) break;
                     Vector3 dir = Quaternion.AngleAxis(a, Vector3.up) * fwd;   // level, whatever the plane's bank or pitch
-                    var c = SweepGreen; c.a *= 1f - k / 6f;
-                    lines.Line(t.position + dir * 10f, t.position + dir * SweepLenM, Mathf.Max(0.3f, 1.2f - k * 0.15f), c);
+                    var c = SweepGreen; c.a *= Mathf.Pow(1f - k / 14f, 1.5f);
+                    lines.Line(t.position + dir * 10f, t.position + dir * SweepLenM, Mathf.Max(0.3f, 1.3f - k * 0.08f), c);
                 }
-                // the beam passes over you: a flash as strong as the return it gets
-                if (views[0] != null)
+                // each plane on the other side the beam passes: lit if the radar really sees it
+                float prev = sweepPrevAng[j];
+                for (int i = 0; i < n; i++)
                 {
-                    Vector3 toMe = views[0].transform.position - t.position; toMe.y = 0;
-                    float myAng = Vector3.SignedAngle(fwd, toMe, Vector3.up);
-                    float prev = sweepPrevAng[j];
-                    if (!float.IsNaN(prev) && prev < myAng && ang >= myAng && Mathf.Abs(myAng) <= half)
-                    {
-                        Vec3d rp = playing && j < last.frames.Length ? last.frames[j][Mathf.Min(now, last.frames[j].Length - 1)].pos : battle.planes[j].state.pos;
-                        Vec3d mp = playing ? last.frames[0][now].pos : battle.planes[0].state.pos;
-                        Vec3d mv = playing ? last.frames[0][now].vel : battle.planes[0].state.vel;
-                        double s = ReturnStrength(rp, battle.combat[j].radarRangeFt, mp, mv);
-                        if (s > 0.02) { radarFlashAt = Time.unscaledTime; radarFlashStrength = (float)s; }
-                    }
+                    if (i == j || battle.side[i] == battle.side[j] || battle.Out(i) || views[i] == null || float.IsNaN(prev)) continue;
+                    Vector3 to = views[i].transform.position - t.position; to.y = 0;
+                    float a = Mathf.Repeat(Vector3.SignedAngle(fwd, to, Vector3.up), 360f);
+                    if (!(prev < a && ang >= a)) continue;
+                    if (!Radar.DopplerSees(battle.planes[j].state.pos, battle.planes[j].Forward, battle.combat[j].radarRangeFt, battle.planes[i].state.pos, battle.planes[i].state.vel)) continue;
+                    double s = ReturnStrength(battle.planes[j].state.pos, battle.combat[j].radarRangeFt, battle.planes[i].state.pos, battle.planes[i].state.vel);
+                    illumAt[i] = Time.unscaledTime; illumStrength[i] = Mathf.Max(0.15f, (float)s);
+                    if (i == 0) { radarFlashAt = Time.unscaledTime; radarFlashStrength = illumStrength[i]; }
                 }
                 sweepPrevAng[j] = ang;
+            }
+            // the lit planes: a green ring round each, fading
+            for (int i = 0; i < n; i++)
+            {
+                float age = Time.unscaledTime - illumAt[i];
+                if (age > IllumSec || views[i] == null || view == null) continue;
+                Vector3 p = views[i].transform.position;
+                Vector3 toCam = (view.transform.position - p).normalized;
+                Vector3 r1 = Vector3.Cross(toCam, Vector3.up); if (r1.sqrMagnitude < 1e-4f) r1 = Vector3.right; r1.Normalize();
+                Vector3 r2 = Vector3.Cross(r1, toCam);
+                float rad = Mathf.Max(8f, W(p) * 14f);
+                var col = SweepGreen; col.a = (0.35f + 0.6f * illumStrength[i]) * (1f - age / IllumSec);
+                rvPts.Clear();
+                for (int k = 0; k <= 24; k++) { float a = k / 24f * Mathf.PI * 2; rvPts.Add(p + (r1 * Mathf.Cos(a) + r2 * Mathf.Sin(a)) * rad); }
+                lines.Strip(rvPts, 1.2f + 1.2f * illumStrength[i], col, false);
             }
         }
 
@@ -262,7 +278,7 @@ namespace Ooda.Turn
         /// <summary>The radar's targets on the HUD (see the summary).</summary>
         void RadarTargetsGui(float sw, float sh)
         {
-            if (!cloudDuel || battle == null || !battle.dopplerRadar || briefing || replaying || small == null || battle.Out(0)) return;
+            if (!cloudDuel || battle == null || !battle.dopplerRadar || briefing || replaying || small == null || battle.Out(0) || RangeViewOn) return;
             if (phase != Phase.Planning && phase != Phase.Thinking && phase != Phase.Playing) return;
             if (Event.current.type != EventType.Repaint || view == null || view.Cam == null || !RadarOnNow(0)) return;
             var cam = view.Cam;

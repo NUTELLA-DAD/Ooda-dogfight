@@ -778,7 +778,7 @@ namespace Ooda.Turn.Core
                     if (!plans[i].radarMissile || radarLaunched[i] || radarMissiles[i] <= 0 || Out(i) || !Locked(i)) continue;
                     int tgt = radarTrack[i];
                     Vec3d rr = planes[tgt].state.pos - planes[i].state.pos;
-                    if (rr.Length < Radar.MinRangeFt) continue;
+                    if (rr.Length < (dopplerRadar ? Radar.DuelMinShotFt : Radar.MinRangeFt)) continue;   // the duel: the radar missile's band starts where the heat-seeker's ends
                     if (dopplerRadar && rr.Length > Radar.ShotMaxFt(-Vec3d.Dot(planes[tgt].state.vel - planes[i].state.vel, rr * (1 / rr.Length)))) continue;   // out of the missile's reach
                     var m = planes[i];
                     var ms = Missile.MakeRadar(i, side[i], tgt, m.state.pos + m.Forward * 20 - m.Up * 5, m.state.vel + m.Forward * 50, time + StepSec);

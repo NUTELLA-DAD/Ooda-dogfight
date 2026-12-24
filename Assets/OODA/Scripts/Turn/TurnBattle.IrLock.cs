@@ -92,7 +92,7 @@ namespace Ooda.Turn
 
         void IrLockGui(float sw, float sh)
         {
-            if (!IrLockShown || small == null || view == null || view.Cam == null || views.Length == 0 || views[0] == null) return;
+            if (!IrLockShown || RangeViewOn || small == null || view == null || view.Cam == null || views.Length == 0 || views[0] == null) return;
             if (Event.current.type != EventType.Repaint) return;
             var cam = view.Cam;
             var f = IrLockNow();
