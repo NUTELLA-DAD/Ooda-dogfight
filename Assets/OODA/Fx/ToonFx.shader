@@ -17,9 +17,9 @@ Shader "Ooda/ToonFx"
     {
         _BaseColor ("Tint", Color) = (1, 1, 1, 1)
         _FogAmount ("How much the air takes the smoke (the volcano's smoke uses 0.42)", Range(0, 1)) = 0.5
-        _Opacity ("How solid a puff's middle is", Range(0.5, 12)) = 5.5
-        _SunGain ("How much sunlight the smoke gives back", Range(0, 6)) = 2.4
-        _SkyGain ("How much skylight the smoke gives back", Range(0, 3)) = 0.5
+        _Opacity ("How solid a puff's middle is", Range(0.5, 12)) = 7
+        _SunGain ("How much sunlight the smoke gives back", Range(0, 6)) = 1.8
+        _SkyGain ("How much skylight the smoke gives back", Range(0, 3)) = 0.35
     }
     SubShader
     {

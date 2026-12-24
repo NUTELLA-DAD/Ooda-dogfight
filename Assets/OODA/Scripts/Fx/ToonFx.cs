@@ -98,9 +98,9 @@ namespace Ooda.Fx
         const byte Smoke = 0, Trail = 1, Black = 2, ColumnS = 3, RocketS = 4;
         static readonly Color[][] Fills =
         {
-            new[] { Hex("#332e3c"), Hex("#413b4b"), Hex("#5e586a") },   // explosion smoke: charcoal purple-grey, paling
+            new[] { Hex("#26222c"), Hex("#312c38"), Hex("#443f4c") },   // explosion smoke: charcoal purple-grey, paling
             new[] { Hex("#6a6570"), Hex("#85808c"), Hex("#a8a4ae") },   // a hurt aircraft's thin grey trail
-            new[] { Hex("#2e2a35"), Hex("#3d3845"), Hex("#5c5664") },   // a falling aircraft's thick trail: charcoal, never pure black
+            new[] { Hex("#211e26"), Hex("#2a2630"), Hex("#38333f") },   // a falling aircraft's thick trail: near-black soot (the sun still warms its billows)
             new[] { Hex("#4a4054"), Hex("#695d77"), Hex("#93889f") },   // a smoke column: warm purple-grey, lightening as it climbs
             new[] { Hex("#ffc93a"), Hex("#f0602a"), Hex("#5a5064") },   // a rocket's exhaust: fire, cooling red, then smoke (ToonFx.Rocket.cs)
         };
