@@ -729,6 +729,7 @@ namespace Ooda.Turn
             BotUpdate();
             NetBotUpdate();
             PortalsBegin();
+            RangeViewUpdate();   // F4: the Cloud Duel's overhead range view, while planning as well as in the playout (TurnBattle.RangeView)
             lines.Begin();
             if (phase == Phase.Playing) { using (mkPlayback.Auto()) Playback(); DrawRadarSweeps(); DrawRangeView(); }
             else if (phase == Phase.Planning || phase == Phase.Thinking) { using (mkPlanning.Auto()) { DrawPlanning(); ChessboardLines(); DrawDuelSeeker(); DrawRadarSweeps(); DrawRangeView(); } }
@@ -2011,7 +2012,6 @@ namespace Ooda.Turn
             float speed = playbackSpeed * PlaySpeedFactor();
             prevPlayT = playT;
             playT = Mathf.Min(playT + Time.deltaTime * speed, turnSec);
-            RangeViewUpdate();   // F4: the Cloud Duel's overhead range view (TurnBattle.RangeView)
             IrLockSound();       // the seeker's growl and lock tone while the turn plays (TurnBattle.IrLock)
             LiveFlaresInput();   // Space pops a flare now: the turn is flown again from its start with it (TurnBattle.LiveFlares)
             int n = last.FrameCount - 1;
@@ -2169,6 +2169,7 @@ namespace Ooda.Turn
             NotchMeterGui(sw, sh);
             RadarTargetsGui(sw, sh);
             RangeViewGui(sw, sh);
+            RadarFlashGui(sw, sh);
             if (menuOpen) MenuGUI(sw, sh);
         }
 

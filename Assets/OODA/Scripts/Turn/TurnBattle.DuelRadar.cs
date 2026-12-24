@@ -168,10 +168,16 @@ namespace Ooda.Turn
             Shadow(new Rect(x0 - 40, hy + 9, W + 80, 18), words, s);
         }
     
-        /// <summary>The sweep: how long one pass across the cone and back takes (s), how long it is drawn (m), and its colour.</summary>
-        const float SweepSec = 1.2f, SweepLenM = 1400f;
+        /// <summary>
+        /// The sweep: while you plan, every SweepPeriodSec (real seconds; the one number to change) each enemy radar that is
+        /// on sends one level pass across its cone, left to right, lasting SweepPassSec, drawn SweepLenM long with a short
+        /// fading trail; in the playout, one pass each turn.
+        /// </summary>
+        const float SweepPeriodSec = 30f, SweepPassSec = 1.0f, SweepLenM = 1400f;
         static readonly Color SweepGreen = new Color(0.35f, 1f, 0.45f, 0.85f);
         static readonly Color RadarHudGreen = new Color(0.45f, 1f, 0.55f, 0.95f);
+        float[] sweepPrevAng = new float[0];
+        float radarFlashAt = -10f, radarFlashStrength;
 
         /// <summary>Aircraft j's radar is on at the moment on screen: the playout's frame, else the battle.</summary>
         bool RadarOnNow(int j)
@@ -181,23 +187,76 @@ namespace Ooda.Turn
             return battle.RadarEmitting(j) && (j != 0 || !duelRadarOff);
         }
 
-        /// <summary>Each frame, with the other world lines: the green sweep from every enemy radar that is on.</summary>
+        /// <summary>
+        /// How good a return an enemy radar at pos gets off you: 0 in the notch (beaming it: a Doppler radar sees nothing),
+        /// rising to 1 flying straight at or away from it, and weaker with range (to nothing at its reach).
+        /// </summary>
+        static double ReturnStrength(Vec3d radarPos, double reachFt, Vec3d myPos, Vec3d myVel)
+        {
+            Vec3d r = myPos - radarPos;
+            double range = r.Length;
+            if (range > reachFt) return 0;
+            double doppler = Math.Max(0, Math.Min(1, (Radar.OffBeamDeg(myVel, r) - Radar.NotchBandDeg) / (90 - Radar.NotchBandDeg)));
+            return doppler * Math.Sqrt(Math.Max(0, 1 - range / reachFt));
+        }
+
+        /// <summary>Each frame, with the other world lines: the level sweep from every enemy radar that is on, and its flash on you.</summary>
         void DrawRadarSweeps()
         {
             if (!cloudDuel || battle == null || !battle.dopplerRadar || replaying) return;
+            if (sweepPrevAng.Length != views.Length) { sweepPrevAng = new float[views.Length]; for (int q = 0; q < sweepPrevAng.Length; q++) sweepPrevAng[q] = float.NaN; }
+            bool playing = phase == Phase.Playing && last != null && last.frames.Length > 0 && last.frames[0] != null && last.frames[0].Length > 0;
+            int now = playing ? Mathf.Clamp(Mathf.RoundToInt(playT / (float)last.dt), 0, last.frames[0].Length - 1) : 0;
             for (int j = 0; j < views.Length && j < battle.Count; j++)
             {
-                if (battle.side[j] == battle.side[0] || views[j] == null || !views[j].isActiveAndEnabled || views[j].Crashed || !RadarOnNow(j)) continue;
+                if (battle.side[j] == battle.side[0] || views[j] == null || !views[j].isActiveAndEnabled || views[j].Crashed || !RadarOnNow(j)) { sweepPrevAng[j] = float.NaN; continue; }
+                // while you plan: one pass every SweepPeriodSec; in the playout: one pass each turn, starting half a second in
+                float cycle = playing ? playT - 0.5f - j * 0.3f : Mathf.Repeat(Time.time + j * 7.3f, SweepPeriodSec);
+                if (cycle < 0) { sweepPrevAng[j] = float.NaN; continue; }
+                if (cycle > SweepPassSec) { sweepPrevAng[j] = float.NaN; continue; }
                 var t = views[j].transform;
-                float ph = Time.time / SweepSec + j * 0.37f;
+                Vector3 fwd = t.forward; fwd.y = 0;
+                if (fwd.sqrMagnitude < 1e-4f) continue;
+                fwd.Normalize();
+                float half = (float)Radar.ConeDeg;
+                float ang = Mathf.Lerp(-half, half, cycle / SweepPassSec);
                 for (int k = 0; k < 6; k++)
                 {
-                    float ang = Mathf.Sin((ph - k * 0.018f) * Mathf.PI * 2f) * (float)Radar.ConeDeg;
-                    Vector3 dir = Quaternion.AngleAxis(ang, t.up) * t.forward;
+                    float a = Mathf.Max(-half, ang - k * 3f);
+                    Vector3 dir = Quaternion.AngleAxis(a, Vector3.up) * fwd;   // level, whatever the plane's bank or pitch
                     var c = SweepGreen; c.a *= 1f - k / 6f;
-                    lines.Line(t.position + dir * 10f, t.position + dir * SweepLenM, Mathf.Max(0.3f, 1.1f - k * 0.15f), c);
+                    lines.Line(t.position + dir * 10f, t.position + dir * SweepLenM, Mathf.Max(0.3f, 1.2f - k * 0.15f), c);
                 }
+                // the beam passes over you: a flash as strong as the return it gets
+                if (views[0] != null)
+                {
+                    Vector3 toMe = views[0].transform.position - t.position; toMe.y = 0;
+                    float myAng = Vector3.SignedAngle(fwd, toMe, Vector3.up);
+                    float prev = sweepPrevAng[j];
+                    if (!float.IsNaN(prev) && prev < myAng && ang >= myAng && Mathf.Abs(myAng) <= half)
+                    {
+                        Vec3d rp = playing && j < last.frames.Length ? last.frames[j][Mathf.Min(now, last.frames[j].Length - 1)].pos : battle.planes[j].state.pos;
+                        Vec3d mp = playing ? last.frames[0][now].pos : battle.planes[0].state.pos;
+                        Vec3d mv = playing ? last.frames[0][now].vel : battle.planes[0].state.vel;
+                        double s = ReturnStrength(rp, battle.combat[j].radarRangeFt, mp, mv);
+                        if (s > 0.02) { radarFlashAt = Time.unscaledTime; radarFlashStrength = (float)s; }
+                    }
+                }
+                sweepPrevAng[j] = ang;
             }
+        }
+
+        /// <summary>The flash when an enemy sweep paints you: green over the screen, brighter the better its return, fading in a quarter second.</summary>
+        void RadarFlashGui(float sw, float sh)
+        {
+            float age = Time.unscaledTime - radarFlashAt;
+            if (age > 0.9f || small == null || Event.current.type != EventType.Repaint) return;
+            float k = Mathf.Exp(-age / 0.25f);
+            Fill(new Rect(0, 0, sw, sh), new Color(0.3f, 1f, 0.4f, (0.06f + 0.34f * radarFlashStrength) * k));
+            var s = Kept(small, "RadarFlash", g => { g.fontSize = 22; g.fontStyle = FontStyle.Bold; g.alignment = TextAnchor.MiddleCenter; g.wordWrap = false; });
+            s.normal.textColor = new Color(0.5f, 1f, 0.55f, Mathf.Clamp01(k * 1.5f));
+            string word = radarFlashStrength > 0.6f ? "PAINTED: STRONG RETURN" : radarFlashStrength > 0.3f ? "PAINTED: GOOD RETURN" : "PAINTED: WEAK RETURN";
+            Shadow(new Rect(sw / 2 - 250f, sh * 0.3f, 500f, 30f), word, s);
         }
 
         /// <summary>The radar's targets on the HUD (see the summary).</summary>
