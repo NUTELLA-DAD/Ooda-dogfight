@@ -502,6 +502,23 @@ namespace Ooda.Turn.Core
         /// <summary>The seeker's lock range on something this hot (Missile.MaxRangeFt for a heat of 1).</summary>
         public static double LockRangeFt(double heat) => Ooda.Turn.Core.Missile.MaxRangeFt * Math.Max(0.6, Math.Min(1.5, Math.Sqrt(Math.Max(0, heat))));
 
+        /// <summary>
+        /// Live flares (popped by hand during the playout, the Cloud Duel): one popped while the missile is this many seconds
+        /// or less from arriving gets the full lure; popped earlier its chance falls away to nothing at LiveFlareZeroSec, as
+        /// the seeker watches the flare fall behind. Each one gets LiveFlareShare of the usual lure, so mashing helps but
+        /// drains the bucket, and a cool, turning target still does far better than a hot one tail-on.
+        /// </summary>
+        public const double LiveFlareFullSec = 1.0, LiveFlareZeroSec = 3.0, LiveFlareShare = 0.5;
+
+        /// <summary>The chance one live flare pulls a seeker off a target that looks this hot to it, at this range and closing speed (ft/s).</summary>
+        public static double LiveFlareChance(double targetHeat, double rangeFt, double closingFps)
+        {
+            if (closingFps <= 1) return 0;   // not closing: it isn't coming, and the flare means nothing to it
+            double toGo = rangeFt / closingFps;
+            double near = toGo <= LiveFlareFullSec ? 1 : toGo >= LiveFlareZeroSec ? 0 : (LiveFlareZeroSec - toGo) / (LiveFlareZeroSec - LiveFlareFullSec);
+            return LiveFlareShare * near * Lure(targetHeat);
+        }
+
         /// <summary>The chance a fresh flare pulls a seeker off a target that looks this hot to it.</summary>
         public static double Lure(double targetHeat) => LureMax * FlareHeat / (FlareHeat + Math.Max(0, targetHeat));
     }

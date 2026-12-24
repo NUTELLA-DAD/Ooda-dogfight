@@ -37,6 +37,13 @@ namespace Ooda.Turn.Core
         public int radarTarget;
         /// <summary>Hold the flares (and the chaff) this turn. By default they go by themselves, a pair at each missile that closes in.</summary>
         public bool holdFlares;
+        /// <summary>
+        /// Live flares (the Cloud Duel): this plane's flares never go by themselves; they go only at flareTimes, the moments
+        /// (seconds into the turn) its pilot pressed for them while the turn played (see Heat.LiveFlareChance).
+        /// </summary>
+        public bool liveFlares;
+        /// <summary>When live flares go, seconds into the turn, earliest first; null for none.</summary>
+        public double[] flareTimes;
         /// <summary>Let a balloon mine go behind you this turn, mineAt seconds into it (see Specials).</summary>
         public bool mine;
         /// <summary>When in the turn the mine goes, in seconds from its start (0, the start, by default; past the turn's end, at its last moment).</summary>

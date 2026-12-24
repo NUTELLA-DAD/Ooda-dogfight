@@ -562,6 +562,7 @@ namespace Ooda.Turn
             crashedBefore = (bool[])battle.crashed.Clone();
             ChessBeforeTurn();
             lastOverpull = plan.overpull;
+            LiveFlaresBeforeTurn(plans);   // the Cloud Duel: your flares go live, and the turn can be flown again (TurnBattle.LiveFlares)
             last = Online ? net.seating.ResolveInWireOrder(battle, plans, turnSec, true) : battle.Resolve(plans, turnSec, true);
             RecordTurn();
             TurnFlown(plans, onLead);
@@ -569,7 +570,7 @@ namespace Ooda.Turn
             TutorialTurnFlown();
             bool over = FightIsOver();
             phaseAfterPlayback = over ? Phase.Over : Phase.Planning;
-            if (over) { outcome = Outcome(); FightOver(); TutorialFightOver(); }
+            if (over && !LiveFlaresHoldEnding(over)) { outcome = Outcome(); FightOver(); TutorialFightOver(); }
             newTurn = true;
             StartPlayback();
         }
@@ -2009,6 +2010,7 @@ namespace Ooda.Turn
             float speed = playbackSpeed * PlaySpeedFactor();
             prevPlayT = playT;
             playT = Mathf.Min(playT + Time.deltaTime * speed, turnSec);
+            LiveFlaresInput();   // Space pops a flare now: the turn is flown again from its start with it (TurnBattle.LiveFlares)
             int n = last.FrameCount - 1;
             float f = playT / (float)last.dt;
             int i = Mathf.Min(n - 1, Mathf.FloorToInt(f));
@@ -2063,6 +2065,7 @@ namespace Ooda.Turn
 
             if (playT >= turnSec - 1e-4f)
             {
+                if (newTurn) LiveFlaresPlayoutEnds();   // a fight a live flare didn't save is settled now
                 if (phaseAfterPlayback == Phase.Over) phase = Phase.Over;
                 else if (newTurn) BeginPlanning();
                 else phase = Phase.Planning;   // back to the plan in hand after a replay
@@ -2158,6 +2161,7 @@ namespace Ooda.Turn
             IrGui(sw, sh);
             RadarGui(sw, sh);
             CloudDuelGui(sw, sh);
+            LiveFlaresGui(sw, sh);
             if (menuOpen) MenuGUI(sw, sh);
         }
 

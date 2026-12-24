@@ -1,7 +1,8 @@
 // Checks of the Cloud Duel prototype without Unity: the heat-seeker fired by hand (Turn/Core/Seeker.cs) takes the
 // hottest thing in its narrow cone at the moment it leaves and nothing else (no lock, no auto launch); cloud hides heat
 // from it, the sun blinds it, a flare can steal it; the missile leaves at the planned moment and hits a target it took
-// and misses one it didn't; the AI's own launches still work. Then the turn-circle chessboard (TurnGrid): each type's
+// and misses one it didn't; the AI's own launches still work. Live flares popped during the playout, flying a turn again
+// from a snapshot (Battle.Restore) frame for frame, and their odds. Then the turn-circle chessboard (TurnGrid): each type's
 // corner speed and square, and the circles. Then the OODA score's factors, as the board shows them.
 // Usage: dotnet run   (exit code = failures)
 using System;
@@ -196,6 +197,70 @@ static class Program
             var them = OodaInitiative.ScoreOf(b, 1).Factors();
             Check(them[0].Hurts, $"for the 109, Angles hurts ({them[0].value})");
             Check(fs.All(x => x.value >= x.min && x.value <= x.max), "each within its range");
+        }
+
+        Console.WriteLine("\nLive flares (popped during the playout) and flying a turn again");
+        {
+            // a Bf 109 1,800 ft behind your P-51 fires at you at once; you fly straight at full throttle with live flares
+            Battle Setup(uint seed)
+            {
+                var b = Pair(0, 3000);
+                // swap the roles: the 109 (1) behind the P-51 (0): put the P-51 ahead instead
+                b.planes[0].state.pos = new Vec3d(0, 1800, 10000);
+                b.planes[1].state.pos = new Vec3d(0, 0, 10000);
+                b.rng = new Lcg(seed * 2654435761u + 7);
+                return b;
+            }
+            TurnPlan?[] Plans(Battle b, double[] flares) => new TurnPlan?[]
+            {
+                new TurnPlan { aim = new Vec3d(0, 1, 0), throttle = 1, liveFlares = true, flareTimes = flares },
+                new TurnPlan { aim = new Vec3d(0, 1, 0), throttle = 1, missile = true, missileManual = true, missileAt = 0 },
+            };
+            double HitAt(TurnResult r) { foreach (var h in r.hits) if (h.target == 0 && h.damage >= 5) return h.time - r.startTime; return -1; }
+
+            var a = Setup(1); var snap = a.Clone();
+            var r0 = a.Resolve(Plans(a, null), 3);
+            double hitAt = HitAt(r0);
+            Check(hitAt > 0.5, $"without flares the missile hits {hitAt:F2} s into the turn");
+            Check(a.flares[0] == CloudDuel.Flares || a.flares[0] == a.combat[0].flares, $"no flare went by itself ({a.flares[0]} left)");
+
+            // flown again from the snapshot, the same: every frame the same
+            var again = snap.Clone();
+            var r1 = again.Resolve(Plans(again, null), 3);
+            bool same = r0.FrameCount == r1.FrameCount;
+            for (int k = 0; k < r0.FrameCount && same; k++) same = (r0.frames[0][k].pos - r1.frames[0][k].pos).Length < 1e-9 && (r0.frames[1][k].pos - r1.frames[1][k].pos).Length < 1e-9;
+            Check(same && HitAt(r1) == hitAt, "the same turn flown again from a snapshot comes out the same, frame for frame");
+
+            // Restore puts a battle back as it was, keeping the object
+            var keep = a; var keepPlane = a.planes[0];
+            a.Restore(snap);
+            Check(ReferenceEquals(keep, a) && ReferenceEquals(keepPlane, a.planes[0]) && (a.planes[0].state.pos - snap.planes[0].state.pos).Length < 1e-9 && a.bullets.Count == snap.bullets.Count && a.time == snap.time, "Restore puts the battle back to the snapshot, the same battle and plane objects");
+            var r2 = a.Resolve(Plans(a, new[] { hitAt - 0.4 }), 3);
+            int firstFlare = (int)Math.Round((hitAt - 0.4) / r2.dt);
+            bool sameBefore = true;
+            for (int k = 0; k <= firstFlare && k < r2.FrameCount; k++) sameBefore &= (r0.frames[0][k].pos - r2.frames[0][k].pos).Length < 1e-9;
+            Check(sameBefore, "with a flare popped part way through, everything before it is unchanged (so the playout doesn't jump)");
+            Check(a.flares[0] == snap.flares[0] - 1, "one flare spent");
+
+            // odds over many fights: none, five mashed in the last second, five popped early
+            int n = 60, hitsNone = 0, hitsLate = 0, hitsEarly = 0, hitsIdle = 0;
+            for (uint sd = 1; sd <= n; sd++)
+            {
+                var b0 = Setup(sd); var r = b0.Resolve(Plans(b0, null), 3); double h = HitAt(r);
+                if (h > 0) hitsNone++; else continue;
+                var late = Setup(sd); if (HitAt(late.Resolve(Plans(late, new[] { h - 0.9, h - 0.7, h - 0.5, h - 0.3, h - 0.15 }), 3)) > 0) hitsLate++;
+                var early = Setup(sd); if (HitAt(early.Resolve(Plans(early, new[] { 0.05, 0.1, 0.15, 0.2, 0.25 }.Select(x => Math.Max(0, h - 3.2) + x).ToArray()), 3)) > 0) hitsEarly++;
+                var idle = Setup(sd); var ip = Plans(idle, new[] { h - 0.9, h - 0.7, h - 0.5, h - 0.3, h - 0.15 }); var p0 = ip[0].Value; p0.throttle = 0; ip[0] = p0; idle.planes[0].throttle = 0;
+                if (HitAt(idle.Resolve(ip, 3)) > 0) hitsIdle++;
+            }
+            Console.WriteLine($"  of {hitsNone} missiles that hit with no flares: five mashed in the last second save {hitsNone - hitsLate}, five popped early save {hitsNone - hitsEarly}, five late at idle throttle save {hitsNone - hitsIdle}");
+            Check(hitsNone >= n * 0.8, "the shot hits nearly always without flares");
+            Check(hitsLate <= hitsNone * 0.75 && hitsLate >= hitsNone * 0.3, "five mashed in the last second, full throttle and tail on, save some but not all");
+            Check(hitsEarly > hitsLate, "flares popped too early do much less");
+            Check(hitsIdle < hitsLate, "throttled back, the same flares do better");
+            Check(Heat.LiveFlareChance(1, 500, 1000) > Heat.LiveFlareChance(1, 2500, 1000) && Heat.LiveFlareChance(1, 4000, 1000) == 0 && Heat.LiveFlareChance(1, 500, -50) == 0,
+                  "a live flare's chance: best close in, nothing 3 s out, nothing if it isn't closing");
+            Check(CloudDuel.Missiles == 4 && CloudDuel.Flares == 30, "four missiles and thirty flares each in the duel");
         }
 
         Console.WriteLine(fails == 0 ? "\nAll good." : $"\n{fails} failed.");

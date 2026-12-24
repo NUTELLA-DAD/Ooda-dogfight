@@ -363,6 +363,7 @@ namespace Ooda.Turn
             var w = Kept(GUI.skin.label, "TurnBattle.Heat:346", gs_ => { gs_.fontSize = 20; gs_.fontStyle = FontStyle.Bold; gs_.alignment = TextAnchor.MiddleCenter; gs_.wordWrap = false; });
             w.normal.textColor = Mathf.Repeat(Time.unscaledTime, 0.8f) < 0.5f ? missileWarnColor : new Color(1f, 0.85f, 0.3f);
             string what = battle.flares[0] <= 0 ? "NO FLARES: break across it"
+                        : LiveFlaresOn ? $"SPACE in the playout: flare, {battle.flares[0]} left"
                         : plan.holdFlares ? "flares HELD (3 lets them go)"
                         : $"flares auto, {battle.flares[0]} left";
             string text = $"MISSILE ON YOU  {nearest:N0} ft  ·  {what}";

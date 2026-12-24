@@ -358,6 +358,27 @@ namespace Ooda.Turn.Core
             return c;
         }
 
+        /// <summary>
+        /// Put this battle back as snapshot was (a Clone of it taken earlier, with the same aircraft), keeping this object,
+        /// its planes array and each aircraft's FlightModel object, so everything holding them (the replay's tape knows a
+        /// plane by its object) still does. Every field is copied from a fresh clone of the snapshot, so the snapshot can be
+        /// restored again. For the Cloud Duel's live flares: a turn is flown again from its start with a flare added where
+        /// the pilot pressed.
+        /// </summary>
+        public void Restore(Battle snapshot)
+        {
+            if (snapshot.Count != Count) throw new ArgumentException("Restore needs a snapshot of the same aircraft");
+            const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            var c = snapshot.Clone();
+            var keepPlanes = planes;
+            foreach (var f in typeof(Battle).GetFields(all)) f.SetValue(this, f.GetValue(c));
+            var modelFields = typeof(FlightModel).GetFields(all);
+            for (int i = 0; i < keepPlanes.Length; i++)
+                foreach (var f in modelFields) f.SetValue(keepPlanes[i], f.GetValue(c.planes[i]));
+            planes = keepPlanes;
+            frameStore = null;
+        }
+
         /// <summary>The direction the guns point: the nose, which sits the angle of attack above the flight path.</summary>
         public static Vec3d GunLine(FlightModel m)
         {
@@ -667,6 +688,8 @@ namespace Ooda.Turn.Core
 
                 // Flares: a seeker on someone closing inside FlareWarnFt makes them let go a pair, unless they hold them
                 DropFlares(plans, res, traceOf, k);
+                // Live flares: the ones a pilot popped by hand at moments in this step (the Cloud Duel)
+                LiveFlares(plans, res, traceOf, k, t);
                 DropChaff(plans, res, traceOf, k);
 
                 // Rounds: gravity and drag, then a check against each other aircraft over the step
@@ -1405,6 +1428,42 @@ namespace Ooda.Turn.Core
             }
         }
 
+        /// <summary>
+        /// Each step: every flare a pilot popped by hand (TurnPlan.flareTimes) whose moment falls in this step goes out behind
+        /// the plane, as an automatic one does, and has one chance on every heat-seeker tracking that plane: the usual lure
+        /// (Heat.Lure, against how hot the plane looks to it) scaled by how close the missile is to arriving
+        /// (Heat.LiveFlareChance). Popped early, the seeker sees the flare fall away and keeps on the plane.
+        /// </summary>
+        void LiveFlares(TurnPlan[] plans, TurnResult res, Dictionary<Bullet, Trace> traceOf, int k, double t)
+        {
+            for (int i = 0; i < Count; i++)
+            {
+                var times = plans[i].flareTimes;
+                if (!plans[i].liveFlares || times == null || Out(i)) continue;
+                foreach (double at in times)
+                {
+                    if (at < t - 1e-9 || at >= t + StepSec - 1e-9) continue;   // not in this step
+                    if (flares[i] <= 0) break;
+                    var m = planes[i];
+                    double kick = (nextFlareId % 2 == 0 ? 1 : -1) * 15;
+                    var f = Flare.Make(nextFlareId++, i, side[i], m.state.pos - m.Forward * 15 - m.Up * 3,
+                                       m.state.vel * 0.85 - m.Up * 40 + m.Right * kick, time + StepSec);
+                    bullets.Add(f);
+                    flares[i]--;
+                    if (traceOf != null) StartTrace(res, traceOf, f, k);
+                    foreach (var b in bullets)
+                    {
+                        if (!(b is Missile mm) || mm.radar || mm.target != i) continue;
+                        Vec3d r = m.state.pos - mm.pos;
+                        double range = r.Length;
+                        double closing = range < 1 ? 1 : -Vec3d.Dot(m.state.vel - mm.vel, r * (1 / range));
+                        double chance = Heat.LiveFlareChance(HeatOf(i, mm.pos), range, closing);
+                        if (chance > 0 && rng.Next() < chance) { mm.target = -1; mm.decoy = f.id; }
+                    }
+                }
+            }
+        }
+
         Flare FlareById(int id)
         {
             foreach (var b in bullets) if (b is Flare f && f.id == id) return f;
@@ -1422,7 +1481,7 @@ namespace Ooda.Turn.Core
             {
                 if (!(bullets[bi] is Missile ms) || ms.radar || ms.target < 0 || ms.target >= Count) continue;
                 int i = ms.target;
-                if (Out(i) || plans[i].holdFlares || flares[i] <= 0) continue;
+                if (Out(i) || plans[i].holdFlares || plans[i].liveFlares || flares[i] <= 0) continue;
                 if (ms.flaresDrawn >= Heat.FlaresPerMissile || time + 1e-9 < ms.nextFlareAt) continue;
                 if ((planes[i].state.pos - ms.pos).Length > Heat.FlareWarnFt) continue;
                 var m = planes[i];

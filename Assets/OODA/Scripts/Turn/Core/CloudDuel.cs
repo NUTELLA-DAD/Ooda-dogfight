@@ -5,17 +5,17 @@ namespace Ooda.Turn.Core
 {
     /// <summary>
     /// The Cloud Duel, a prototype of the trimmed-down game: one on one in the Cloud Sea, your P-51 against a Bf 109, both
-    /// carrying two heat-seekers and flares. The missiles are fired by hand: no lock tone, no auto launch. You pick the
-    /// moment, and the seeker takes whatever looks hottest in its narrow cone then (see Seeker), so you judge the shot from
-    /// the IR view. A cloud between a seeker and its target hides the heat. The turn-circle chessboard (TurnGrid) lies
+    /// carrying four heat-seekers and a big bucket of flares, popped live with Space while the turn plays (see
+    /// Heat.LiveFlareChance). The missiles are fired by hand: no lock tone, no auto launch. You pick the moment, and the
+    /// seeker takes whatever looks hottest in its narrow cone then (see Seeker), so you judge the shot from the IR view. A cloud between a seeker and its target hides the heat. The turn-circle chessboard (TurnGrid) lies
     /// under the fight. The rest is the ordinary dogfight, so it can grow (radar, debris, bigger flights) without a new engine.
     /// </summary>
     public static class CloudDuel
     {
         /// <summary>Heat-seekers each plane carries in the duel.</summary>
-        public const int Missiles = 2;
+        public const int Missiles = 4;
         /// <summary>Flares each plane carries in the duel.</summary>
-        public const int Flares = 6;
+        public const int Flares = 30;
 
         /// <summary>The duel's setup: P-51 against a Bf 109 over the Cloud Sea, a random start, missiles and flares on, no arcade.</summary>
         public static DogfightSetup Setup() => new DogfightSetup
