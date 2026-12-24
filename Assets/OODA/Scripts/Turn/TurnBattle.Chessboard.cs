@@ -34,9 +34,9 @@ namespace Ooda.Turn
         public Color circleCorner = new Color(0.45f, 0.96f, 0.52f, 0.95f);
         public Color circleFast = new Color(1f, 0.74f, 0.2f, 0.95f);
         public Color circleSlow = new Color(0.45f, 0.75f, 1f, 0.95f);
-        public Color circleEnemy = new Color(1f, 0.32f, 0.26f, 0.45f);   // the enemy's drop line and the edge of its cone
-        [Tooltip("The shade of the cone of where an enemy could end up this turn (its alpha is how strong).")]
-        public Color coneFill = new Color(1f, 0.32f, 0.26f, 0.13f);
+        public Color circleEnemy = new Color(1f, 0.32f, 0.26f, 0.45f);   // the enemy's drop line to the board (the detailed view only)
+        [Tooltip("The shade of the 3D cone of where an enemy could end up this turn. Its near and far walls lie over each other, so it reads about twice this strong.")]
+        public Color coneFill = new Color(1f, 0.32f, 0.26f, 0.08f);
 
         GameObject boardObj;
         Mesh boardMesh;
@@ -45,8 +45,8 @@ namespace Ooda.Turn
         readonly List<int> bt = new List<int>(1536);
         readonly List<Vector3> circlePts = new List<Vector3>(65);
         double boardSquareFt, boardCornerKias;
-        /// <summary>The cone's grid: steps along the turn's time, and steps across from the hardest left turn to the hardest right.</summary>
-        const int ConeTimeSteps = 8, ConeTurnSteps = 14;
+        /// <summary>The cone's grid: steps along the turn's time, steps round it, and steps across its far end from the middle to the rim.</summary>
+        const int ConeTimeSteps = 8, ConeRoundSteps = 24, ConeCapSteps = 4;
         int boardTurn = -1;
         Battle boardFor;
 
@@ -72,28 +72,26 @@ namespace Ooda.Turn
             BoardSizes();
             var me = battle.planes[0];
             double z = me.AltFt;
-            // the enemies: the far edge of each one's cone (the shade itself is in the mesh), and a line down (or up) to the board
-            for (int j = 0; j < battle.Count; j++)
+            // The lean screen draws no lines to or from an enemy: its cone (in the mesh) and the words under it say it
+            // all. The detailed view (a click on the corner card) keeps the line dropped to the board and the Angles line.
+            if (Ooda.App.Progress.HudDetail)
             {
-                if (battle.side[j] == battle.side[0] || battle.Out(j) || HiddenFromMe(j)) continue;
-                var e = battle.planes[j];
-                if (ConeShown(j))
+                for (int j = 0; j < battle.Count; j++)
                 {
-                    circlePts.Clear();
-                    for (int k = 0; k <= ConeTurnSteps; k++) circlePts.Add(ConePoint(e, turnSec, 1 - 2.0 * k / ConeTurnSteps));
-                    lines.Strip(circlePts, 0.35f, circleEnemy, false);
+                    if (battle.side[j] == battle.side[0] || battle.Out(j) || HiddenFromMe(j)) continue;
+                    var e = battle.planes[j];
+                    Vector3 at = UnityFrame.Pos(e.state.pos), foot = OnBoard(e.state.pos.x, e.state.pos.y, z);
+                    lines.Line(at, foot, 0.3f, new Color(1f, 0.4f, 0.35f, 0.55f));
+                    BoardCross(foot, 0.6f, circleEnemy);
                 }
-                Vector3 at = UnityFrame.Pos(e.state.pos), foot = OnBoard(e.state.pos.x, e.state.pos.y, z);
-                lines.Line(at, foot, 0.3f, new Color(1f, 0.4f, 0.35f, 0.55f));
-                BoardCross(foot, 0.6f, circleEnemy);
-            }
-            // the Angles factor's line: to the enemy you are scored against, green if your nose is more on them than theirs on you
-            var sc = OodaScoreOfLocal(0);
-            int foe = OodaFoe();
-            if (foe >= 0 && sc != null && !HiddenFromMe(foe))
-            {
-                var fp = battle.planes[foe].state.pos;
-                lines.Line(OnBoard(me.state.pos.x, me.state.pos.y, z), OnBoard(fp.x, fp.y, z), 0.45f, FactorColor(sc.Value.angles, 0.8f));
+                // the Angles factor's line: to the enemy you are scored against, green if your nose is more on them than theirs on you
+                var sc = OodaScoreOfLocal(0);
+                int foe = OodaFoe();
+                if (foe >= 0 && sc != null && !HiddenFromMe(foe))
+                {
+                    var fp = battle.planes[foe].state.pos;
+                    lines.Line(OnBoard(me.state.pos.x, me.state.pos.y, z), OnBoard(fp.x, fp.y, z), 0.45f, FactorColor(sc.Value.angles, 0.8f));
+                }
             }
             // where the planned turn ends
             if (preview != null && preview.frames != null && preview.frames.Length > 0 && preview.frames[0] != null && preview.frames[0].Length > 0)
@@ -146,24 +144,14 @@ namespace Ooda.Turn
                     for (int k = 0; k < 4; k++) bc.Add(c);
                     bt.Add(b); bt.Add(b + 1); bt.Add(b + 2); bt.Add(b); bt.Add(b + 2); bt.Add(b + 3);
                 }
-            // the cone of where each enemy could end up, shaded
+            // the 3D cone of where each enemy could end up, shaded: its wall (the hardest turn every way round, along
+            // the turn's time) and its far end (the end of the turn, from straight on out to the hardest turn)
             for (int j = 0; j < battle.Count; j++)
             {
                 if (!ConeShown(j)) continue;
                 var e = battle.planes[j];
-                int b = bv.Count, across = ConeTurnSteps + 1;
-                for (int ti = 0; ti <= ConeTimeSteps; ti++)
-                    for (int ui = 0; ui <= ConeTurnSteps; ui++)
-                    {
-                        bv.Add(ConePoint(e, turnSec * ti / ConeTimeSteps, 1 - 2.0 * ui / ConeTurnSteps));
-                        bc.Add(coneFill);
-                    }
-                for (int ti = 0; ti < ConeTimeSteps; ti++)
-                    for (int ui = 0; ui < ConeTurnSteps; ui++)
-                    {
-                        int q = b + ti * across + ui;
-                        bt.Add(q); bt.Add(q + 1); bt.Add(q + across + 1); bt.Add(q); bt.Add(q + across + 1); bt.Add(q + across);
-                    }
+                ConeSheet(ConeTimeSteps, (step, round) => ConePoint(e, turnSec * step / ConeTimeSteps, 1, round));
+                ConeSheet(ConeCapSteps, (step, round) => ConePoint(e, turnSec, (double)step / ConeCapSteps, round));
             }
             boardMesh.Clear();
             boardMesh.SetVertices(bv);
@@ -179,22 +167,48 @@ namespace Ooda.Turn
         bool ConeShown(int j) =>
             j > 0 && j < battle.Count && battle.side[j] != battle.side[0] && !battle.Out(j) && !HiddenFromMe(j) && !IsRevealedLocked(j);
 
+        /// <summary>One sheet of a cone into the board's mesh: a grid of points, `steps` along and ConeRoundSteps round (round runs 0 to 1, once round the cone).</summary>
+        void ConeSheet(int steps, Func<int, double, Vector3> point)
+        {
+            int b = bv.Count, round = ConeRoundSteps + 1;
+            for (int si = 0; si <= steps; si++)
+                for (int ri = 0; ri <= ConeRoundSteps; ri++)
+                {
+                    bv.Add(point(si, (double)ri / ConeRoundSteps));
+                    bc.Add(coneFill);
+                }
+            for (int si = 0; si < steps; si++)
+                for (int ri = 0; ri < ConeRoundSteps; ri++)
+                {
+                    int q = b + si * round + ri;
+                    bt.Add(q); bt.Add(q + 1); bt.Add(q + round + 1); bt.Add(q); bt.Add(q + round + 1); bt.Add(q + round);
+                }
+        }
+
         /// <summary>
-        /// A point of the cone of where an aircraft could end up: where it is after t seconds of a steady turn at this
-        /// share of its hardest turn at its speed now (1 hard left, 0 straight on, -1 hard right), holding its speed
-        /// and its climb or dive. All the shares at the end of the turn make the cone's far edge.
+        /// A point of the 3D cone of where an aircraft could end up: where it is after t seconds of a steady turn at
+        /// this share (0 straight on, 1 its hardest turn at its speed now), turning toward this way round its flight
+        /// path (0 to 1 is once round: left, up, right, down), holding its speed. The hardest turn every way round is
+        /// the cone's wall, a horn that opens from the aircraft; all the shares at the end of the turn are its far end.
+        /// (It takes the same turn rate every way round, so it leaves out gravity helping a turn downward.)
         /// </summary>
-        Vector3 ConePoint(FlightModel m, double t, double share)
+        Vector3 ConePoint(FlightModel m, double t, double share, double round)
         {
             Vec3d p = m.state.pos, v = m.state.vel;
-            double speed = Math.Sqrt(v.x * v.x + v.y * v.y);
+            double speed = v.Length;
             if (speed < 1) return UnityFrame.Pos(p);
-            double fx = v.x / speed, fy = v.y / speed;   // forward over the ground; left of it is (-fy, fx)
+            Vec3d f = v * (1 / speed);
+            // left of the flight path, level; and "up" square to both (for a plane going straight up or down, east stands in for left)
+            double flat = Math.Sqrt(f.x * f.x + f.y * f.y);
+            Vec3d left = flat < 1e-3 ? new Vec3d(1, 0, 0) : new Vec3d(-f.y / flat, f.x / flat, 0);
+            Vec3d up = new Vec3d(f.y * left.z - f.z * left.y, f.z * left.x - f.x * left.z, f.x * left.y - f.y * left.x);
+            double a = round * 2 * Math.PI;
+            Vec3d side = left * Math.Cos(a) + up * Math.Sin(a);
             double w = share * TurnGrid.RateDps(m.numbers, m.Kias, m.AltFt, m.systems.LiftFactor) * Math.PI / 180;   // radians a second
-            // along and across the track: a straight line when the turn is nil, an arc otherwise
+            // along and across the flight path: a straight line when the turn is nil, an arc otherwise
             double along = Math.Abs(w) < 1e-6 ? speed * t : speed * Math.Sin(w * t) / w;
             double across = Math.Abs(w) < 1e-6 ? 0 : speed * (1 - Math.Cos(w * t)) / w;
-            return UnityFrame.Pos(new Vec3d(p.x + fx * along - fy * across, p.y + fy * along + fx * across, p.z + v.z * t));
+            return UnityFrame.Pos(p + f * along + side * across);
         }
 
         void BoardCross(Vector3 p, float width, Color c)
@@ -250,7 +264,8 @@ namespace Ooda.Turn
             {
                 if (battle.side[j] == battle.side[0] || battle.Out(j) || HiddenFromMe(j)) continue;
                 var e = battle.planes[j].state.pos;
-                var gp = GuiPoint(OnBoard(e.x, e.y, z));
+                // under its foot on the board in the detailed view (which draws the line down to it), under the plane itself otherwise
+                var gp = GuiPoint(Ooda.App.Progress.HudDetail ? OnBoard(e.x, e.y, z) : UnityFrame.Pos(e));
                 if (gp == null) continue;
                 double dz = e.z - z;
                 var em = battle.planes[j];
