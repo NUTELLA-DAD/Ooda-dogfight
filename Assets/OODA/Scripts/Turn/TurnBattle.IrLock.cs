@@ -37,7 +37,7 @@ namespace Ooda.Turn
         Texture2D ringTex;
 
         /// <summary>Whether the lock display is up now: the duel, missiles left, the live fight (not the replay or the briefing).</summary>
-        bool IrLockShown => cloudDuel && battle != null && !briefing && !replaying && battle.missiles[0] > 0 && !battle.Out(0)
+        bool IrLockShown => cloudDuel && battle != null && !briefing && !replaying && battle.missiles[0] > 0 && !battle.Out(0) && SetReady(WeaponSet.Heat)
                             && (phase == Phase.Planning || phase == Phase.Thinking || phase == Phase.Playing);
 
         /// <summary>The seeker's state now: the playout's frame while the turn plays, else the battle as the last turn ended.</summary>

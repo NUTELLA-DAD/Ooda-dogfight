@@ -95,6 +95,8 @@ namespace Ooda.Turn
             // the rows, top to bottom, each with its colour; the block stands on a line just over the cockpit and grows upward
             hudRows.Clear();
             hudRows.Add((turn, fitColour));
+            string setRow = WeaponSetRow(out Color setColour);   // one weapon set live at a time (TurnBattle.WeaponSets)
+            if (setRow != null) hudRows.Add((setRow, setColour));
             hudRows.Add((have, battle.gunHeatLimit ? gunColour : battle.ammo[0] > 0 ? ChessCream : ChessRed));
             if (radar != null) hudRows.Add((radar, ChessCream));
             if (msl != null) hudRows.Add((msl, plan.missile ? (sun ? ChessAmber : ChessGold) : ChessMuted));

@@ -30,6 +30,7 @@ namespace Ooda.Turn.Core
         {
             b.manualSeekers = true;
             b.gunHeatLimit = true;   // guns never run dry, but overheat (GunHeat)
+            b.weaponSets = true;     // one weapon set live at a time, a whole turn to change (WeaponSets)
             b.dopplerRadar = true;   // every plane a Doppler radar, radar missiles and a HARM (Radar.DuelRangeFt)
             b.combat = (CombatNumbers[])b.combat.Clone();
             for (int i = 0; i < b.Count; i++)

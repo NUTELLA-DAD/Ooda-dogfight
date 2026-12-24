@@ -42,6 +42,11 @@ namespace Ooda.Turn.Core
         /// switched on is inside its cone and range. It homes on that radar while it stays on.
         /// </summary>
         public bool harm;
+        /// <summary>
+        /// With Battle.weaponSets (the Cloud Duel): change to this weapon set this turn, 1 + (int)WeaponSet (1 to 4); 0 keeps the
+        /// set. A change takes the whole turn, and nothing fires in it.
+        /// </summary>
+        public int switchTo;
         /// <summary>Hold the flares (and the chaff) this turn. By default they go by themselves, a pair at each missile that closes in.</summary>
         public bool holdFlares;
         /// <summary>

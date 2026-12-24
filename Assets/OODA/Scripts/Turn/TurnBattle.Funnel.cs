@@ -79,7 +79,7 @@ namespace Ooda.Turn
         void FunnelInput(Keyboard kb, float dt)
         {
             if (kb == null) return;
-            if (kb[Key.K].wasPressedThisFrame) NextSightMode();
+            if (kb[Key.K].wasPressedThisFrame && SetReady(WeaponSet.Guns)) NextSightMode();   // (in the duel K is the HARM's when the guns aren't live)
             if (kb[Key.L].wasPressedThisFrame) showLeadRing = !showLeadRing;
             if (showMoves) return;   // [ and ] are the timeline's slider then
             float scrub = 0;
@@ -160,7 +160,7 @@ namespace Ooda.Turn
         void DrawFunnel()
         {
             funnelMarks.Clear();
-            if (!showSight || phase != Phase.Planning || gunPreview == null || battle.Out(0)) return;
+            if (!showSight || phase != Phase.Planning || gunPreview == null || battle.Out(0) || !SetReady(WeaponSet.Guns)) return;   // the duel: guns live only
             var gp = gunPreview;
             int j = FunnelTarget();
             bool sv = SightViewOn;
@@ -267,7 +267,7 @@ namespace Ooda.Turn
         void ShowFunnelTarget()
         {
             HideSpread();
-            if (!SightViewOn || view == null) return;
+            if (!SightViewOn || view == null || !SetReady(WeaponSet.Guns)) return;
             int j = FunnelTarget();
             if (j < 1 || j >= holos.Length || holos[j] == null || battle.Out(j)) return;
             int f = FunnelFrame();

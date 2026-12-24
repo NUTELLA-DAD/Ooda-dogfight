@@ -171,6 +171,42 @@ static class Program
             Check(b.planes[0].numbers.name == AircraftNumbers.P51D().name && b.planes[1].numbers.name == AircraftNumbers.Bf109G().name, "a P-51 against a Bf 109");
         }
 
+        Console.WriteLine("\nOne weapon set at a time, a whole turn to change");
+        {
+            Battle D()
+            {
+                var b = Pair(0, 1500, Math.PI / 2);   // the 109 1,500 ft dead ahead, flying away
+                CloudDuel.Arm(b);
+                return b;
+            }
+            var N = new Vec3d(0, 1, 0);
+            var b0 = D();
+            Check(b0.weaponSets && b0.weaponSet[0] == WeaponSet.Guns && b0.weaponSet[1] == WeaponSet.Guns, "the duel starts with guns live on both sides");
+            // guns live: a burst fires; a heat-seeker asked for does not leave
+            var g = D(); int shots = 0;
+            g.Resolve(new TurnPlan?[] { new TurnPlan { aim = N, throttle = 1, burstStart = 0, burstEnd = 1, missile = true, missileManual = true, missileAt = 0.5, missileTarget = 1 }, new TurnPlan { aim = N, throttle = 1, holdFlares = true } }, 3,
+                onStep: (bb, k) => { shots = Math.Max(shots, bb.bullets.Count(x => !(x is Missile) && x.owner == 0)); });
+            Check(shots > 0 && g.missiles[0] == CloudDuel.Missiles, $"guns live: the burst fires and the heat-seeker stays on the rail ({g.missiles[0]} left)");
+            // switching: nothing fires this turn, the set changes at its end
+            var w = D(); bool fired = false;
+            w.Resolve(new TurnPlan?[] { new TurnPlan { aim = N, throttle = 1, burstStart = 0, burstEnd = 3, switchTo = 1 + (int)WeaponSet.Heat }, new TurnPlan { aim = N, throttle = 1, holdFlares = true } }, 3,
+                onStep: (bb, k) => { if (bb.switching[0] && bb.bullets.Any(x => x.owner == 0)) fired = true; });
+            Check(!fired && w.weaponSet[0] == WeaponSet.Heat && !w.switching[0], "changing to IR: the guns stay silent all turn, and IR is live after it");
+            // IR live: guns do nothing, a heat-seeker leaves
+            int gunShots = 0;
+            w.Resolve(new TurnPlan?[] { new TurnPlan { aim = N, throttle = 1, burstStart = 0, burstEnd = 3, missile = true, missileManual = true, missileAt = 0.2, missileTarget = 1 }, new TurnPlan { aim = N, throttle = 1, holdFlares = true } }, 3,
+                onStep: (bb, k) => { gunShots = Math.Max(gunShots, bb.bullets.Count(x => !(x is Missile) && x.owner == 0)); });
+            Check(gunShots == 0 && w.missiles[0] == CloudDuel.Missiles - 1, $"IR live: the trigger does nothing and the heat-seeker goes ({w.missiles[0]} left)");
+            // the radar set covers the radar missile and the HARM; asking for the set you already have costs nothing
+            var r = D(); r.Resolve(new TurnPlan?[] { new TurnPlan { aim = N, throttle = 1, switchTo = 1 + (int)WeaponSet.Guns }, new TurnPlan { aim = N, throttle = 1, holdFlares = true } }, 3);
+            Check(!r.switching[0] && r.weaponSet[0] == WeaponSet.Guns, "asking for the set already live is no change");
+            // the enemy picks by range
+            var far = Pair(0, 20000, Math.PI / 2); CloudDuel.Arm(far);
+            var close = D();
+            var pf = new EnemyAi { me = 1, rng = new Lcg(5) }.Plan(far, 3); var pc = new EnemyAi { me = 1, rng = new Lcg(5) }.Plan(close, 3);
+            Check(pf.switchTo == 1 + (int)WeaponSet.Radar && pc.switchTo == 0, $"the enemy goes to radar at 20,000 ft and keeps its guns at 1,500 ft (asked {pf.switchTo}, {pc.switchTo})");
+        }
+
         Console.WriteLine("\nThe turn-circle chessboard");
         {
             foreach (var n in new[] { AircraftNumbers.P51D(), AircraftNumbers.Bf109G(), AircraftNumbers.SpitfireIX(), AircraftNumbers.Phantom() })
@@ -402,6 +438,7 @@ static class Program
             {
                 var b = Pair(x, y, hdg);
                 CloudDuel.Arm(b);
+                b.weaponSet[0] = b.weaponSet[1] = WeaponSet.Radar;   // these tests fly with the radar missiles live (HarmDuel: the HARM)
                 return b;
             }
             TurnPlan P(Vec3d aim, bool radarMissile = false, bool harm = false, bool radarOff = false, double[] pops = null) =>
@@ -450,6 +487,9 @@ static class Program
 
             // the HARM: at a radar that's on; switch it off and it's lost
             var h = Duel(0, 12000, -Math.PI / 2);   // head-on, its radar on
+            var hr = h.Clone(); hr.Resolve(new TurnPlan?[] { P(N, harm: true), P(-1 * N) }, 0.5);
+            Check(hr.harms[0] == 1, "with the radar missiles live, the HARM (a set of its own) stays on the rail");
+            h.weaponSet[0] = WeaponSet.Harm;
             h.Resolve(new TurnPlan?[] { P(N, harm: true), P(-1 * N) }, 0.5);
             var harm = h.bullets.OfType<Missile>().FirstOrDefault(mm => mm.arm && mm.owner == 0);
             Check(harm != null && harm.target == 1 && h.harms[0] == 0, "a HARM goes at the Bf 109's radar, on, 12,000 ft ahead");
@@ -460,7 +500,7 @@ static class Program
             h2.Resolve(new TurnPlan?[] { P(N), P(E) }, 1.5);   // it beams instead, radar still on
             var hBeam = h2.bullets.OfType<Missile>().FirstOrDefault(mm => mm.arm && mm.owner == 0);
             Check(hBeam == null || hBeam.Tracking || hBeam.lost == MissileLoss.None, "beaming doesn't shake a HARM: only switching off does");
-            var noHarm = Duel(0, 12000, -Math.PI / 2);
+            var noHarm = Duel(0, 12000, -Math.PI / 2); noHarm.weaponSet[0] = WeaponSet.Harm;
             noHarm.Resolve(new TurnPlan?[] { P(N, harm: true), P(-1 * N, radarOff: true) }, 3);
             Check(noHarm.harms[0] == 1, "no radar on out there: the HARM stays on the rail");
 

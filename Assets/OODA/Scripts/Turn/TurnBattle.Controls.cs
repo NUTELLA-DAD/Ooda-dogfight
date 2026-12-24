@@ -184,8 +184,9 @@ namespace Ooda.Turn
             if (Pressed(Key.Digit3) || Pressed(Key.Numpad3)) ToggleFlares();
             if (!IsManualBomber(0))
             {
-                if (Pressed(Key.J)) { if (cloudDuel && kb.shiftKey.isPressed) ToggleDuelRadar(); else ArmRadarMissile(!plan.radarMissile); }
-                if (cloudDuel && Pressed(Key.K)) ArmHarm(!plan.harm);   // the duel's HARM (TurnBattle.DuelRadar)
+                if (Pressed(Key.J)) { if (cloudDuel && kb.shiftKey.isPressed) ToggleDuelRadar(); else if (!DuelCold(WeaponSet.Radar)) ArmRadarMissile(!plan.radarMissile); }
+                if (cloudDuel && Pressed(Key.K) && !SetReady(WeaponSet.Guns) && !DuelCold(WeaponSet.Harm)) ArmHarm(!plan.harm);   // with guns live, K is the sight's   // the duel's HARM (TurnBattle.DuelRadar)
+                if (DuelSets && Pressed(Key.Z)) CycleWeaponSet(kb.shiftKey.isPressed ? -1 : 1);   // the duel's weapon sets (TurnBattle.WeaponSets)
                 if (Pressed(Key.U)) ToggleRadarPage();
             }
             SpecialsInput(kb);

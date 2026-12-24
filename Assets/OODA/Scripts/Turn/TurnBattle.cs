@@ -1197,15 +1197,15 @@ namespace Ooda.Turn
             }
             else
             {
-                if (Pressed(Key.B) || (pad != null && pad.buttonWest.wasPressedThisFrame))
+                if ((Pressed(Key.B) || (pad != null && pad.buttonWest.wasPressedThisFrame)) && !DuelCold(WeaponSet.Guns))
                 {
                     burstPreset = (burstPreset + 1) % BurstPresets.Length;
                     plan.burstStart = BurstPresets[burstPreset].a;
                     plan.burstEnd = BurstPresets[burstPreset].b;
                     dirty = true;
                 }
-                if (Pressed(Key.F) || (pad != null && pad.rightShoulder.wasPressedThisFrame)) FireAtPredicted();
-                if (Pressed(Key.G)) { if (cloudDuel) CycleDuelMissile(); else ArmMissile(!plan.missile); }
+                if ((Pressed(Key.F) || (pad != null && pad.rightShoulder.wasPressedThisFrame)) && !DuelCold(WeaponSet.Guns)) FireAtPredicted();
+                if (Pressed(Key.G) && !DuelCold(WeaponSet.Heat)) { if (cloudDuel) CycleDuelMissile(); else ArmMissile(!plan.missile); }
                 ExtrasInput(kb, pad);
                 FunnelInput(kb, dt);
             }

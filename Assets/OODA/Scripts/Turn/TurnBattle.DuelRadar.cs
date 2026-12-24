@@ -280,6 +280,7 @@ namespace Ooda.Turn
         {
             if (!cloudDuel || battle == null || !battle.dopplerRadar || briefing || replaying || small == null || battle.Out(0) || RangeViewOn) return;
             if (phase != Phase.Planning && phase != Phase.Thinking && phase != Phase.Playing) return;
+            if (!SetReady(WeaponSet.Radar)) return;   // the boxes and diamond: only with the radar missiles live
             if (Event.current.type != EventType.Repaint || view == null || view.Cam == null || !RadarOnNow(0)) return;
             var cam = view.Cam;
             bool playing = phase == Phase.Playing && last != null && last.frames.Length > 0 && last.frames[0] != null && last.frames[0].Length > 0;

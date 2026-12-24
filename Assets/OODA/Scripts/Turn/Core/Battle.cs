@@ -92,6 +92,13 @@ namespace Ooda.Turn.Core
         public bool[] radarOn = new bool[0];
         public double[] radarBeamSec = new double[0];
         public int[] harms = new int[0];
+        /// <summary>
+        /// One weapon set live at a time (the Cloud Duel, see WeaponSets): weaponSet is each plane's live set, and switching
+        /// marks a plane spending this turn changing set (TurnPlan.switchTo), when none of its weapons fire.
+        /// </summary>
+        public bool weaponSets;
+        public WeaponSet[] weaponSet = new WeaponSet[0];
+        public bool[] switching = new bool[0];
         public int[] irLockTarget = new int[0], irSeen = new int[0];
         public double[] irLockSec = new double[0], irLostAt = new double[0], irRangeFt = new double[0], irReachFt = new double[0];
         public Seeker.Status[] irStatus = new Seeker.Status[0];
@@ -170,6 +177,7 @@ namespace Ooda.Turn.Core
             Array.Resize(ref ammo, n + 1); ammo[n] = c.ammoSec;
             Array.Resize(ref gunHeat, n + 1); Array.Resize(ref gunLockUntil, n + 1);
             Array.Resize(ref radarOn, n + 1); radarOn[n] = true; Array.Resize(ref radarBeamSec, n + 1); Array.Resize(ref harms, n + 1);
+            Array.Resize(ref weaponSet, n + 1); weaponSet[n] = WeaponSets.Start; Array.Resize(ref switching, n + 1);
             Array.Resize(ref irLockTarget, n + 1); irLockTarget[n] = -1; Array.Resize(ref irSeen, n + 1); irSeen[n] = -1;
             Array.Resize(ref irLockSec, n + 1); Array.Resize(ref irLostAt, n + 1); irLostAt[n] = double.NegativeInfinity;
             Array.Resize(ref irRangeFt, n + 1); Array.Resize(ref irReachFt, n + 1); Array.Resize(ref irStatus, n + 1);
@@ -290,7 +298,7 @@ namespace Ooda.Turn.Core
             void S<T>(T[] arr) { var t = arr[a]; arr[a] = arr[b]; arr[b] = t; }
             int Map(int i) => i == a ? b : i == b ? a : i;
             side = (int[])side.Clone(); combat = (CombatNumbers[])combat.Clone();   // new arrays: clones share these two
-            S(planes); S(combat); S(side); S(routes); S(flightOf); S(number); S(orders); S(ammo); S(gunHeat); S(gunLockUntil); S(radarOn); S(radarBeamSec); S(harms); S(irLockTarget); S(irSeen); S(irLockSec); S(irLostAt); S(irRangeFt); S(irReachFt); S(irStatus); S(missiles); S(flares); S(radarMissiles); S(chaff); S(radarTrack); S(trackSec); S(balloonMines); S(heatBlades); S(stealths); S(jammers); S(wells); S(slowBombs); S(blinks); S(mirrors); S(mirrorUntil); S(grapples); S(snowClouds); S(lanes); S(flips); S(portals); S(jammedUntil); S(ramOn); S(cloakUntil); S(down); S(crashed); S(hitObstacle); S(fireClock);
+            S(planes); S(combat); S(side); S(routes); S(flightOf); S(number); S(orders); S(ammo); S(gunHeat); S(gunLockUntil); S(radarOn); S(radarBeamSec); S(harms); S(weaponSet); S(switching); S(irLockTarget); S(irSeen); S(irLockSec); S(irLostAt); S(irRangeFt); S(irReachFt); S(irStatus); S(missiles); S(flares); S(radarMissiles); S(chaff); S(radarTrack); S(trackSec); S(balloonMines); S(heatBlades); S(stealths); S(jammers); S(wells); S(slowBombs); S(blinks); S(mirrors); S(mirrorUntil); S(grapples); S(snowClouds); S(lanes); S(flips); S(portals); S(jammedUntil); S(ramOn); S(cloakUntil); S(down); S(crashed); S(hitObstacle); S(fireClock);
             foreach (var bl in bullets)
             {
                 if (bl.owner >= 0) bl.owner = Map(bl.owner);
@@ -375,6 +383,7 @@ namespace Ooda.Turn.Core
             c.ammo = (double[])ammo.Clone(); c.missiles = (int[])missiles.Clone(); c.flares = (int[])flares.Clone();
             c.gunHeat = (double[])gunHeat.Clone(); c.gunLockUntil = (double[])gunLockUntil.Clone();
             c.radarOn = (bool[])radarOn.Clone(); c.radarBeamSec = (double[])radarBeamSec.Clone(); c.harms = (int[])harms.Clone();
+            c.weaponSet = (WeaponSet[])weaponSet.Clone(); c.switching = (bool[])switching.Clone();
             c.irLockTarget = (int[])irLockTarget.Clone(); c.irSeen = (int[])irSeen.Clone(); c.irLockSec = (double[])irLockSec.Clone(); c.irLostAt = (double[])irLostAt.Clone();
             c.irRangeFt = (double[])irRangeFt.Clone(); c.irReachFt = (double[])irReachFt.Clone(); c.irStatus = (Seeker.Status[])irStatus.Clone();
             c.radarMissiles = (int[])radarMissiles.Clone(); c.chaff = (int[])chaff.Clone(); c.radarTrack = (int[])radarTrack.Clone(); c.trackSec = (double[])trackSec.Clone();
@@ -455,6 +464,20 @@ namespace Ooda.Turn.Core
             return irLockSec[i] > 0 ? Seeker.Light.Flash : Seeker.Light.Off;
         }
 
+        /// <summary>
+        /// With weaponSets: a plan changing set fires nothing this turn (switching marks it), and any other fires only from
+        /// its live set (guns; the heat-seeker; the radar missile; the HARM).
+        /// </summary>
+        void KeepToSet(int i, ref TurnPlan p)
+        {
+            switching[i] = p.switchTo >= 1 && p.switchTo <= WeaponSets.Count && (WeaponSet)(p.switchTo - 1) != weaponSet[i] && !Out(i);
+            var live = weaponSet[i];
+            if (switching[i] || live != WeaponSet.Guns) { p.burstStart = p.burstEnd = 0; }
+            if (switching[i] || live != WeaponSet.Heat) p.missile = false;
+            if (switching[i] || live != WeaponSet.Radar) p.radarMissile = false;
+            if (switching[i] || live != WeaponSet.Harm) p.harm = false;
+        }
+
         /// <summary>A step of firing with gunHeatLimit: the guns warm by the seconds fired, and lock for GunHeat.LockSec when full.</summary>
         void HeatGuns(int i, double fired)
         {
@@ -508,6 +531,7 @@ namespace Ooda.Turn.Core
                 // the player's bombardier lets go when the player says, whoever flies the plane (its route, its slot)
                 if (mine && given[i].Value.bombHand) { plans[i].bombHand = true; plans[i].bomb = given[i].Value.bomb; plans[i].bombAt = given[i].Value.bombAt; }
             }
+            if (weaponSets) for (int i = 0; i < n; i++) KeepToSet(i, ref plans[i]);
             int steps = (int)Math.Round(turnSec / StepSec);
             var launched = new bool[n];
             var radarLaunched = new bool[n];
@@ -1005,6 +1029,9 @@ namespace Ooda.Turn.Core
                 onStep?.Invoke(this, k);
             }
             for (int i = 0; i < n; i++) ramOn[i] = false;   // the blade cools as the turn ends
+            if (weaponSets)   // a change of set is done as the turn ends
+                for (int i = 0; i < n; i++)
+                    if (switching[i]) { weaponSet[i] = (WeaponSet)(plans[i].switchTo - 1); switching[i] = false; }
             turn++;
             return res;
         }
@@ -1932,6 +1959,7 @@ namespace Ooda.Turn.Core
             c.ammo = new double[n]; c.missiles = new int[n]; c.flares = new int[n]; c.down = new bool[n];
             c.gunHeat = new double[n]; c.gunLockUntil = new double[n];
             c.radarOn = new bool[n]; c.radarBeamSec = new double[n]; c.harms = new int[n];
+            c.weaponSet = new WeaponSet[n]; c.switching = new bool[n];
             c.irLockTarget = new int[n]; c.irSeen = new int[n]; c.irLockSec = new double[n]; c.irLostAt = new double[n]; c.irRangeFt = new double[n]; c.irReachFt = new double[n]; c.irStatus = new Seeker.Status[n];
             c.radarMissiles = new int[n]; c.chaff = new int[n]; c.radarTrack = new int[n]; c.trackSec = new double[n];
             c.balloonMines = new int[n]; c.heatBlades = new int[n]; c.stealths = new int[n]; c.jammers = new int[n]; c.wells = new int[n]; c.portals = new int[n]; c.flips = new int[n]; c.lanes = new int[n]; c.snowClouds = new int[n]; c.grapples = new int[n]; c.slowBombs = new int[n]; c.blinks = new int[n]; c.mirrors = new int[n]; c.mirrorUntil = new double[n]; c.jammedUntil = new double[n]; c.ramOn = new bool[n]; c.cloakUntil = new double[n]; c.crashed = new bool[n]; c.hitObstacle = new bool[n]; c.fireClock = new double[n];
@@ -1943,6 +1971,7 @@ namespace Ooda.Turn.Core
                 c.ammo[j] = ammo[i]; c.missiles[j] = missiles[i]; c.flares[j] = flares[i];
                 c.gunHeat[j] = gunHeat[i]; c.gunLockUntil[j] = gunLockUntil[i];
                 c.radarOn[j] = radarOn[i]; c.radarBeamSec[j] = radarBeamSec[i]; c.harms[j] = harms[i];
+                c.weaponSet[j] = weaponSet[i]; c.switching[j] = switching[i];
                 c.irLockSec[j] = irLockSec[i]; c.irLostAt[j] = irLostAt[i]; c.irRangeFt[j] = irRangeFt[i]; c.irReachFt[j] = irReachFt[i]; c.irStatus[j] = irStatus[i];
                 c.radarMissiles[j] = radarMissiles[i]; c.chaff[j] = chaff[i]; c.trackSec[j] = trackSec[i];
                 c.balloonMines[j] = balloonMines[i]; c.heatBlades[j] = heatBlades[i]; c.stealths[j] = stealths[i]; c.jammers[j] = jammers[i]; c.wells[j] = wells[i]; c.slowBombs[j] = slowBombs[i]; c.blinks[j] = blinks[i]; c.mirrors[j] = mirrors[i]; c.mirrorUntil[j] = mirrorUntil[i]; c.grapples[j] = grapples[i]; c.snowClouds[j] = snowClouds[i]; c.lanes[j] = lanes[i]; c.flips[j] = flips[i]; c.portals[j] = portals[i]; c.jammedUntil[j] = jammedUntil[i]; c.ramOn[j] = ramOn[i]; c.cloakUntil[j] = cloakUntil[i];

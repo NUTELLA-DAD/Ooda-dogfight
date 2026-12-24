@@ -523,6 +523,28 @@ namespace Ooda.Turn.Core
     /// fired), so short bursts can go on all fight but holding the trigger through most of a 15 s stretch cooks them.
     /// Overheated, they are dead for LockSec (five turns) and come back cold.
     /// </summary>
+    /// <summary>
+    /// The Cloud Duel's weapon sets (Battle.weaponSets): only one is live at a time. Guns; the heat-seekers; the radar
+    /// missiles; or the HARM. Changing set takes a whole turn, in which nothing fires.
+    /// </summary>
+    public enum WeaponSet { Guns, Heat, Radar, Harm }
+
+    public static class WeaponSets
+    {
+        /// <summary>The set each plane starts the duel with.</summary>
+        public const WeaponSet Start = WeaponSet.Guns;
+        /// <summary>
+        /// The enemy's choice by range to its target (ft), with gaps between the bands so it doesn't flip back and forth:
+        /// guns inside GunsFt, the heat-seeker from HeatFromFt to HeatToFt, the radar set beyond RadarFromFt (Radar.DuelMinShotFt
+        /// is where the radar missile's band starts). In a gap it keeps what it has. With no radar missiles left, it takes the
+        /// HARM out there when the target's radar is on.
+        /// </summary>
+        public const double GunsFt = 2500, HeatFromFt = 3500, HeatToFt = 8500, RadarFromFt = 10000;
+
+        public const int Count = 4;
+        public static string Name(WeaponSet s) => s == WeaponSet.Guns ? "GUNS" : s == WeaponSet.Heat ? "IR" : s == WeaponSet.Radar ? "RADAR" : "HARM";
+    }
+
     public static class GunHeat
     {
         public const double FullSec = 5, CoolRate = 1.0 / 3, LockSec = 15;

@@ -99,6 +99,7 @@ namespace Ooda.Turn
             plan.missileManual = true;
             plan.radarOff = duelRadarOff;   // the radar switch stays where you left it (TurnBattle.DuelRadar)
             plan.harm = false;
+            plan.switchTo = 0;   // a change of weapon set is for one turn only (TurnBattle.WeaponSets)
             if (battle != null) DuelSun(battle);
         }
 
