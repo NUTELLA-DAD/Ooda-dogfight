@@ -730,8 +730,8 @@ namespace Ooda.Turn
             NetBotUpdate();
             PortalsBegin();
             lines.Begin();
-            if (phase == Phase.Playing) { using (mkPlayback.Auto()) Playback(); }
-            else if (phase == Phase.Planning || phase == Phase.Thinking) { using (mkPlanning.Auto()) { DrawPlanning(); ChessboardLines(); DrawDuelSeeker(); } }
+            if (phase == Phase.Playing) { using (mkPlayback.Auto()) Playback(); DrawRadarSweeps(); }
+            else if (phase == Phase.Planning || phase == Phase.Thinking) { using (mkPlanning.Auto()) { DrawPlanning(); ChessboardLines(); DrawDuelSeeker(); DrawRadarSweeps(); } }
             else { DrawLastPaths(last != null ? last.FrameCount - 1 : 0); RevealAll(); }
             lines.End();
             ChessboardMesh(phase == Phase.Planning || phase == Phase.Thinking);
@@ -2166,6 +2166,7 @@ namespace Ooda.Turn
             LiveFlaresGui(sw, sh);
             IrLockGui(sw, sh);
             NotchMeterGui(sw, sh);
+            RadarTargetsGui(sw, sh);
             if (menuOpen) MenuGUI(sw, sh);
         }
 

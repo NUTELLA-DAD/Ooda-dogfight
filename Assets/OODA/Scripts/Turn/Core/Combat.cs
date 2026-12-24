@@ -442,12 +442,28 @@ namespace Ooda.Turn.Core
         /// (within NotchBandDeg) fades into the clutter; held there for NotchHoldSec, the radar loses it and its missile with
         /// it. The track builds toward a lock only while the target sits within LockConeDeg of the nose (it searches the
         /// whole ConeDeg). A radar missile goes only inside ShotMaxFt: farther at a target coming at you than one running away.
+        /// The duel's are long-range shots: the radar sees 60,000 ft (about 10 nautical miles), its missile burns as usual but
+        /// flies DuelMissileLifeSec before it is spent (the jets' 16 s gave about 18,000 ft), so it reaches 36,000 ft at a
+        /// target coming on and 20,000 ft at one running away.
         /// </summary>
-        public const double DuelRangeFt = 30000, LockConeDeg = 20;
+        public const double DuelRangeFt = 60000, LockConeDeg = 20, DuelMissileLifeSec = 32;
         public const int DuelMissiles = 2, DuelChaff = 20, DuelHarms = 1;
 
-        /// <summary>The farthest a radar missile is fired, ft: 18,000 at a target closing 500 ft/s or more, 10,000 at one running away as fast.</summary>
-        public static double ShotMaxFt(double closingFps) => 14000 + 4000 * Math.Max(-1, Math.Min(1, closingFps / 500));
+        /// <summary>The farthest a radar missile is fired, ft: 36,000 at a target closing 500 ft/s or more, 20,000 at one running away as fast.</summary>
+        public static double ShotMaxFt(double closingFps) => 28000 + 8000 * Math.Max(-1, Math.Min(1, closingFps / 500));
+
+        /// <summary>
+        /// What a Doppler radar at pos looking along fwd (unit) makes of a target at tPos flying tVel: inside its cone and
+        /// reach and not beaming it. For the HUD's target boxes; the same rule Battle.TrackRadars picks a new target by.
+        /// </summary>
+        public static bool DopplerSees(Vec3d pos, Vec3d fwd, double reachFt, Vec3d tPos, Vec3d tVel)
+        {
+            Vec3d r = tPos - pos;
+            double range = r.Length;
+            if (range < 1 || range > reachFt) return false;
+            if (Vec3d.Dot(r * (1 / range), fwd) < Math.Cos(ConeDeg * Math.PI / 180)) return false;
+            return !Beaming(tVel, r);
+        }
 
         /// <summary>
         /// The HARM (an anti-radiation missile; the Wild Weasel's weapon): it goes at an enemy radar that is switched on inside
@@ -455,7 +471,7 @@ namespace Ooda.Turn.Core
         /// rides that signal in. The notch and chaff don't touch it. The radar's one answer is to switch off: HarmMemorySec
         /// dark and the HARM has nothing left to follow.
         /// </summary>
-        public const double HarmConeDeg = 30, HarmRangeFt = 24000, HarmMemorySec = 1.0;
+        public const double HarmConeDeg = 30, HarmRangeFt = 45000, HarmMemorySec = 1.0;
 
         /// <summary>A live chaff bundle's chance on a radar missile (Cloud Duel): far better in the notch, best in its last second (as a live flare's).</summary>
         public static double LiveChaffChance(bool notching, double rangeFt, double closingFps)
@@ -678,6 +694,13 @@ namespace Ooda.Turn.Core
         /// none) and how long it has held it (irLockSec), the range to irSeen and how far away the seeker could take it
         /// (ft), and the lock light.
         /// </summary>
+        /// <summary>
+        /// The radar (Cloud Duel and jets): switched on, whom it tracks (-1 no one; meaningless with radarOn false), whether
+        /// that is a lock, and how long the tracked one has beamed it (the Doppler notch, s).
+        /// </summary>
+        public bool radarOn, radarLocked;
+        public int radarTrack;
+        public double radarBeam;
         public Seeker.Status irStatus;
         public int irSeen, irLockTarget;
         public double irLockSec, irRangeFt, irReachFt;

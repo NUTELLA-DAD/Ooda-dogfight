@@ -782,6 +782,7 @@ namespace Ooda.Turn.Core
                     if (dopplerRadar && rr.Length > Radar.ShotMaxFt(-Vec3d.Dot(planes[tgt].state.vel - planes[i].state.vel, rr * (1 / rr.Length)))) continue;   // out of the missile's reach
                     var m = planes[i];
                     var ms = Missile.MakeRadar(i, side[i], tgt, m.state.pos + m.Forward * 20 - m.Up * 5, m.state.vel + m.Forward * 50, time + StepSec);
+                    if (dopplerRadar) ms.lifeSec = Radar.DuelMissileLifeSec;   // the duel's long shots
                     bullets.Add(ms);
                     radarMissiles[i]--; radarLaunched[i] = true;
                     cloakUntil[i] = Math.Min(cloakUntil[i], time);
@@ -797,6 +798,7 @@ namespace Ooda.Turn.Core
                     var m = planes[i];
                     var hm = Missile.MakeRadar(i, side[i], tgt, m.state.pos + m.Forward * 20 - m.Up * 5, m.state.vel + m.Forward * 50, time + StepSec);
                     hm.arm = true;
+                    hm.lifeSec = Radar.DuelMissileLifeSec;
                     bullets.Add(hm);
                     harms[i]--; harmLaunched[i] = true;
                     if (record) StartTrace(res, traceOf, hm, k);
@@ -1433,6 +1435,8 @@ namespace Ooda.Turn.Core
             var m = planes[i];
             return new AircraftFrame
             {
+                radarOn = i < radarOn.Length && radarOn[i] && combat[i].radarRangeFt > 0 && !Out(i), radarTrack = i < radarTrack.Length ? radarTrack[i] : -1,
+                radarLocked = Locked(i), radarBeam = i < radarBeamSec.Length ? radarBeamSec[i] : 0,
                 irStatus = i < irStatus.Length ? irStatus[i] : Seeker.Status.None, irSeen = i < irSeen.Length ? irSeen[i] : -1,
                 irLockTarget = i < irLockTarget.Length ? irLockTarget[i] : -1, irLockSec = i < irLockSec.Length ? irLockSec[i] : 0,
                 irRangeFt = i < irRangeFt.Length ? irRangeFt[i] : 0, irReachFt = i < irReachFt.Length ? irReachFt[i] : 0, irLight = IrLight(i),

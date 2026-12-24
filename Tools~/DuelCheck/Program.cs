@@ -428,7 +428,20 @@ static class Program
             off.Resolve(new TurnPlan?[] { P(N, radarOff: true), P(N) }, 3);
             Check(off.radarTrack[0] == -1 && !off.RadarEmitting(0), "radar off: it tracks nothing");
 
-            Check(Radar.ShotMaxFt(600) == 18000 && Radar.ShotMaxFt(-600) == 10000, "a radar missile reaches 18,000 ft at a target coming on, 10,000 ft at one running away");
+            Check(Radar.ShotMaxFt(600) == 36000 && Radar.ShotMaxFt(-600) == 20000, "a radar missile is fired out to 36,000 ft at a target coming on, 20,000 ft at one running away");
+            foreach (var (y, hdg, what) in new[] { (32000.0, -Math.PI / 2, "32,000 ft head-on"), (18000.0, Math.PI / 2, "18,000 ft at one running away") })
+            {
+                var lr = Duel(0, y, hdg);
+                lr.radarTrack[0] = 1; lr.trackSec[0] = 3;
+                Vec3d tAim = hdg > 0 ? N : -1 * N;
+                bool hitL = false; int turns = 0;
+                for (int t = 0; t < 8 && !hitL; t++, turns++)
+                {
+                    var rr = lr.Resolve(new TurnPlan?[] { P(N, radarMissile: t == 0), P(tAim) }, 3);
+                    hitL |= rr.hits.Any(hh => hh.shooter == 0 && hh.target == 1 && hh.damage >= 5);
+                }
+                Check(hitL, $"a radar missile fired {what} reaches it and hits ({turns * 3} s)");
+            }
 
             // the HARM: at a radar that's on; switch it off and it's lost
             var h = Duel(0, 12000, -Math.PI / 2);   // head-on, its radar on
