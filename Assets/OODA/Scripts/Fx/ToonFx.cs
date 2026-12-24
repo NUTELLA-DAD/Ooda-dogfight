@@ -13,10 +13,10 @@ namespace Ooda.Fx
     /// - a hit: a star, sparks, a chip or two and a wisp;
     /// - smoke trails (a hurt aircraft's grey, a falling one's black) and smoke columns rising from a wreck or a target;
     /// - tracers: a white-hot core in a soft glow of its side's colour; a missile's light, cloud-like smoke.
-    /// Smoke (every grey puff: trails, columns, flak, a blast's plume, a missile's wisps) is painted by the clouds' rules
-    /// (ToonFx.shader): lit by the sun with a cool shade side and a warm lit side, a brushed and feathered outline with only
-    /// a soft darker fringe for its line, the air's haze over it, and a death that tatters and pales into the haze rather
-    /// than shrinking away. Fire, flashes and sparks stay flat and hard-edged.
+    /// Smoke (every grey puff: trails, columns, flak, a blast's plume, a missile's wisps) is lit the way the sky's
+    /// volumetric clouds are (ToonFx.shader): soft balls with billowed edges and no outline, melting into one mass, the
+    /// sunlight followed through them in the clouds' own sun and sky colours, the air's haze over them, and a death that
+    /// thins and pales into the haze rather than shrinking away. Fire, flashes and sparks stay flat and hard-edged.
     /// Everything animates in stepped keys (15 a second) and is placed by stable hashes, so a replay looks the same.
     /// One mesh, rebuilt each frame: the whole sky of effects is one draw call.
     /// </summary>
@@ -556,28 +556,22 @@ namespace Ooda.Fx
                 while (end < flats.Count && flats[end].Group == flats[start].Group) end++;
                 var g = groups[flats[start].Group];
                 Vector3 centre = g.PSum / Mathf.Max(1, g.Count);
-                // the line: each puff's shape grown by a line's width (at least ~1.6 pixels). Smoke's is a soft darker
-                // fringe instead, in its own shade, brushed and feathered by the shader
+                // the line: each puff's shape grown by a line's width (at least ~1.6 pixels). Smoke has none: its soft
+                // edge melts into the sky as the clouds' does
                 for (int i = start; i < end; i++)
                 {
                     var f = flats[i];
-                    if (f.Smoke)
-                    {
-                        float fw = Mathf.Max(f.R * SmokeFringe, 2f * f.D / pxPerM1);
-                        Color fc = Color.Lerp(g.Line, ShadeOf(f.Fill), SmokeFringeSoft); fc.a = f.Fill.a;
-                        SmokePuff(f, (f.R + fw) * SmokeDrawGrow, fc, 2f, fw / f.R, centre);
-                        continue;
-                    }
+                    if (f.Smoke) continue;
                     float lw = Mathf.Max(f.R * 0.1f, 1.6f * f.D / pxPerM1);
                     Cloud(f.P, f.R + lw, f.Lobes, f.Seed, g.Line, f.Px);
                 }
                 // two-tone cel shading inside the mass: every puff in its shade tone, then its lit tone a little smaller and
                 // shifted up toward the light, so each lobe keeps a crisp shade crescent on its lower side. Smoke is one
-                // shape a puff, its light worked out by the shader from the sun, as the clouds' is
+                // soft ball a puff, its light worked out by the shader from the sun, as the volumetric clouds' is
                 for (int i = start; i < end; i++)
                 {
                     var f = flats[i];
-                    if (f.Smoke) SmokePuff(f, f.R * SmokeDrawGrow, f.Fill, 1f, 0f, centre);
+                    if (f.Smoke) SmokePuff(f, f.R * SmokeDrawGrow, f.Fill, centre);
                     else Cloud(f.P, f.R, f.Lobes, f.Seed, ShadeOf(f.Fill), f.Px);
                 }
                 for (int i = start; i < end; i++)
@@ -587,15 +581,8 @@ namespace Ooda.Fx
                     if (f.Px < 5f) { Cloud(f.P, f.R, f.Lobes, f.Seed, f.Fill, f.Px); continue; }
                     Cloud(f.P + (up * 0.2f - right * 0.09f) * f.R, f.R * 0.8f, f.Lobes, f.Seed, f.Fill, f.Px * 0.8f);
                 }
-                // (at most one swirl a mass: two side by side read as a pair of eyes; on smoke, drawn in its shade, not ink)
-                for (int i = start; i < end; i++)
-                {
-                    var f = flats[i];
-                    if (!f.Swirl || f.Px <= 10f || (f.Smoke && f.Alive < 0.7f)) continue;
-                    Color sc = f.Smoke ? Color.Lerp(g.SwirlCol, ShadeOf(f.Fill), SmokeFringeSoft) : g.SwirlCol;
-                    Swirl(f.P + up * (0.06f * f.R) + toCam * (0.02f * f.R), f.R * 0.8f, f.Seed, sc);
-                    break;
-                }
+                // (at most one swirl a mass: two side by side read as a pair of eyes; none on smoke)
+                for (int i = start; i < end; i++) { var f = flats[i]; if (f.Swirl && !f.Smoke && f.Px > 10f) { Swirl(f.P + up * (0.06f * f.R), f.R * 0.8f, f.Seed, g.SwirlCol); break; } }
                 start = end;
             }
         }
@@ -607,10 +594,9 @@ namespace Ooda.Fx
             return new Color(c.r * 0.74f, c.g * 0.78f, Mathf.Min(1f, c.b * 0.9f + 0.06f), c.a);
         }
 
-        // ---- smoke, painted as the clouds are (ToonFx.shader does the light, the brushed edge, the haze and the dying)
-        const float SmokeDrawGrow = 1.1f;     // a smoke shape is drawn this much bigger: the brushed outline sits inside it, at about 0.86-0.9
-        const float SmokeFringe = 0.14f;      // the soft dark fringe round smoke, in puff radii (fire's ink line is 0.1)
-        const float SmokeFringeSoft = 0.5f;   // how far the fringe (and a swirl on smoke) moves from the ink's near-black to the puff's own shade
+        // ---- smoke, lit as the volumetric clouds are (ToonFx.shader does the soft ball, the light, the haze and the dying)
+        const float SmokeDrawGrow = 1.3f;   // a smoke puff is drawn this much bigger: its soft edge thins to nothing inside the shape
+        const int SmokeSides = 20;          // sides of a smoke puff's disc (its outline is the shader's, not the polygon's)
 
         // pad the smoke-only vertex streams with zeros up to the vertices made so far (zeros: "flat, as always")
         void PadUv()
@@ -618,31 +604,22 @@ namespace Ooda.Fx
             for (int i = uv0.Count; i < verts.Count; i++) { uv0.Add(Vector4.zero); uv1.Add(Vector4.zero); uv2.Add(Vector4.zero); }
         }
 
-        // one smoke puff (kind 1: its body; kind 2: the fringe round it, fringe wide in body radii), its shape drawn at
-        // radius r round the puff. uv0 runs 0 at the middle to 1 at the shape's rim, along the camera's right and up
-        void SmokePuff(in Flat f, float r, Color col, float kind, float fringe, Vector3 centre)
+        // one smoke puff: a disc of radius r facing the camera. uv0 runs 0 at the middle to 1 at the rim, along the
+        // camera's right and up; uv1 is the centre of its mass, uv2.x how alive it is
+        void SmokePuff(in Flat f, float r, Color col, Vector3 centre)
         {
             PadUv();
             float seed01 = (H((uint)f.Seed) & 0xffff) / 65536f;
-            var a1 = new Vector4(centre.x, centre.y, centre.z, fringe);
+            var a0 = new Vector4(0f, 0f, 1f, seed01);
+            var a1 = new Vector4(centre.x, centre.y, centre.z, 0f);
             var a2 = new Vector4(Mathf.Clamp01(f.Alive), 0f, 0f, 0f);
-            int n, m = verts.Count;
-            float rot;
-            float[] unit = null;
-            if (f.Px < 6f || f.Lobes < 2) { n = f.Px < 3f ? 8 : 16; rot = 0f; }
-            else
-            {
-                int detail = f.Px > 110f ? 2 : f.Px > 40f ? 1 : 0;
-                unit = CloudShape(Mathf.Clamp(f.Lobes, 2, 5), f.Seed & 7, detail);
-                n = unit.Length; rot = R01(f.Seed, 4) * 6.283f;
-            }
-            verts.Add(f.P); cols.Add(col); uv0.Add(new Vector4(0f, 0f, kind, seed01)); uv1.Add(a1); uv2.Add(a2);
+            int n = f.Px < 6f ? 10 : SmokeSides, m = verts.Count;
+            verts.Add(f.P); cols.Add(col); uv0.Add(a0); uv1.Add(a1); uv2.Add(a2);
             for (int i = 0; i < n; i++)
             {
-                float a = rot + i * Mathf.PI * 2f / n, ca = Mathf.Cos(a), sa = Mathf.Sin(a);
-                float rr = unit != null ? r * unit[i] : r;
-                verts.Add(f.P + (right * ca + up * sa) * rr); cols.Add(col);
-                uv0.Add(new Vector4(ca, sa, kind, seed01)); uv1.Add(a1); uv2.Add(a2);
+                float a = i * Mathf.PI * 2f / n, ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                verts.Add(f.P + (right * ca + up * sa) * r); cols.Add(col);
+                uv0.Add(new Vector4(ca, sa, 1f, seed01)); uv1.Add(a1); uv2.Add(a2);
             }
             for (int i = 0; i < n; i++) { tris.Add(m); tris.Add(m + 1 + i); tris.Add(m + 1 + (i + 1) % n); }
         }
