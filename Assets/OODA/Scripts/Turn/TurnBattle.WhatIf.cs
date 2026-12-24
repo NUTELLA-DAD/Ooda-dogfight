@@ -168,7 +168,7 @@ namespace Ooda.Turn
         void DrawWhatIfReachCone()
         {
             if (!WhatIfMode || phase != Phase.Planning || !showProjection || battle == null) return;
-            if (cloudDuel) return;   // the duel shades a 3D cone for every enemy instead (TurnBattle.Chessboard.cs), with no ring or spokes
+            if (BoardShown) return;   // the lean screen and the Cloud Duel shade a 3D cone for every enemy instead (TurnBattle.Chessboard.cs), with no ring or spokes
             if (focus <= 0 || focus >= battle.Count || battle.Out(focus) || HiddenFromMe(focus)) return;
             EnsureWhatIfEnvelope();
             if (whatIfFocusId != focus) return;
