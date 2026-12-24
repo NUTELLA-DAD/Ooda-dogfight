@@ -308,10 +308,13 @@ namespace Ooda.Turn
             // the end of the turn, and what you have left to shoot. Your speed, height and G now are on the dials in the
             // cockpit (when the dials are drawn), and the bandit's range and height are written on the board by it.
             bool lean = cloudDuel && !detail;
-            bool nowRow = !(lean && ctl.pictures && ctl.asi.width > 0), foeRow = !lean;
+            // (On the lean screen the head-up display has your speed, the end of the turn and what you have left to
+            // shoot, so the card is down to the plane's name and the turn.)
+            bool nowRow = !lean, foeRow = !lean;
+            havePlanEnd &= !lean;
             float cardW = 412f;
             float y = 16f;
-            float cardH = 6f + 28f + (nowRow ? 21f : 0f) + (havePlanEnd ? 22f : 0f) + (ownRow ? 20f : 0f) + 23f + (foeRow ? 6f + 20f : 0f) + (edgeLine ? 22f : 12f)
+            float cardH = 6f + 28f + (nowRow ? 21f : 0f) + (havePlanEnd ? 22f : 0f) + (ownRow ? 20f : 0f) + (lean ? 0f : 23f) + (foeRow ? 6f + 20f : 0f) + (edgeLine ? 22f : 12f)
                         + (detail ? 19f + 20f + 12f : 0f) + 8f;   // (the details end with a row as wide as the card: room under it for the "less")
             Rect card = new Rect(10, 10, cardW, cardH);
             guiRects.Add(card);
@@ -366,6 +369,8 @@ namespace Ooda.Turn
                 SystemsRow(new Rect(20, y + 2, cardW - 24f, 14), Shown(0), battle.Out(0));
                 y += 20f;
             }
+
+            if (lean) return card.yMax + 8f;
 
             // Show missiles/flares only when this aircraft actually carries them (clean Ammo bar in pure Tactical mode)
             string ordText = IsManualBomber(0)

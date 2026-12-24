@@ -278,9 +278,13 @@ namespace Ooda.Turn
             var foot = GuiPoint(UnityFrame.Pos(me.state.pos));
             if (foot != null)
             {
+                float ty = foot.Value.y + 26 - BoardTagStep;
+                // (the lean screen says your speed against corner and your turn on its head-up display, not out here)
+                if (!DuelHudOn)
+                {
                 var fit = TurnGrid.FitOf(me.Kias, boardCornerKias);
                 double off = Math.Abs(me.Kias - boardCornerKias);
-                float ty = foot.Value.y + 26;
+                ty = foot.Value.y + 26;
                 double myRate = TurnGrid.RateDps(me.numbers, me.Kias, me.AltFt, me.systems.LiftFactor);
                 Color fitColour = fit == TurnGrid.Fit.Corner ? circleCorner : fit == TurnGrid.Fit.Fast ? circleFast : circleSlow;
                 BoardTag(foot.Value.x, ty, $"{(fit == TurnGrid.Fit.Corner ? "AT CORNER SPEED" : $"{off:F0} KT {(fit == TurnGrid.Fit.Fast ? "OVER" : "UNDER")} CORNER")}  ·  TURNS {myRate:F0}°/S", fitColour, sw, sh);
@@ -290,6 +294,7 @@ namespace Ooda.Turn
                 {
                     double wider = (myRadius / boardSquareFt - 1) * 100;
                     BoardTag(foot.Value.x, ty += BoardTagStep, $"TURN RADIUS {myRadius:N0} FT  ·  {(wider < TightestWithinPct ? "YOUR TIGHTEST" : $"{wider:F0}% WIDER THAN YOUR TIGHTEST")}", fitColour, sw, sh);
+                }
                 }
                 if (sc != null)
                 {

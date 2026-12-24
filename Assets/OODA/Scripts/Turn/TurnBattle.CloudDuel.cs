@@ -168,6 +168,8 @@ namespace Ooda.Turn
         {
             if (!cloudDuel || battle == null || briefing || replaying || small == null) return;
             if (phase != Phase.Planning) { ChessboardGui(sw, sh, Rect.zero); return; }
+            // the lean screen: the head-up display says all of this (TurnBattle.DuelHud.cs); the line below is the detailed view's
+            if (DuelHudOn) { DuelHudGui(sw, sh); return; }
             bool sun = Seeker.SunInCone(battle.sunDir, battle.planes[0].Forward) && battle.missiles[0] > 0;
             // safe, with nothing to warn of, the line is only a reminder of the keys: it shows for the first turns, then goes
             if (!plan.missile && !sun && battle.turn >= HintTurns) { ChessboardGui(sw, sh, Rect.zero); return; }
