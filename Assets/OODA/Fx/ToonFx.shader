@@ -9,6 +9,8 @@
 //   with the clouds' own three-round sum, in the clouds' own sun and sky colours (SkyTime.cs): gold or orange on the
 //   side facing the sun, a dark charcoal core, a cooler skylit underside;
 // - the air takes it as it takes the clouds, and as a puff dies it thins out and pales into the haze.
+// Fire (uv0.z = 2) is the same soft billows glowing on their own: a white-yellow heart, the puff's own colour, deeper red
+// at the thin edges, bright enough at its heart for the bloom to catch.
 // Vertex layout for smoke: uv0 = position in the puff (x along the camera's right, y up; 1 at the drawn shape's rim),
 // kind, seed (0-1); uv1 = the centre of the mass it belongs to (world); uv2.x = how alive it still is (1 fresh, 0 gone).
 Shader "Ooda/ToonFx"
@@ -20,6 +22,7 @@ Shader "Ooda/ToonFx"
         _Opacity ("How solid a puff's middle is", Range(0.5, 12)) = 7
         _SunGain ("How much sunlight the smoke gives back", Range(0, 6)) = 1.8
         _SkyGain ("How much skylight the smoke gives back", Range(0, 3)) = 0.35
+        _FireGlow ("How bright fire's hot heart is (past 1 it blooms)", Range(1, 3)) = 1.3
     }
     SubShader
     {
@@ -43,6 +46,7 @@ Shader "Ooda/ToonFx"
                 float _Opacity;
                 float _SunGain;
                 float _SkyGain;
+                float _FireGlow;
             CBUFFER_END
 
             float4 _ToonSunDir;          // toward the sun, world (ToonSky.cs, SkyTime.cs)
@@ -59,7 +63,10 @@ Shader "Ooda/ToonFx"
             static const float BallTau = 4.2;           // how much the sunlight is dimmed crossing a whole puff
             static const float MassTau = 1.4;           // and crossing the rest of its mass when the mass lies toward the sun
             static const float DieThin = 0.85;          // how far a dying puff thins out
-            static const float DieHaze = 0.35;          // how far a dying puff pales into the air's colour
+            static const float DieHaze = 0.35;
+            static const float FireOpacity = 5.0;       // how solid a fire billow's middle is (its edge stays soft)
+            static const half3 FireEdge = half3(0.82, 0.42, 0.3);     // a fire billow's thin edge: deeper and redder
+            static const half3 FireHeart = half3(1.0, 0.96, 0.78);    // its thick middle: toward white-yellow          // how far a dying puff pales into the air's colour
 
             struct Attributes { float4 positionOS : POSITION; half4 color : COLOR; float4 uv0 : TEXCOORD0; float4 uv1 : TEXCOORD1; float4 uv2 : TEXCOORD2; };
             struct Varyings
@@ -125,6 +132,21 @@ Shader "Ooda/ToonFx"
                 float dens = saturate(thick * 1.25 - (1.0 - n) * Erosion - (1.0 - alive) * DieThin * (1.0 - n * 0.5));
                 half a = (1.0 - exp(-_Opacity * dens * dens)) * i.color.a;
                 if (a < 0.004) discard;
+
+                if (i.a.z > 1.5)
+                {
+                    // fire: the same soft billows, glowing on their own (no sunlight): hottest in the thick middle of each
+                    // billow, from the puff's own colour up toward white-yellow, cooling to a deeper red at the thin edges
+                    float heat = saturate(thick * (0.3 + 0.8 * n));
+                    half3 base = i.color.rgb;
+                    half3 edge = base * FireEdge;
+                    half3 hot = lerp(base, FireHeart, 0.5) * _FireGlow;
+                    half3 fire = lerp(edge, base * lerp(1.0, _FireGlow, 0.25), smoothstep(0.04, 0.3, heat));
+                    fire = lerp(fire, hot, smoothstep(0.6, 0.92, heat));
+                    fire = ToonAtmosphere(fire, i.w.xyz, _FogAmount * 0.5);   // (light through the air: it hazes less than smoke)
+                    half fa = saturate((1.0 - exp(-FireOpacity * dens * dens)) * i.color.a);
+                    return half4(fire, fa);
+                }
 
                 // the sunlight's way through the ball to here (from the ball's middle plane, out toward the sun), and through
                 // the rest of the mass when the mass lies toward the sun

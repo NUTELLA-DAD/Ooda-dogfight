@@ -16,7 +16,9 @@ namespace Ooda.Fx
     /// Smoke (every grey puff: trails, columns, flak, a blast's plume, a missile's wisps) is lit the way the sky's
     /// volumetric clouds are (ToonFx.shader): soft balls with billowed edges and no outline, melting into one mass, the
     /// sunlight followed through them in the clouds' own sun and sky colours, the air's haze over them, and a death that
-    /// thins and pales into the haze rather than shrinking away. Fire, flashes and sparks stay flat and hard-edged.
+    /// thins and pales into the haze rather than shrinking away. Fire (a blast's fireball, the flames at a wreck's foot,
+    /// a rocket's trail of fire puffs) is the same soft billows glowing from a white-yellow heart out to red edges, cooling
+    /// into the smoke; the blast's flash is a soft glow. Sparks, chunks, tracers and the shock ring stay crisp.
     /// Everything animates in stepped keys (15 a second) and is placed by stable hashes, so a replay looks the same.
     /// One mesh, rebuilt each frame: the whole sky of effects is one draw call.
     /// </summary>
@@ -519,7 +521,7 @@ namespace Ooda.Fx
             g.Sum += d; g.PSum += p; g.Count++; groups[curGroup] = g;
         }
 
-        /// <summary>Off (the -flatsmoke switch): smoke drawn flat and inked like fire, as it was before it matched the clouds.</summary>
+        /// <summary>Off (the -flatsmoke switch): smoke and fire drawn flat and inked, as they were before they matched the clouds.</summary>
         public static bool SmokeLook = true;
 
         // a smoke puff's colour: grey (no fire's red-orange lean) and not white-hot
@@ -561,7 +563,7 @@ namespace Ooda.Fx
                 for (int i = start; i < end; i++)
                 {
                     var f = flats[i];
-                    if (f.Smoke) continue;
+                    if (SmokeLook) break;   // (soft smoke and fire have no ink line)
                     float lw = Mathf.Max(f.R * 0.1f, 1.6f * f.D / pxPerM1);
                     Cloud(f.P, f.R + lw, f.Lobes, f.Seed, g.Line, f.Px);
                 }
@@ -571,18 +573,19 @@ namespace Ooda.Fx
                 for (int i = start; i < end; i++)
                 {
                     var f = flats[i];
-                    if (f.Smoke) SmokePuff(f, f.R * SmokeDrawGrow, f.Fill, centre);
+                    if (f.Smoke) SmokePuff(f, f.R * SmokeDrawGrow, f.Fill, centre, 1f);
+                    else if (SmokeLook) SmokePuff(f, f.R * FireDrawGrow, f.Fill, centre, 2f);
                     else Cloud(f.P, f.R, f.Lobes, f.Seed, ShadeOf(f.Fill), f.Px);
                 }
                 for (int i = start; i < end; i++)
                 {
                     var f = flats[i];
-                    if (f.Smoke) continue;
+                    if (SmokeLook) break;
                     if (f.Px < 5f) { Cloud(f.P, f.R, f.Lobes, f.Seed, f.Fill, f.Px); continue; }
                     Cloud(f.P + (up * 0.2f - right * 0.09f) * f.R, f.R * 0.8f, f.Lobes, f.Seed, f.Fill, f.Px * 0.8f);
                 }
-                // (at most one swirl a mass: two side by side read as a pair of eyes; none on smoke)
-                for (int i = start; i < end; i++) { var f = flats[i]; if (f.Swirl && !f.Smoke && f.Px > 10f) { Swirl(f.P + up * (0.06f * f.R), f.R * 0.8f, f.Seed, g.SwirlCol); break; } }
+                // (at most one swirl a mass: two side by side read as a pair of eyes; none on soft smoke and fire)
+                for (int i = start; i < end && !SmokeLook; i++) { var f = flats[i]; if (f.Swirl && f.Px > 10f) { Swirl(f.P + up * (0.06f * f.R), f.R * 0.8f, f.Seed, g.SwirlCol); break; } }
                 start = end;
             }
         }
@@ -596,6 +599,7 @@ namespace Ooda.Fx
 
         // ---- smoke, lit as the volumetric clouds are (ToonFx.shader does the soft ball, the light, the haze and the dying)
         const float SmokeDrawGrow = 1.3f;   // a smoke puff is drawn this much bigger: its soft edge thins to nothing inside the shape
+        const float FireDrawGrow = 1.25f;   // and a fire puff (a fireball's billow, the flames at a wreck's foot)
         const int SmokeSides = 20;          // sides of a smoke puff's disc (its outline is the shader's, not the polygon's)
 
         // pad the smoke-only vertex streams with zeros up to the vertices made so far (zeros: "flat, as always")
@@ -604,13 +608,13 @@ namespace Ooda.Fx
             for (int i = uv0.Count; i < verts.Count; i++) { uv0.Add(Vector4.zero); uv1.Add(Vector4.zero); uv2.Add(Vector4.zero); }
         }
 
-        // one smoke puff: a disc of radius r facing the camera. uv0 runs 0 at the middle to 1 at the rim, along the
-        // camera's right and up; uv1 is the centre of its mass, uv2.x how alive it is
-        void SmokePuff(in Flat f, float r, Color col, Vector3 centre)
+        // one soft puff (kind 1 smoke, 2 fire): a disc of radius r facing the camera. uv0 runs 0 at the middle to 1 at
+        // the rim, along the camera's right and up; uv1 is the centre of its mass, uv2.x how alive it is
+        void SmokePuff(in Flat f, float r, Color col, Vector3 centre, float kind)
         {
             PadUv();
             float seed01 = (H((uint)f.Seed) & 0xffff) / 65536f;
-            var a0 = new Vector4(0f, 0f, 1f, seed01);
+            var a0 = new Vector4(0f, 0f, kind, seed01);
             var a1 = new Vector4(centre.x, centre.y, centre.z, 0f);
             var a2 = new Vector4(Mathf.Clamp01(f.Alive), 0f, 0f, 0f);
             int n = f.Px < 6f ? 10 : SmokeSides, m = verts.Count;
@@ -619,7 +623,7 @@ namespace Ooda.Fx
             {
                 float a = i * Mathf.PI * 2f / n, ca = Mathf.Cos(a), sa = Mathf.Sin(a);
                 verts.Add(f.P + (right * ca + up * sa) * r); cols.Add(col);
-                uv0.Add(new Vector4(ca, sa, 1f, seed01)); uv1.Add(a1); uv2.Add(a2);
+                uv0.Add(new Vector4(ca, sa, kind, seed01)); uv1.Add(a1); uv2.Add(a2);
             }
             for (int i = 0; i < n; i++) { tris.Add(m); tris.Add(m + 1 + i); tris.Add(m + 1 + (i + 1) % n); }
         }
@@ -960,8 +964,18 @@ namespace Ooda.Fx
                             Vector3 n = f.D.sqrMagnitude > 0.01f ? f.D.normalized : Vector3.up;
                             Vector3 p = f.P + n * (0.5f * s) + toCam * (1.4f * s);
                             // (a round flash, no star spikes: a hot white disc in a pale yellow ring, then a smaller yellow one)
-                            if (key == 0) { Circle(p, right, up, s * 2.6f, 28, new Color(1f, 0.92f, 0.5f, 0.55f)); Circle(p + toCam * 0.01f, right, up, s * 1.8f, 24, FlashWhite); }
-                            if (key == 1) Circle(p, right, up, s * 1.5f, 22, new Color(1f, 0.92f, 0.36f, 0.8f));
+                            if (SmokeLook)
+                            {
+                                // (soft: a glow that fades out to its rim, as a fireball's light would, over the soft billows)
+                                if (key == 0) { SoftDisc(p, s * 3.4f, new Color(1f, 0.86f, 0.45f, 0.75f), 28); SoftDisc(p + toCam * 0.01f, s * 2.0f, FlashWhite, 24); }
+                                if (key == 1) SoftDisc(p, s * 2.4f, new Color(1f, 0.85f, 0.4f, 0.7f), 24);
+                                if (key == 2) SoftDisc(p, s * 2.0f, new Color(1f, 0.7f, 0.3f, 0.35f), 20);
+                            }
+                            else
+                            {
+                                if (key == 0) { Circle(p, right, up, s * 2.6f, 28, new Color(1f, 0.92f, 0.5f, 0.55f)); Circle(p + toCam * 0.01f, right, up, s * 1.8f, 24, FlashWhite); }
+                                if (key == 1) Circle(p, right, up, s * 1.5f, 22, new Color(1f, 0.92f, 0.36f, 0.8f));
+                            }
                             Sparks(p, s, key, f.Seed, 6, 14f, 2.0f, (n + up).normalized * 0.6f);
                             if (key > BlastKeys) alive = false;
                         }
