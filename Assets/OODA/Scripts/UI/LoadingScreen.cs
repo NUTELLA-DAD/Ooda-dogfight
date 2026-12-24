@@ -131,7 +131,7 @@ namespace Ooda.UI
                 if (skip)
                 {
                     skip = false;
-                    if (!player.canSetFrame) break;
+                    if (!player.canSetTime) break;
                     player.frame = last;   // straight to the finished logo
                     for (float t = 0; t < 0.6f; t += Time.unscaledDeltaTime) yield return null;
                     break;
