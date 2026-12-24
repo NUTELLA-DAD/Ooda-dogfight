@@ -1,3 +1,4 @@
+using Ooda.Turn.Core;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -141,7 +142,9 @@ namespace Ooda.Turn
                         string who = mine ? "YOU" : ours ? CallSign(l).ToUpperInvariant() : EnemyName(l).ToUpperInvariant();
                         if (scores) who += $" {oodaSched.scores[wire].score}";
                         float mx = x + slot / 2f;
-                        name.normal.textColor = ours ? green : red;
+                        // one of yours in the wave planning now that still has no plan from you: amber, it wants your eye
+                        bool needsPlan = ours && active && !mine && battle.orders[l] == Order.YouControl && !manual.ContainsKey(battle.planes[l]);
+                        name.normal.textColor = needsPlan ? ChessAmber : ours ? green : red;
                         if (ours)
                         {
                             HudLine(new Rect(mx - 0.5f, baseY - 7f, 1f, 7f), green);
