@@ -520,6 +520,7 @@ namespace Ooda.UI
                 }
             }
             if (ringOn != null && !ours.Contains(ringOn) && !theirs.Contains(ringOn)) Pick(null);
+            PaintLead(s);   // your lead wears your paint from the hangar (BriefingStage.Hangar)
         }
 
         void SyncSide(List<Place> places, Craft[] craft, PilotKind[] pilots, bool ourSide)

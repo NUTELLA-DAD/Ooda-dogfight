@@ -46,6 +46,21 @@ Shader "Ooda/ToonLit"
         _OutlineNear ("Full width within, metres", Range(1, 400)) = 40
         _OutlineMinDepth ("No outline nearer than, metres", Range(0, 3)) = 0.8
 
+        // The player's own paint (ToonMarkings.hlsl), off unless Ooda.Flight.PaintJob switches it on for their plane.
+        // It sets _PaintFrame (world to the aircraft's frame) too, which as a matrix has no line here.
+        [HideInInspector] _PaintOn ("__painton", Float) = 0
+        [HideInInspector] _PaintBody ("__paintbody", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _PaintWing ("__paintwing", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _PaintCamo ("__paintcamo", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _PaintStyle ("__paintstyle", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _PaintStyle2 ("__paintstyle2", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _PaintCamoA ("__paintcamoa", Color) = (1, 1, 1, 1)
+        [HideInInspector] _PaintCamoB ("__paintcamob", Color) = (1, 1, 1, 1)
+        [HideInInspector] _PaintCamoUnder ("__paintcamounder", Color) = (1, 1, 1, 1)
+        [HideInInspector] _PaintNoseCol ("__paintnose", Color) = (1, 1, 1, 1)
+        [HideInInspector] _PaintStripeCol ("__paintstripe", Color) = (1, 1, 1, 1)
+        [HideInInspector] _PaintArtCol ("__paintart", Color) = (1, 1, 1, 1)
+
         // 64: inks itself, so the full-screen ink on the land skips it. 0: takes the land's ink (the city's boxes)
         [HideInInspector] _InkStencil ("__inkstencil", Float) = 64
         [HideInInspector] _Surface ("__surface", Float) = 0
@@ -71,6 +86,10 @@ Shader "Ooda/ToonLit"
             half _Metallic, _Smoothness, _Cutoff, _BandEdge, _BandSoft, _Ambient, _RimEdge, _RimStrength, _GlintSize, _GlintStrength, _ChromeToon;
             half _OutlineWidth, _OutlineNear, _OutlineMinDepth;
             half _MidBand, _ShadeRich, _BackRimStrength, _Atmo, _InkStencil;
+            float4x4 _PaintFrame;
+            float4 _PaintBody, _PaintWing, _PaintCamo, _PaintStyle, _PaintStyle2;
+            half4 _PaintCamoA, _PaintCamoB, _PaintCamoUnder, _PaintNoseCol, _PaintStripeCol, _PaintArtCol;
+            half _PaintOn;
         CBUFFER_END
         #include "ToonAtmosphere.hlsl"
         ENDHLSL
@@ -100,6 +119,7 @@ Shader "Ooda/ToonLit"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_MetallicGlossMap); SAMPLER(sampler_MetallicGlossMap);
             TEXTURE2D(_EmissionMap); SAMPLER(sampler_EmissionMap);
+            #include "ToonMarkings.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings
@@ -130,6 +150,21 @@ Shader "Ooda/ToonLit"
             #else
                 half metal = _Metallic, smooth = _Smoothness;
             #endif
+                // the player's own paint on their plane: a scheme and markings laid out in the aircraft's frame (ToonMarkings)
+                float3 paintP = mul(_PaintFrame, float4(i.positionWS, 1)).xyz;
+                float paintAA = max(length(fwidth(paintP)), 1e-4);   // a pixel's size there, for clean edges (outside the branch: derivatives)
+                UNITY_BRANCH if (_PaintOn > 0.5)
+                {
+                    // the texture's fine detail: its brightness against a blurred copy of itself (a low mip), so the panel
+                    // lines show through the new paint and the old paint's colours don't
+                    half3 lumW = half3(0.2126, 0.7152, 0.0722);
+                    half fine = dot(base.rgb, lumW);
+                    half blur = dot(SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, i.uv, 6).rgb * _BaseColor.rgb, lumW);
+                    half detail = lerp(1, clamp(fine / max(blur, 0.04h), 0.55h, 1.35h), 0.75h);
+                    float3 paintN = normalize(mul((float3x3)_PaintFrame, (float3)normalize(i.normalWS)));
+                    PaintOut po = ToonMarkings(paintP, paintN, paintAA, detail, base.rgb, metal, smooth);
+                    base.rgb = po.albedo; metal = po.metal; smooth = po.smooth;
+                }
                 half3 N = normalize(i.normalWS);
                 half3 V = normalize(GetWorldSpaceViewDir(i.positionWS));
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS));

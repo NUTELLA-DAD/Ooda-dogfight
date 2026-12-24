@@ -179,7 +179,15 @@ namespace Ooda.UI
             var craft = SelOurs ? s.ours[SelIndex] : s.theirs[SelIndex];
             if (craft == Craft.Phantom) return;   // the F-4 keeps its crew
             var pilots = SelOurs ? s.oursPilots : s.theirsPilots;
-            pilots[SelIndex] = NextPilot(pilots[SelIndex], craft, by);
+            bool lead = SelOurs && SelIndex == 0;   // the player's own: only the pilots their rank has unlocked, and kept in the hangar
+            var next = pilots[SelIndex];
+            for (int n = 0; n < 16; n++)
+            {
+                next = NextPilot(next, craft, by);
+                if (!lead || Hangar.Unlocked(next, Ooda.App.PlayerHangar.Rank)) break;
+            }
+            pilots[SelIndex] = next;
+            if (lead) Ooda.App.PlayerHangar.Pilot = next;
         }
 
         /// <summary>The next pilot for a type: its usual one, then the others, skipping the one that is the usual one by name.</summary>
@@ -193,13 +201,23 @@ namespace Ooda.UI
         }
 
         /// <summary>Who really sits in a plane: the usual pilot named.</summary>
-        static string PilotName(PilotKind p, Craft c) => c == Craft.Phantom ? "Tiger & Wolf" : DogfightSetup.Name(p == PilotKind.Usual ? BriefingStage.UsualOf(c) : p);
+        internal static string PilotName(PilotKind p, Craft c) => c == Craft.Phantom ? "Tiger & Wolf" : DogfightSetup.Name(p == PilotKind.Usual ? BriefingStage.UsualOf(c) : p);
 
-        void ChangeAircraft(int by) => SetAircraft(Step(SelCraft, by));
+        void ChangeAircraft(int by)
+        {
+            var c = Step(SelCraft, by);
+            for (int n = 0; n < Types.Length && LockedForLead(c); n++) c = Step(c, by);   // the lead skips the types not yet unlocked
+            SetAircraft(c);
+        }
+
+        /// <summary>True when the picked place is the player's own plane and their rank hasn't unlocked c for it (the hangar's rules).</summary>
+        bool LockedForLead(Craft c) => SelOurs && SelIndex == 0 && !Hangar.Unlocked(c, Ooda.App.PlayerHangar.Rank);
 
         void SetAircraft(Craft c)
         {
             var s = Chosen;
+            if (LockedForLead(c)) return;
+            if (SelOurs && SelIndex == 0) Ooda.App.PlayerHangar.Craft = c;   // the lead is the player's plane: the hangar keeps it
             if (SelOurs) s.ours[SelIndex] = c;
             else s.theirs[SelIndex] = c;
             s.FitLoadouts();   // a jet can't keep the rocket
@@ -707,7 +725,7 @@ namespace Ooda.UI
             if (GUI.Button(new Rect(r.center.x - 160, fy, 320, 32), SelOurs ? "SAME AIRCRAFT FOR YOUR FLIGHT" : "SAME AIRCRAFT FOR BANDITS", small))
             {
                 var list = SelOurs ? s.ours : s.theirs;
-                for (int j = 0; j < list.Length; j++) list[j] = current;
+                for (int j = 0; j < list.Length; j++) if (!(SelOurs && j == 0 && !Hangar.Unlocked(current, Ooda.App.PlayerHangar.Rank))) list[j] = current;
                 s.FitLoadouts();
             }
         }
@@ -768,7 +786,7 @@ namespace Ooda.UI
             return p;
         }
 
-        static string RoleLine(Craft c) => c switch
+        internal static string RoleLine(Craft c) => c switch
         {
             Craft.Mustang => "Fast energy fighter · deep ammo",
             Craft.Spitfire => "Agile turner · strong climb",
@@ -839,13 +857,17 @@ namespace Ooda.UI
         {
             var p = ProfileOf(c);
             string stats = $"{p.topKt:F0} kt  ·  {p.circleSec:F0}s turn  ·  {p.gunDesc}";
-            if (GUI.Button(at, DogfightSetup.Name(c).ToUpperInvariant(), on ? tileOn : tile))
+            bool locked = LockedForLead(c);   // your own plane: only what your rank has unlocked (the hangar)
+            var keepCol = GUI.color;
+            if (locked) GUI.color = new Color(1, 1, 1, 0.45f);
+            if (GUI.Button(at, DogfightSetup.Name(c).ToUpperInvariant(), on ? tileOn : tile) && !locked)
             {
                 SetAircraft(c);
                 craftPicker = false;
             }
-            GUI.Label(new Rect(at.x + 12, at.y + 29, at.width - 20, 18), p.role, tileText);
+            GUI.Label(new Rect(at.x + 12, at.y + 29, at.width - 20, 18), locked ? $"Locked: unlocks at {Hangar.Ranks[Hangar.RankFor(c)].name}" : p.role, tileText);
             GUI.Label(new Rect(at.x + 12, at.y + 47, at.width - 20, 18), stats, tileText);
+            GUI.color = keepCol;
             if (on)
             {
                 Fill(new Rect(at.x - 3, at.y - 3, at.width + 6, 3), Gold); Fill(new Rect(at.x - 3, at.yMax, at.width + 6, 3), Gold);
