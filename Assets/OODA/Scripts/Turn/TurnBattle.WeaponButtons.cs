@@ -4,17 +4,19 @@ using UnityEngine;
 namespace Ooda.Turn
 {
     /// <summary>
-    /// The Cloud Duel's weapon buttons: four rectangles across the top of the head-up display's cluster, one for each weapon set (guns,
+    /// The Cloud Duel's weapon buttons: four rectangles stacked under the speed tape of the head-up display, one for each weapon set (guns,
     /// heat-seekers, radar missiles, the HARM), each with a small picture of its weapon. A click picks that set, the same
     /// as stepping to it with F5: the change takes the whole coming turn, in which nothing of yours fires. The live set
-    /// has a bright green frame (the others are faint); the one you are changing to has an amber frame and says NEXT TURN; a click on the live one calls
+    /// is a solid bright green block, a little wider than the rest (the others are faint outlines); the one you are changing to has an amber frame and says NEXT TURN; a click on the live one calls
     /// a change off. They are part of the lean screen's head-up display (TurnBattle.DuelHud.cs).
     /// </summary>
     public partial class TurnBattle
     {
         /// <summary>One button's width and height, and the gap between two (points).</summary>
         const float WeaponBtnW = 92f, WeaponBtnH = 42f, WeaponBtnGap = 6f;
-        /// <summary>Where the row starts (points): the head-up display sets it each frame, at the top centre of its cluster.</summary>
+        /// <summary>How much wider the picked button is than the others (points).</summary>
+        const float WeaponBtnPickedGrow = 16f;
+        /// <summary>Where the stack starts (points): the head-up display sets it each frame, under the speed tape and its rows.</summary>
         float weaponRowX = 10f, weaponRowY = 70f;
 
         /// <summary>Picks a weapon set outright (a click on its button). Picking the live one calls a planned change off.</summary>
@@ -47,14 +49,17 @@ namespace Ooda.Turn
             for (int k = 0; k < WeaponSets.Count; k++)
             {
                 var set = (WeaponSet)k;
-                var r = new Rect(weaponRowX + k * (WeaponBtnW + WeaponBtnGap), weaponRowY, WeaponBtnW, WeaponBtnH);
-                guiRects.Add(r);
                 bool live = set == LiveSet, next = PendingSet == set;
+                // stacked, under the speed tape; the picked one (live, with no change on) is wider, so it stands out of the stack
+                bool picked = live && PendingSet == null;
+                var r = new Rect(weaponRowX, weaponRowY + k * (WeaponBtnH + WeaponBtnStackGap), WeaponBtnW + (picked ? WeaponBtnPickedGrow : 0f), WeaponBtnH);
+                guiRects.Add(r);
                 // the live set stands out; while a change is on, the live one dims (nothing fires) and the next one is amber
                 // (green like the rest of the head-up display: bright for the live set, faint for the others)
-                Color frame = next ? ChessAmber : live && PendingSet == null ? HudGreen : new Color(HudGreen.r, HudGreen.g, HudGreen.b, 0.4f);
-                Color ink = next ? ChessAmber : live && PendingSet == null ? HudGreen : HudDim;
-                Fill(r, new Color(0.03f, 0.1f, 0.05f, live || next ? 0.7f : 0.3f));
+                // The picked one is a solid bright green block with dark ink; the others are faint outlines.
+                Color frame = next ? ChessAmber : picked ? HudGreen : new Color(HudGreen.r, HudGreen.g, HudGreen.b, 0.4f);
+                Color ink = next ? ChessAmber : picked ? new Color(0.02f, 0.12f, 0.04f, 1f) : HudDim;
+                Fill(r, picked ? new Color(HudGreen.r, HudGreen.g, HudGreen.b, 0.88f) : new Color(0.03f, 0.1f, 0.05f, next ? 0.7f : 0.3f));
                 float edge = live || next ? 2f : 1f;
                 Fill(new Rect(r.x, r.y, r.width, edge), frame); Fill(new Rect(r.x, r.yMax - edge, r.width, edge), frame);
                 Fill(new Rect(r.x, r.y, edge, r.height), frame); Fill(new Rect(r.xMax - edge, r.y, edge, r.height), frame);

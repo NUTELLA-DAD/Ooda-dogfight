@@ -770,7 +770,7 @@ namespace Ooda.Turn
 
             Rect panel = new Rect(px, y, panelW, panelH);
             guiRects.Add(panel);
-            DrawChessCard(panel);
+            if (DuelHudOn) HudFrame(panel); else DrawChessCard(panel);   // green-edged like the rest of the head-up display
             if (named && GUI.Button(panel, GUIContent.none, GUIStyle.none)) Ooda.App.Progress.HudDetail = !Ooda.App.Progress.HudDetail;
 
             hdr.normal.textColor = headerColor;

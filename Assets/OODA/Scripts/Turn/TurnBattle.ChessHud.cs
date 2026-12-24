@@ -472,8 +472,8 @@ namespace Ooda.Turn
                 float anchorY = hasSwitches ? Mathf.Min(ctl.switchRow.y, ctl.weapons.y) : ctl.weapons.y;
                 float flyY = anchorY - flyH - 10f;
                 if (flyY < 60f) flyY = 60f;
-                // the Cloud Duel's lean screen keeps the corners clear: the two buttons go in under the height tape
-                if (DuelHudOn) { var act = DuelHudActionsRect(sw); flyW = act.width; flyX = act.x; flyY = act.y + 40f; }
+                // the Cloud Duel's lean screen keeps the corners clear: the two buttons stand over the lamps at the bottom centre
+                if (DuelHudOn) { var act = DuelHudActionsRect(sw); flyW = act.width; flyH = act.height; flyX = act.x; flyY = act.y; }
                 Rect flyRect = new Rect(flyX, flyY, flyW, flyH);
                 guiRects.Add(flyRect);
                 bool was = GUI.enabled;
@@ -487,7 +487,8 @@ namespace Ooda.Turn
                 // Max pull, over FLY TURN: the hardest turn without overpulling, in one press
                 if (canCommit && !IsManualBomber(0))
                 {
-                    Rect pullRect = new Rect(flyX, flyY - 40f, flyW, 34f);
+                    Rect pullRect = DuelHudOn ? new Rect(flyX - HudActionGap - HudPullW, flyY, HudPullW, flyH)   // beside FLY TURN, to its left
+                                              : new Rect(flyX, flyY - 40f, flyW, 34f);
                     guiRects.Add(pullRect);
                     if (GUI.Button(pullRect, "MAX PULL (Q)", chessPillBtn)) MaxPull();
                 }
@@ -504,7 +505,8 @@ namespace Ooda.Turn
                 }
                 else if (canCommit && hitWindows != null && hitWindows.Count > 0 && plan.burstEnd <= plan.burstStart)
                 {
-                    Rect lockRect = new Rect(flyRect.x - 210f - 10f, flyY + 4f, 210f, 40f);
+                    Rect lockRect = DuelHudOn ? new Rect(flyRect.xMax + 10f, flyY + 2f, 210f, 40f)   // (MAX PULL is on the left there)
+                                              : new Rect(flyRect.x - 210f - 10f, flyY + 4f, 210f, 40f);
                     guiRects.Add(lockRect);
                     string sure = confidencePct >= 0 ? $" · {confidencePct}%" : "";
                     if (GUI.Button(lockRect, $"LOCK BURST (F){sure}", chessLockBtn)) FireAtPredicted();
@@ -531,6 +533,8 @@ namespace Ooda.Turn
             if (phase != Phase.Planning || plan.HasMarks || !ctl.pictures) return;
             EnsureChessStyles();
             bool over = plan.overpull > 0.01;
+            // (the lean screen's stick pad shows both: the dot on its ring, red past it; no pill there)
+            if (HudControlsOn) return;
             bool cornerPull = !over && gauge != null && gauge.Shake > 0.05f;
             if (!over && !cornerPull) return;
 

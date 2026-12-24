@@ -897,8 +897,13 @@ namespace Ooda.Turn
         /// <summary>The throttle lever on the left and the stick in the middle, the pedals under it. No warnings: the stick shakes.</summary>
         void DrawGauge(float sw, float sh)
         {
-            ctl = LayoutControls(sw, sh, gauge != null && gauge.StickTexture != null, gauge != null && gauge.PedalsTexture != null);
+            // the Cloud Duel's lean screen has no painted cockpit: flat controls in the head-up display's green (TurnBattle.HudControls.cs)
+            bool flat = HudControlsOn;
+            hudPanel = Rect.zero;
+            ctl = flat ? LayoutHudControls(sw, sh, out hudPanel)
+                       : LayoutControls(sw, sh, gauge != null && gauge.StickTexture != null, gauge != null && gauge.PedalsTexture != null);
             stickRect = pedalRect = throttleRect = Rect.zero;
+            if (flat) { DrawHudControls(sw, sh); return; }
             if (!ctl.pictures || !gauge.Visible) return;
             CockpitPanel(sw, sh);
             Instruments();
