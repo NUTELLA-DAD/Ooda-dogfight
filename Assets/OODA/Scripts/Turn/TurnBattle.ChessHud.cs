@@ -307,7 +307,7 @@ namespace Ooda.Turn
             // The Cloud Duel's compact card is only what nothing else on the screen says: where the plan leaves you at
             // the end of the turn, and what you have left to shoot. Your speed, height and G now are on the dials in the
             // cockpit (when the dials are drawn), and the bandit's range and height are written on the board by it.
-            bool lean = cloudDuel && !detail;
+            bool lean = DuelHudOn;
             // (On the lean screen the head-up display has your speed, the end of the turn and what you have left to
             // shoot, so the card is down to the plane's name and the turn.)
             bool nowRow = !lean, foeRow = !lean;

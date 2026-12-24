@@ -56,7 +56,7 @@ namespace Ooda.Turn
         int boardTurn = -1;
         Battle boardFor;
 
-        bool BoardShown => cloudDuel && battle != null && !battle.Out(0) && !briefing && !replaying;
+        bool BoardShown => (cloudDuel || DuelHudOn) && battle != null && !battle.Out(0) && !briefing && !replaying;
 
         /// <summary>The square's size and the corner speed, worked out at the start of each turn at your height.</summary>
         void BoardSizes()

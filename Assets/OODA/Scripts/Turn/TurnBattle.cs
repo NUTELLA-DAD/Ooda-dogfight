@@ -2330,6 +2330,7 @@ namespace Ooda.Turn
                 DrawChessCard(hint);
                 string hintText = IsManualBomber(0)
                     ? "Drag 4 engine levers (left) for thrust & yaw · Drag 3D orb / Gunner MFD (IJKL) to aim 1,100 ft gunners · F fire · Enter Fly."
+                    : DuelHudOn ? "Drag the stick to plan your turn, then hit ACT! (Enter).   H: help   F6: the cockpit   Esc: menu"
                     : "Drag the stick to plan your turn, then hit FLY TURN (Enter).   H: help   Esc: menu";
                 GUI.Label(hint, hintText, Centred(label, "hint", 16));
             }

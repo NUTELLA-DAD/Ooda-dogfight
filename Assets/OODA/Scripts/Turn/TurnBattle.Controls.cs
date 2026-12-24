@@ -186,7 +186,7 @@ namespace Ooda.Turn
             {
                 if (Pressed(Key.J)) { if (cloudDuel && kb.shiftKey.isPressed) ToggleDuelRadar(); else if (!DuelCold(WeaponSet.Radar)) ArmRadarMissile(!plan.radarMissile); }
                 if (cloudDuel && Pressed(Key.K) && !SetReady(WeaponSet.Guns) && !DuelCold(WeaponSet.Harm)) ArmHarm(!plan.harm);   // with guns live, K is the sight's   // the duel's HARM (TurnBattle.DuelRadar)
-                if (cloudDuel && Pressed(Key.F6)) Ooda.App.Progress.HudDetail = !Ooda.App.Progress.HudDetail;   // the lean head-up display, or the detailed view with its corner card
+                if (Pressed(Key.F6)) Ooda.App.Progress.HudDetail = !Ooda.App.Progress.HudDetail;   // the lean head-up display, or the detailed view with its corner card
                 if (DuelSets && Pressed(Key.F5)) CycleWeaponSet(kb.shiftKey.isPressed ? -1 : 1);   // the duel's weapon sets (TurnBattle.WeaponSets); not Z (the left rudder pedal) or S (the stick back)
                 if (Pressed(Key.U)) ToggleRadarPage();
             }

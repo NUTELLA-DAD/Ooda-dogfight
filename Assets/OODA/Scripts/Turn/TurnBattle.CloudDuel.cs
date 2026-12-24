@@ -169,7 +169,9 @@ namespace Ooda.Turn
         /// </summary>
         void CloudDuelGui(float sw, float sh)
         {
-            if (!cloudDuel || battle == null || briefing || replaying || small == null) return;
+            if (battle == null || briefing || replaying || small == null) return;
+            // every other dogfight: only the head-up display, on the lean screen, while you plan (the line below is the duel's)
+            if (!cloudDuel) { if (DuelHudOn && phase == Phase.Planning && !battle.Out(0)) DuelHudGui(sw, sh); return; }
             if (phase != Phase.Planning) { ChessboardGui(sw, sh, Rect.zero); return; }
             // the lean screen: the head-up display says all of this (TurnBattle.DuelHud.cs); the line below is the detailed view's
             if (DuelHudOn) { DuelHudGui(sw, sh); return; }

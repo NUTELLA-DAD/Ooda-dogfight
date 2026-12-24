@@ -50,8 +50,15 @@ namespace Ooda.Turn
         /// <summary>How dark the plates behind the tapes are (alpha): just enough for green to read over bright cloud.</summary>
         const float HudPlateAlpha = 0.3f;
 
-        /// <summary>The head-up display is drawn: the Cloud Duel's lean screen (not its detailed view).</summary>
-        bool DuelHudOn => cloudDuel && !Ooda.App.Progress.HudDetail;
+        /// <summary>
+        /// The head-up display is drawn: the lean screen, not the detailed view with its painted cockpit (F6 swaps the
+        /// two, and the choice is kept). It is the screen of the Cloud Duel and of every other dogfight. Two fights keep
+        /// the cockpit: the tutorial, whose lessons point at the cockpit's parts, and a bomber you fly by hand, whose
+        /// screens are its gunners'.
+        /// </summary>
+        bool DuelHudOn => !Ooda.App.Progress.HudDetail && (cloudDuel || LeanElsewhere);
+        /// <summary>A fight other than the Cloud Duel that the lean screen can show.</summary>
+        bool LeanElsewhere => battle != null && !tutorial && !IsManualBomber(0);
 
         /// <summary>A mark beside a tape: a value on its scale, a word for it, and its colour.</summary>
         struct HudMark { public double value; public string word; public Color colour; }
